@@ -10,9 +10,9 @@ import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_e
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_entry_mode.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_hub_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/conversation_journey_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_record_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/conversation_journey_elements.dart';
-import 'package:harukoto_mobile/features/chat/presentation/widgets/conversation_journey_sheet.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_list_view.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/text_tab.dart';
 import 'package:harukoto_mobile/features/chat/providers/chat_provider.dart';
@@ -66,6 +66,7 @@ void main() {
       'pilot recommends the next unpracticed scene and allows any scene',
       (tester) async {
     const owner = 'pilot-account';
+    var currentAccount = owner;
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final controller = _SessionController();
@@ -77,7 +78,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         currentAccountIdProvider.overrideWithValue(owner),
-        currentAccountReaderProvider.overrideWithValue(() => owner),
+        currentAccountReaderProvider.overrideWithValue(() => currentAccount),
         sharedPreferencesProvider.overrideWithValue(preferences),
         chatHistoryProvider.overrideWith((ref) async => []),
         scenariosProvider('TRAVEL').overrideWith(
@@ -120,29 +121,40 @@ void main() {
 
     final viewJourney = find.text('장면 전체 보기');
     await tester.ensureVisible(viewJourney);
+    currentAccount = 'replacement-account';
     await tester.tap(viewJourney);
     await tester.pumpAndSettle();
-    final sheet = find.byType(ConversationJourneySheet);
-    Finder inSheet(String value) =>
-        find.descendant(of: sheet, matching: find.text(value));
-    expect(inSheet('도쿄에서의 첫날'), findsOneWidget);
-    expect(inSheet('추천 순서대로,\n또는 필요한 장면부터 골라요.'), findsOneWidget);
-    expect(inSheet('연습 현황'), findsOneWidget);
-    expect(inSheet('1 / 3장면'), findsOneWidget);
-    expect(inSheet('연습함'), findsOneWidget);
-    expect(inSheet('연습 전'), findsNWidgets(2));
-    expect(inSheet('다음 추천'), findsOneWidget);
-    expect(inSheet('초급'), findsOneWidget);
-    expect(inSheet('중급'), findsOneWidget);
-    expect(inSheet('고급'), findsOneWidget);
-    expect(inSheet('약 5분'), findsOneWidget);
-    expect(inSheet('약 3분'), findsNWidgets(2));
-    expect(inSheet('공항 매표소에서 신주쿠까지 가는 열차를 물어보고 표 한 장을 사요.'), findsOneWidget);
+    expect(find.byType(ConversationJourneyPage), findsNothing);
+    currentAccount = owner;
+
+    await tester.tap(viewJourney);
+    await tester.pumpAndSettle();
+    final page = find.byType(ConversationJourneyPage);
+    expect(page, findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(ChatHubPage), findsNothing);
+    expect(find.byTooltip('뒤로'), findsOneWidget);
+    Finder inPage(String value) =>
+        find.descendant(of: page, matching: find.text(value));
+    expect(inPage('도쿄에서의 첫날'), findsOneWidget);
+    expect(inPage('연습 현황'), findsOneWidget);
+    expect(inPage('1 / 3장면'), findsOneWidget);
+    expect(inPage('연습함'), findsOneWidget);
+    expect(inPage('연습 전'), findsNWidgets(2));
+    expect(inPage('다음 추천'), findsOneWidget);
+    expect(inPage('초급'), findsOneWidget);
+    expect(inPage('중급'), findsOneWidget);
+    expect(inPage('고급'), findsOneWidget);
+    expect(inPage('약 5분'), findsOneWidget);
+    expect(inPage('약 3분'), findsNWidgets(2));
+    expect(inPage('공항 매표소에서 신주쿠까지 가는 열차를 물어보고 표 한 장을 사요.'), findsOneWidget);
     final listProgress = find.descendant(
-      of: sheet,
+      of: page,
       matching: find.byType(ConversationJourneyProgressSummary),
     );
-    final firstCard = find.widgetWithText(OutlinedButton, '공항에서 시내행 열차표 사기');
+    final firstCard = find.byKey(
+      ValueKey('journey-card-${tokyoFirstDayEpisodes.first.scenarioId}'),
+    );
     expect(tester.getSize(listProgress).height, 34);
     expect(_decorationOf(tester, listProgress).color, isNull);
     expect(
@@ -151,7 +163,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(firstCard).dy - tester.getBottomLeft(listProgress).dy,
-      40,
+      12,
     );
     final firstRing = find.descendant(
       of: firstCard,
@@ -161,8 +173,16 @@ void main() {
       _episodeRing(tester, firstRing),
       const BorderSide(color: AppColors.redesignVocabulary, width: 4),
     );
-    await tester.tap(inSheet('카페에서 테이크아웃'));
+    expect(inPage('연습 시작'), findsNWidgets(3));
+    final lastStart = find.byKey(
+      ValueKey('journey-start-${tokyoFirstDayEpisodes.last.scenarioId}'),
+    );
+    await tester.ensureVisible(lastStart);
     await tester.pumpAndSettle();
+    expect(tester.getSize(lastStart).height, greaterThanOrEqualTo(48));
+    await tester.tap(lastStart);
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
     expect(find.text('1. 아이스 커피 한 잔 주문하기'), findsOneWidget);
     final speak = find.text('말하기로 연습');
     await tester.ensureVisible(speak);
@@ -250,10 +270,25 @@ void main() {
     await tester.tap(viewJourney);
     await tester.pumpAndSettle();
     final title = find.descendant(
-      of: find.byType(ConversationJourneySheet),
+      of: find.byType(ConversationJourneyPage),
       matching: find.text('도쿄에서의 첫날'),
     );
     expect(tester.getTopLeft(title).dy, greaterThanOrEqualTo(44));
+    final page = find.byType(ConversationJourneyPage);
+    final lastStart = find.byKey(
+      ValueKey('journey-start-${tokyoFirstDayEpisodes.last.scenarioId}'),
+    );
+    await tester.dragUntilVisible(
+      lastStart.hitTestable(),
+      find.descendant(of: page, matching: find.byType(SingleChildScrollView)),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    expect(lastStart.hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
+    expect(find.byType(ChatHubPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

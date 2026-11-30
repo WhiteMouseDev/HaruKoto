@@ -18,11 +18,11 @@ import '../providers/chat_provider.dart';
 import '../providers/chat_mode_provider.dart';
 import '../providers/conversation_journey_progress_provider.dart';
 import 'chat_entry_mode.dart';
+import 'conversation_journey_page.dart';
 import 'conversation_launch.dart';
 import 'voice_call_launch.dart';
 import 'widgets/chat_loading_overlay.dart';
 import 'widgets/conversation_journey_card.dart';
-import 'widgets/conversation_journey_sheet.dart';
 import 'widgets/scenario_list_view.dart';
 import 'widgets/scenario_preparation_sheet.dart';
 import 'widgets/voice_tab.dart';
@@ -134,20 +134,24 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
     ConversationJourneyEpisode recommended, {
     bool showAll = false,
   }) async {
-    if (_openingJourney || _starting) return;
+    if (!mounted ||
+        _openingJourney ||
+        _starting ||
+        ref.read(currentAccountReaderProvider)() != accountId) {
+      return;
+    }
     _openingJourney = true;
     try {
       final episode = showAll
-          ? await showModalBottomSheet<ConversationJourneyEpisode>(
-              context: context,
-              useRootNavigator: true,
-              isScrollControlled: true,
-              useSafeArea: true,
-              builder: (_) => ConversationJourneySheet(
-                episodes: tokyoFirstDayEpisodes,
-                scenarios: available,
-                practicedIds: practicedIds,
-                recommendedId: recommended.scenarioId,
+          ? await Navigator.of(context, rootNavigator: true)
+              .push<ConversationJourneyEpisode>(
+              MaterialPageRoute(
+                builder: (_) => ConversationJourneyPage(
+                  episodes: tokyoFirstDayEpisodes,
+                  scenarios: available,
+                  practicedIds: practicedIds,
+                  recommendedId: recommended.scenarioId,
+                ),
               ),
             )
           : recommended;

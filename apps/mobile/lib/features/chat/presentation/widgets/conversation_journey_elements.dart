@@ -114,6 +114,7 @@ class ConversationJourneyEpisodeMeta extends StatelessWidget {
     required this.scenario,
     required this.isPracticed,
     this.showRecommendation = false,
+    this.highlightPracticed = false,
     this.alignment = WrapAlignment.start,
   });
 
@@ -121,6 +122,7 @@ class ConversationJourneyEpisodeMeta extends StatelessWidget {
   final ScenarioModel? scenario;
   final bool isPracticed;
   final bool showRecommendation;
+  final bool highlightPracticed;
   final WrapAlignment alignment;
 
   @override
@@ -131,10 +133,13 @@ class ConversationJourneyEpisodeMeta extends StatelessWidget {
     final muted = light ? const Color(0xFF505050) : colors.onSurfaceVariant;
     final accent = light ? AppColors.sakuraOn : AppColors.sakuraContainer;
     final labelStyle = HaruTypography.krBody3.copyWith(color: muted);
+    final practicedStyle = highlightPracticed
+        ? labelStyle.copyWith(color: light ? AppColors.brandPink : accent)
+        : labelStyle;
     final difficulty = scenarioDifficultyLabel(scenario?.difficulty ?? '');
     final labels = [
       if (difficulty.isNotEmpty) (difficulty, labelStyle),
-      (isPracticed ? '연습함' : '연습 전', labelStyle),
+      if (isPracticed) ('연습함', practicedStyle) else ('연습 전', labelStyle),
       if (showRecommendation) ('다음 추천', labelStyle.copyWith(color: accent)),
     ];
     final estimatedMinutes =
