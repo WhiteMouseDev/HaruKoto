@@ -134,6 +134,7 @@ class QuizPageContent extends ConsumerWidget {
     return _withSaveStatus(
         context,
         QuizStandardModeContent(
+          sessionId: session.sessionId,
           title: _headerTitle,
           currentQuestion: session.currentIndex + 1,
           totalQuestions: session.questions.length,
@@ -148,6 +149,8 @@ class QuizPageContent extends ConsumerWidget {
           onBack: onBackRequested,
           onAnswer: onAnswer,
           onNext: onNext,
+          requiresConfirmation:
+              session.effectiveQuizType(quizType) == 'VOCABULARY',
         ));
   }
 

@@ -11,6 +11,8 @@ class QuizFeedbackBar extends StatelessWidget {
   final bool answered;
   final bool isLastQuestion;
   final VoidCallback onNext;
+  final bool awaitingConfirmation;
+  final VoidCallback? onConfirm;
 
   const QuizFeedbackBar({
     super.key,
@@ -19,6 +21,8 @@ class QuizFeedbackBar extends StatelessWidget {
     required this.answered,
     required this.isLastQuestion,
     required this.onNext,
+    required this.awaitingConfirmation,
+    this.onConfirm,
   });
 
   /// 피드백에 표시할 보충 정보 (정답/오답 공통)
@@ -82,6 +86,12 @@ class QuizFeedbackBar extends StatelessWidget {
             ? AppColors.quizWrongText
             : AppColors.quizWrongTextDark;
     final detail = answered ? _feedbackDetail : null;
+    final String buttonLabel;
+    if (awaitingConfirmation) {
+      buttonLabel = '정답 확인';
+    } else {
+      buttonLabel = answered && isLastQuestion ? '결과 보기' : '다음 문제';
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -140,14 +150,14 @@ class QuizFeedbackBar extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           FilledButton(
-            key: const ValueKey('quiz-next'),
-            onPressed: answered ? onNext : null,
+            key: ValueKey(awaitingConfirmation ? 'quiz-confirm' : 'quiz-next'),
+            onPressed: answered ? onNext : onConfirm,
             style: HaruButtonStyles.primary(
               context,
               size: HaruButtonSize.regular,
             ),
             child: Text(
-              isLastQuestion && answered ? '결과 보기' : '다음 문제',
+              buttonLabel,
               textAlign: TextAlign.center,
             ),
           ),
