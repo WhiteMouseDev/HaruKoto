@@ -99,7 +99,7 @@ void main() {
       expect(exited, isTrue);
     });
 
-    testWidgets('renders default quiz and forwards option selection',
+    testWidgets('grades the selected vocabulary option only after confirmation',
         (tester) async {
       String? selectedOptionId;
 
@@ -120,9 +120,41 @@ void main() {
       expect(find.text('食べる'), findsOneWidget);
       expect(find.text('たべる'), findsOneWidget);
 
-      await tester.tap(find.text('먹다'));
+      final confirm = find.widgetWithText(FilledButton, '정답 확인');
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      final firstOption = find.text('먹다');
+      final secondOption = find.text('보다');
+      final firstPosition = tester.getCenter(firstOption);
+      final secondPosition = tester.getCenter(secondOption);
+      await tester.tap(firstOption);
       await tester.pump();
+      expect(selectedOptionId, isNull);
+      final choices =
+          tester.widget<FourChoiceQuiz>(find.byType(FourChoiceQuiz));
+      expect(choices.selectedOptionId, 'o1');
+      expect(choices.answered, isFalse);
+      expect(tester.getCenter(firstOption), firstPosition);
+      expect(tester.getCenter(secondOption), secondPosition);
 
+      await tester.tap(confirm);
+      expect(selectedOptionId, 'o1');
+    });
+
+    testWidgets('uses the resumed quiz type for immediate grading',
+        (tester) async {
+      String? selectedOptionId;
+      await _pumpQuizPageContent(
+        tester,
+        session: QuizSessionState(
+          loading: false,
+          sessionQuizType: 'GRAMMAR',
+          questions: [_multipleChoiceQuestion()],
+        ),
+        onAnswer: (optionId) => selectedOptionId = optionId,
+      );
+
+      expect(find.text('정답 확인'), findsNothing);
+      await tester.tap(find.text('먹다'));
       expect(selectedOptionId, 'o1');
     });
 

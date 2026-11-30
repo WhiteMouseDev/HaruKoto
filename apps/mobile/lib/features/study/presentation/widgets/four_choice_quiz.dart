@@ -182,6 +182,7 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
                 : AppColors.quizWrongTextDark
             : null;
     final accent = stateColor ?? (selected ? AppColors.brandPink : null);
+    final borderWidth = selected && !widget.answered ? 2.0 : 1.0;
     final onSelect = widget.answered ? null : () => widget.onSelect(option.id);
     final semanticsLabel = correct
         ? '${option.text}, 정답'
@@ -211,6 +212,7 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
                     theme.colorScheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(500),
                 border: Border.all(
+                  width: borderWidth,
                   color: accent ??
                       (light
                           ? AppColors.redesignOutline
@@ -218,9 +220,12 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
                 ),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
+                constraints: BoxConstraints(minHeight: 42 - 2 * borderWidth),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 9.5, 16, 10.5),
+                  // Ink includes the stroke in its padding. Keep the option
+                  // size and label position stable when the stroke changes.
+                  padding: const EdgeInsets.fromLTRB(17, 10.5, 17, 11.5) -
+                      EdgeInsets.all(borderWidth),
                   child: Center(
                     child: Text(
                       option.text,
