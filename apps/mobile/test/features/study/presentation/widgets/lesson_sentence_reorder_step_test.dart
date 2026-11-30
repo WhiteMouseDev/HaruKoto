@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
+import 'package:harukoto_mobile/features/study/domain/lesson_reorder_feedback.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_sentence_reorder_step.dart';
 
 const _question = LessonQuestionModel(
@@ -29,7 +30,7 @@ void main() {
             shuffledBank: const ['は', '私', 'は', 'しません'],
             initialSelected: const ['は'],
             initialAvailable: const ['私', 'は', 'しません'],
-            onDraftChanged: (newSelected, newAvailable) {
+            onDraftChanged: (newSelected, newAvailable, _) {
               selected = newSelected;
               available = newAvailable;
             },
@@ -80,6 +81,55 @@ void main() {
     await tester.pump();
     expect(submitted, ['は', 'は', 'しません']);
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+  });
+
+  testWidgets('checked chips grade the exact selected occurrences', (
+    tester,
+  ) async {
+    var next = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LessonSentenceReorderStep(
+          questions: const [_question],
+          currentIndex: 0,
+          vocabItems: const [],
+          shuffledBank: const ['は', '私', 'は', 'しません'],
+          initialSelected: const ['は', '私', 'しません'],
+          initialSelectedSlots: const [2, 1, 3],
+          initialAvailable: const ['は'],
+          confirmed: true,
+          feedback: const LessonReorderFeedback(
+            feedbackVersion: 'version',
+            questionOrder: 3,
+            submittedOrder: ['は', '私', 'しません'],
+            correctPositions: [true, false, true],
+            isCorrect: false,
+          ),
+          onAnswer: (_) => fail('A checked answer cannot be submitted again'),
+          onNext: () => next++,
+        ),
+      ),
+    ));
+
+    Finder slot(int index) => find.byKey(ValueKey('bank-slot-$index'));
+    BoxDecoration decoration(int index) => tester
+        .widget<DecoratedBox>(
+          find.descendant(of: slot(index), matching: find.byType(DecoratedBox)),
+        )
+        .decoration as BoxDecoration;
+    expect(decoration(0).color, Colors.white);
+    expect(decoration(1).color!.toARGB32(), 0xFFFBEEEE);
+    expect(decoration(2).color!.toARGB32(), 0xFFEBFBF1);
+    expect(decoration(3).color!.toARGB32(), 0xFFEBFBF1);
+    expect(tester.widget<Semantics>(slot(1)).properties.value, '오답');
+    expect(tester.widget<Semantics>(slot(2)).properties.value, '정답');
+    final wrong = find.descendant(
+      of: find.byKey(const ValueKey('sentence-reorder-answer-well')),
+      matching: find.text('私'),
+    );
+    expect(tester.widget<Text>(wrong).style!.color, const Color(0xFFD32F2F));
+    await tester.tap(find.text('결과 보기'));
+    expect(next, 1);
   });
 
   testWidgets('a narrow screen can scroll tokens with large text', (

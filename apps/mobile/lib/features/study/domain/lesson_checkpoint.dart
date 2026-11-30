@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../data/models/lesson_models.dart';
 import 'lesson_flow_policy.dart';
 import 'lesson_practice_layout.dart';
 import 'lesson_recognition_feedback.dart';
+import 'lesson_reorder_feedback.dart';
 import 'lesson_session_state.dart';
 
 class LessonCheckpoint {
@@ -57,15 +60,23 @@ class LessonCheckpoint {
       'matchingLeft': state.matchingLeft,
       'matchingRight': state.matchingRight,
       'reorderSelected': state.reorderSelected,
+      if (state.reorderSelectedSlots.isNotEmpty)
+        'reorderSelectedSlots': state.reorderSelectedSlots,
       'reorderAvailable': state.reorderAvailable,
     };
-    if (state.recognitionFeedback.isNotEmpty) {
+    if (state.recognitionFeedback.isNotEmpty ||
+        state.reorderFeedback.isNotEmpty) {
       final gradedDraft = jsonEncode({
         ...draft,
-        'recognitionFeedback': [
-          for (final result in state.recognitionFeedback.values)
-            result.toJson(),
-        ],
+        if (state.recognitionFeedback.isNotEmpty)
+          'recognitionFeedback': [
+            for (final result in state.recognitionFeedback.values)
+              result.toJson(),
+          ],
+        if (state.reorderFeedback.isNotEmpty)
+          'reorderFeedback': [
+            for (final result in state.reorderFeedback.values) result.toJson(),
+          ],
       });
       if (gradedDraft.length <= 512 * 1024) return gradedDraft;
     }
@@ -247,6 +258,11 @@ class LessonCheckpoint {
     } else if (reorderSelected.isNotEmpty) {
       throw const FormatException('missing bank');
     }
+    final reorderSelectedSlots = _readReorderSlots(
+      json['reorderSelectedSlots'],
+      reorder.isEmpty ? const [] : banks[reorder[reorderIndex].order] ?? [],
+      reorderSelected,
+    );
     final seed = json['seed'];
     if (seed is! int ||
         seed < 0 ||
@@ -306,10 +322,62 @@ class LessonCheckpoint {
         matchingLeft: left,
         matchingRight: right,
         reorderSelected: reorderSelected,
+        reorderSelectedSlots: reorderSelectedSlots,
         reorderAvailable: reorderAvailable,
+        reorderFeedback: _readReorderFeedback(
+          json['reorderFeedback'],
+          detail.reorderFeedbackVersion,
+          answers,
+        ),
         restored: true,
       ),
     );
+  }
+
+  static List<int> _readReorderSlots(
+    Object? raw,
+    List<String> bank,
+    List<String> selected,
+  ) {
+    if (raw is! List ||
+        raw.length != selected.length ||
+        raw.toSet().length != raw.length) {
+      return const [];
+    }
+    for (var index = 0; index < raw.length; index++) {
+      final slot = raw[index];
+      if (slot is! int ||
+          slot < 0 ||
+          slot >= bank.length ||
+          bank[slot] != selected[index]) {
+        return const [];
+      }
+    }
+    return raw.cast<int>();
+  }
+
+  static Map<int, LessonReorderFeedback> _readReorderFeedback(
+    Object? raw,
+    String? feedbackVersion,
+    Map<int, Map<String, dynamic>> answers,
+  ) {
+    if (raw is! List || feedbackVersion == null) return const {};
+    final feedback = <int, LessonReorderFeedback>{};
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      try {
+        final result = LessonReorderFeedback.fromJson(item);
+        final submitted = answers[result.questionOrder]?['submittedOrder'];
+        if (result.feedbackVersion == feedbackVersion &&
+            submitted is List &&
+            listEquals(result.submittedOrder, submitted)) {
+          feedback[result.questionOrder] = result;
+        }
+      } on FormatException {
+        // Optional feedback must never make an otherwise valid draft unreadable.
+      }
+    }
+    return feedback;
   }
 
   static Map<int, LessonRecognitionFeedback> _readRecognitionFeedback(

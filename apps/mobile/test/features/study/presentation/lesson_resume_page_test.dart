@@ -393,6 +393,10 @@ void main() {
       'responseMs': 0
     });
     await tester.pumpAndSettle();
+    expect(h.state.reorderIndex, 0);
+    expect(h.state.answers[11]?['submittedOrder'], ['は', 'は', 'です']);
+    await tester.tap(find.text('다음 문제'));
+    await tester.pumpAndSettle();
     expect(h.state.reorderIndex, 1);
     expect(h.repository.submitCalls, 0);
     expect(tester.takeException(), isNull);

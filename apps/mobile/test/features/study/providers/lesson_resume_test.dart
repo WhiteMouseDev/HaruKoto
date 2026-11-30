@@ -113,12 +113,8 @@ void main() {
   test('second reorder question and prior answer resume', () async {
     final h = ResumeHarness();
     await h.reorder();
-    await h.controller
-        .answerReorder(detail: h.repository.detail, jlptLevel: 'N5', answer: {
-      'order': 11,
-      'submittedOrder': ['は', 'は', 'です'],
-      'responseMs': 5
-    });
+    h.controller.confirmReorder(11, ['は', 'は', 'です']);
+    await h.controller.nextReorder(11, jlptLevel: 'N5');
     final fresh = await reopen(h);
     expect(fresh.state.reorderIndex, 1);
     expect(fresh.state.answers[11]?['submittedOrder'], ['は', 'は', 'です']);
@@ -162,12 +158,7 @@ void main() {
     addTearDown(h.dispose);
     await h.reorder();
     h.controller.goBack();
-    await h.controller
-        .answerReorder(detail: h.repository.detail, jlptLevel: 'N5', answer: {
-      'order': 11,
-      'submittedOrder': ['は', 'は', 'です'],
-      'responseMs': 0
-    });
+    h.controller.confirmReorder(11, ['は', 'は', 'です']);
     expect(h.state.step, LessonStep.matching);
     expect(h.state.answers.containsKey(11), isFalse);
     expect(h.repository.submitCalls, 0);
@@ -463,21 +454,12 @@ void main() {
       () async {
     final h = ResumeHarness();
     await h.reorder();
-    await h.controller
-        .answerReorder(detail: h.repository.detail, jlptLevel: 'N5', answer: {
-      'order': 11,
-      'submittedOrder': ['は', 'は', 'です'],
-      'responseMs': 0
-    });
+    h.controller.confirmReorder(11, ['は', 'は', 'です']);
+    await h.controller.nextReorder(11, jlptLevel: 'N5');
     final fresh = await reopen(h);
-    await fresh.controller.answerReorder(
-        detail: fresh.repository.detail,
-        jlptLevel: 'N5',
-        answer: {
-          'order': 19,
-          'submittedOrder': ['私', 'です'],
-          'responseMs': 0
-        });
+    fresh.controller.confirmReorder(19, ['私', 'です']);
+    expect(fresh.repository.submitCalls, 0);
+    await fresh.controller.nextReorder(19, jlptLevel: 'N5');
     expect(fresh.repository.submittedAnswers!.map((answer) => answer['order']),
         [2, 7, 11, 19]);
     expect(fresh.repository.submitCalls, 1);

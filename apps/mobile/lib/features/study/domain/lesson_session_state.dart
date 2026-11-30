@@ -1,5 +1,6 @@
 import '../data/models/lesson_models.dart';
 import 'lesson_recognition_feedback.dart';
+import 'lesson_reorder_feedback.dart';
 import 'lesson_submission.dart';
 import 'lesson_practice_layout.dart';
 
@@ -39,7 +40,11 @@ class LessonSessionState {
     this.matchingLeft,
     this.matchingRight,
     this.reorderSelected = const [],
+    this.reorderSelectedSlots = const [],
     this.reorderAvailable,
+    this.reorderFeedback = const {},
+    this.reorderFeedbackInFlight = const {},
+    this.reorderFeedbackUnavailable = const {},
     this.storageError = false,
     this.notice,
     this.serverRecorded = false,
@@ -82,7 +87,11 @@ class LessonSessionState {
   final int? matchingLeft;
   final int? matchingRight;
   final List<String> reorderSelected;
+  final List<int> reorderSelectedSlots;
   final List<String>? reorderAvailable;
+  final Map<int, LessonReorderFeedback> reorderFeedback;
+  final Set<int> reorderFeedbackInFlight;
+  final Set<int> reorderFeedbackUnavailable;
   final bool storageError;
   final String? notice;
   final bool serverRecorded;
@@ -125,7 +134,11 @@ class LessonSessionState {
     Object? matchingLeft = _noResultChange,
     Object? matchingRight = _noResultChange,
     List<String>? reorderSelected,
+    List<int>? reorderSelectedSlots,
     Object? reorderAvailable = _noResultChange,
+    Map<int, LessonReorderFeedback>? reorderFeedback,
+    Set<int>? reorderFeedbackInFlight,
+    Set<int>? reorderFeedbackUnavailable,
     bool? storageError,
     Object? notice = _noResultChange,
     bool? serverRecorded,
@@ -172,9 +185,15 @@ class LessonSessionState {
           ? this.matchingRight
           : matchingRight as int?,
       reorderSelected: reorderSelected ?? this.reorderSelected,
+      reorderSelectedSlots: reorderSelectedSlots ?? this.reorderSelectedSlots,
       reorderAvailable: identical(reorderAvailable, _noResultChange)
           ? this.reorderAvailable
           : reorderAvailable as List<String>?,
+      reorderFeedback: reorderFeedback ?? this.reorderFeedback,
+      reorderFeedbackInFlight:
+          reorderFeedbackInFlight ?? this.reorderFeedbackInFlight,
+      reorderFeedbackUnavailable:
+          reorderFeedbackUnavailable ?? this.reorderFeedbackUnavailable,
       storageError: storageError ?? this.storageError,
       notice:
           identical(notice, _noResultChange) ? this.notice : notice as String?,

@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_checkpoint_store.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_recognition_feedback_repository.dart';
+import 'package:harukoto_mobile/features/study/data/lesson_reorder_feedback_repository.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_recognition_feedback.dart';
+import 'package:harukoto_mobile/features/study/domain/lesson_reorder_feedback.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_session_state.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_study_activity.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +15,79 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../fixtures/lesson_activity_fixture.dart';
 
 void main() {
+  test(
+      'reorder grade uses the saved answer, allows retry and survives cold reopen',
+      () async {
+    const version = 'reorder-version';
+    final prefs = await SharedPreferences.getInstance();
+    final detail = activityDetail(
+      recognition: false,
+      reorderFeedbackVersion: version,
+    );
+    final feedback = _ReorderFeedbackFixture();
+    final h = ActivityHarness(
+      preferences: prefs,
+      detail: detail,
+      reorderFeedbackRepository: feedback,
+    );
+    addTearDown(h.dispose);
+    await h.start();
+    await h.controller.completeMatching(detail: detail);
+    final bank = h.state.layout.reorderBanks[2]!;
+    final selectedSlots = [bank.indexOf('水'), bank.indexOf('です')];
+    const answer = ['水', 'です'];
+    h.controller.updateReorder(
+      selected: answer,
+      available: [
+        for (final (slot, token) in bank.indexed)
+          if (!selectedSlots.contains(slot)) token,
+      ],
+      selectedSlots: selectedSlots,
+    );
+    h.controller.confirmReorder(2, answer);
+    expect(h.state.answers[2]?['submittedOrder'], answer);
+    expect(h.state.reorderFeedbackInFlight, {2});
+    await h.controller.nextReorder(2);
+    expect(h.study.submissions, 0);
+    await h.controller.flush();
+
+    // A transient failure keeps the answer frozen and allows a retry.
+    feedback.pending.completeError(
+      const ApiException(statusCode: 503, message: 'offline fixture'),
+    );
+    await activityFlush();
+    expect(h.state.reorderFeedbackInFlight, isEmpty);
+    expect(h.state.reorderFeedback, isEmpty);
+    feedback.pending = Completer<LessonReorderFeedback>();
+    final retry = h.controller.requestReorderFeedback(2);
+    expect(feedback.answers, [answer, answer]);
+    feedback.pending.complete(const LessonReorderFeedback(
+      feedbackVersion: version,
+      questionOrder: 2,
+      submittedOrder: answer,
+      correctPositions: [false, true],
+      isCorrect: false,
+    ));
+    await retry;
+    expect(h.state.reorderFeedback[2]?.correctPositions, [false, true]);
+    await h.controller.flush();
+    await h.sync();
+    expect(
+        h.repository.posts.where((post) => post['kind'] == 'SENTENCE_REORDER'),
+        hasLength(1));
+
+    final cold = ActivityHarness(preferences: prefs, detail: detail);
+    addTearDown(cold.dispose);
+    await cold.controller.initialize(detail);
+    expect(cold.state.restored, isTrue);
+    expect(cold.state.reorderSelectedSlots, selectedSlots);
+    expect(cold.state.answers[2]?['submittedOrder'], answer);
+    expect(cold.state.reorderFeedback[2]?.correctPositions, [false, true]);
+    expect(cold.study.submissions, 0);
+    await cold.controller.nextReorder(2);
+    expect(cold.study.submissions, 1);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late SharedPreferences prefs;
   setUp(() async {
@@ -336,11 +411,11 @@ void main() {
     await h.controller.flush();
     await h.sync();
     expect(h.repository.posts, isEmpty);
-    await h.controller.answerReorder(detail: h.study.detail, answer: {
-      'order': 2,
-      'submittedOrder': ['水', 'です'],
-      'responseMs': 0
-    });
+    h.controller.confirmReorder(2, ['水', 'です']);
+    h.controller.confirmReorder(2, ['です', '水']);
+    expect(h.study.submissions, 0);
+    expect(h.state.answers[2]?['submittedOrder'], ['水', 'です']);
+    await h.controller.nextReorder(2);
     await h.sync();
     await activityFlush();
     expect(h.repository.posts.single['kind'], 'SENTENCE_REORDER');
@@ -436,5 +511,26 @@ class _FailWriteStore extends PreferencesLessonCheckpointStore {
     if (fail) throw const LessonCheckpointStorageException();
     return super.writeCheckpointAndActivities(
         owner, lessonId, checkpoint, attemptId, requests);
+  }
+}
+
+class _ReorderFeedbackFixture implements LessonReorderFeedbackRepository {
+  Completer<LessonReorderFeedback> pending = Completer<LessonReorderFeedback>();
+  final answers = <List<String>>[];
+
+  @override
+  Future<LessonReorderFeedback> check({
+    required String owner,
+    required String lessonId,
+    required int questionOrder,
+    required String feedbackVersion,
+    required List<String> submittedOrder,
+  }) {
+    expect(owner, activityOwner);
+    expect(lessonId, activityLesson);
+    expect(questionOrder, 2);
+    expect(feedbackVersion, 'reorder-version');
+    answers.add(submittedOrder);
+    return pending.future;
   }
 }

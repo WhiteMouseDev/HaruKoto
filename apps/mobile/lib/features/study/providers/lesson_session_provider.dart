@@ -11,6 +11,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../data/lesson_checkpoint_store.dart';
 import '../data/lesson_recognition_feedback_repository.dart';
+import '../data/lesson_reorder_feedback_repository.dart';
 import '../data/models/lesson_models.dart';
 import '../domain/lesson_checkpoint.dart';
 import '../domain/lesson_submission.dart';
@@ -53,7 +54,7 @@ class LessonSessionController extends Notifier<LessonSessionState> {
 
   String? _owner;
   int _generation = 0;
-  int _recognitionFeedbackEpoch = 0;
+  int _feedbackEpoch = 0;
   int _writeVersion = 0;
   bool _initialized = false;
   bool _acknowledged = false;
@@ -437,6 +438,7 @@ class LessonSessionController extends Notifier<LessonSessionState> {
       a.matchingRight == b.matchingRight &&
       setEquals(a.matchingMatched, b.matchingMatched) &&
       listEquals(a.reorderSelected, b.reorderSelected) &&
+      listEquals(a.reorderSelectedSlots, b.reorderSelectedSlots) &&
       listEquals(a.reorderAvailable, b.reorderAvailable) &&
       mapEquals(a.answers, b.answers);
 
@@ -538,9 +540,8 @@ class LessonSessionController extends Notifier<LessonSessionState> {
       return;
     }
     final generation = _generation;
-    final epoch = _recognitionFeedbackEpoch;
-    bool requestIsCurrent() =>
-        _current(generation) && epoch == _recognitionFeedbackEpoch;
+    final epoch = _feedbackEpoch;
+    bool requestIsCurrent() => _current(generation) && epoch == _feedbackEpoch;
     state = state.copyWith(recognitionFeedbackInFlight: {
       ...state.recognitionFeedbackInFlight,
       expectedOrder,
@@ -653,13 +654,23 @@ class LessonSessionController extends Notifier<LessonSessionState> {
     }
   }
 
-  void updateReorder(
-      {required List<String> selected, required List<String> available}) {
-    if (state.step == LessonStep.sentenceReorder) {
-      _change(state.copyWith(
-          reorderSelected: List<String>.from(selected),
-          reorderAvailable: List<String>.from(available)));
+  void updateReorder({
+    int? expectedOrder,
+    required List<String> selected,
+    required List<String> available,
+    List<int> selectedSlots = const [],
+  }) {
+    if (state.step != LessonStep.sentenceReorder ||
+        (expectedOrder != null &&
+            (_currentReorderQuestion(expectedOrder) == null ||
+                state.answers.containsKey(expectedOrder)))) {
+      return;
     }
+    _change(state.copyWith(
+      reorderSelected: List<String>.from(selected),
+      reorderSelectedSlots: List<int>.from(selectedSlots),
+      reorderAvailable: List<String>.from(available),
+    ));
   }
 
   void goBack() {
@@ -768,32 +779,130 @@ class LessonSessionController extends Notifier<LessonSessionState> {
     }
   }
 
-  Future<void> answerReorder(
-      {required LessonDetailModel detail,
-      required Map<String, dynamic> answer,
-      String? jlptLevel}) async {
-    if (!_editable || state.step != LessonStep.sentenceReorder) return;
-    final questions = lessonReorderQuestions(detail);
-    final question = questions[state.reorderIndex];
-    if (answer['order'] != question.order) return;
-    if (!state.answers.containsKey(question.order)) {
-      _queueActivity('SENTENCE_REORDER', {
-        'questionOrder': question.order,
-        'submittedOrder': answer['submittedOrder'],
-      });
+  LessonQuestionModel? _currentReorderQuestion(int expectedOrder) {
+    final detail = _detail;
+    if (!_editable ||
+        state.step != LessonStep.sentenceReorder ||
+        detail == null) {
+      return null;
     }
-    final answers = Map<int, Map<String, dynamic>>.from(state.answers)
-      ..[question.order] = Map<String, dynamic>.from(answer);
-    if (state.reorderIndex < questions.length - 1) {
+    final questions = lessonReorderQuestions(detail);
+    if (state.reorderIndex >= questions.length) return null;
+    final question = questions[state.reorderIndex];
+    return question.order == expectedOrder ? question : null;
+  }
+
+  void confirmReorder(int expectedOrder, List<String> submittedOrder) {
+    final question = _currentReorderQuestion(expectedOrder);
+    if (question == null ||
+        state.answers.containsKey(expectedOrder) ||
+        submittedOrder.isEmpty ||
+        submittedOrder.length != (question.tokens ?? []).length) {
+      return;
+    }
+    final order = List<String>.unmodifiable(submittedOrder);
+    _queueActivity('SENTENCE_REORDER', {
+      'questionOrder': expectedOrder,
+      'submittedOrder': order,
+    });
+    final answers = Map<int, Map<String, dynamic>>.of(state.answers)
+      ..[expectedOrder] = {
+        'order': expectedOrder,
+        'submittedOrder': order,
+        'responseMs': 0,
+      };
+    _change(state.copyWith(answers: answers));
+    unawaited(requestReorderFeedback(expectedOrder));
+  }
+
+  Future<void> requestReorderFeedback(int expectedOrder) async {
+    final version = _detail?.reorderFeedbackVersion;
+    final owner = _owner;
+    final submitted = state.answers[expectedOrder]?['submittedOrder'];
+    if (_currentReorderQuestion(expectedOrder) == null ||
+        version == null ||
+        owner == null ||
+        submitted is! List ||
+        state.reorderFeedback.containsKey(expectedOrder) ||
+        state.reorderFeedbackUnavailable.contains(expectedOrder) ||
+        state.reorderFeedbackInFlight.contains(expectedOrder)) {
+      return;
+    }
+    final order = submitted.cast<String>();
+    final generation = _generation;
+    final epoch = _feedbackEpoch;
+    bool requestIsCurrent() => _current(generation) && epoch == _feedbackEpoch;
+    state = state.copyWith(reorderFeedbackInFlight: {
+      ...state.reorderFeedbackInFlight,
+      expectedOrder,
+    });
+    try {
+      final result = await ref
+          .read(lessonReorderFeedbackRepositoryProvider)
+          .check(
+            owner: owner,
+            lessonId: lessonId,
+            questionOrder: expectedOrder,
+            feedbackVersion: version,
+            submittedOrder: order,
+          )
+          .timeout(const Duration(seconds: 8));
+      if (!requestIsCurrent() ||
+          !_editable ||
+          _detail?.reorderFeedbackVersion != version ||
+          !identical(
+              state.answers[expectedOrder]?['submittedOrder'], submitted) ||
+          result.feedbackVersion != version ||
+          result.questionOrder != expectedOrder ||
+          !listEquals(result.submittedOrder, order) ||
+          result.correctPositions.length != order.length ||
+          result.isCorrect !=
+              result.correctPositions.every((position) => position)) {
+        return;
+      }
+      state = state.copyWith(reorderFeedback: {
+        ...state.reorderFeedback,
+        expectedOrder: result,
+      });
+      unawaited(_persist());
+    } on ApiException catch (error) {
+      if (requestIsCurrent() &&
+          _editable &&
+          const {400, 404, 409, 422}.contains(error.statusCode)) {
+        state = state.copyWith(reorderFeedbackUnavailable: {
+          ...state.reorderFeedbackUnavailable,
+          expectedOrder,
+        });
+      }
+    } on TimeoutException {
+      // The checked answer is already saved. Feedback can be retried.
+    } on FormatException {
+      // A malformed response cannot grade the checked answer.
+    } finally {
+      if (requestIsCurrent()) {
+        state = state.copyWith(
+          reorderFeedbackInFlight: {...state.reorderFeedbackInFlight}
+            ..remove(expectedOrder),
+        );
+      }
+    }
+  }
+
+  Future<void> nextReorder(int expectedOrder, {String? jlptLevel}) async {
+    if (_currentReorderQuestion(expectedOrder) == null ||
+        !state.answers.containsKey(expectedOrder) ||
+        state.reorderFeedbackInFlight.contains(expectedOrder)) {
+      return;
+    }
+    if (state.reorderIndex < lessonReorderQuestions(_detail!).length - 1) {
       _change(state.copyWith(
-          answers: answers,
           reorderIndex: state.reorderIndex + 1,
           reorderSelected: const [],
+          reorderSelectedSlots: const [],
           reorderAvailable: null));
     } else {
       _trackStepCompleted(LessonStep.sentenceReorder);
-      _change(state.copyWith(answers: answers));
-      await submitAnswers(lessonId: detail.id, jlptLevel: jlptLevel);
+      await submitAnswers(lessonId: lessonId, jlptLevel: jlptLevel);
     }
   }
 
@@ -1052,7 +1161,7 @@ class LessonSessionController extends Notifier<LessonSessionState> {
     _acknowledged = false;
     _submission = null;
     _activityAttemptId = null;
-    _recognitionFeedbackEpoch++;
+    _feedbackEpoch++;
     // The previous completed response is not a baseline for a new attempt.
     ref.invalidate(lessonResumeDetailProvider(lessonId));
   }
@@ -1169,10 +1278,19 @@ class LessonSessionActions {
     }
   }
 
-  void updateReorder(
-      {required List<String> selected, required List<String> available}) {
+  void updateReorder({
+    required int expectedOrder,
+    required List<String> selected,
+    required List<String> available,
+    required List<int> selectedSlots,
+  }) {
     if (_current) {
-      _controller.updateReorder(selected: selected, available: available);
+      _controller.updateReorder(
+        expectedOrder: expectedOrder,
+        selected: selected,
+        available: available,
+        selectedSlots: selectedSlots,
+      );
     }
   }
 
@@ -1183,14 +1301,16 @@ class LessonSessionActions {
     }
   }
 
-  Future<void> answerReorder(
-      {required LessonDetailModel detail,
-      required Map<String, dynamic> answer,
-      String? jlptLevel}) async {
-    if (_current) {
-      await _controller.answerReorder(
-          detail: detail, answer: answer, jlptLevel: jlptLevel);
-    }
+  void confirmReorder(int expectedOrder, List<String> submittedOrder) {
+    if (_current) _controller.confirmReorder(expectedOrder, submittedOrder);
+  }
+
+  void requestReorderFeedback(int expectedOrder) {
+    if (_current) unawaited(_controller.requestReorderFeedback(expectedOrder));
+  }
+
+  void nextReorder(int expectedOrder) {
+    if (_current) unawaited(_controller.nextReorder(expectedOrder));
   }
 
   Future<void> submitAnswers(
