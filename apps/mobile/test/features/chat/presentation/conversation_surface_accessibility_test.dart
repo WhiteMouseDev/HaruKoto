@@ -44,7 +44,6 @@ void main() {
         overrides: [
           currentAccountIdProvider.overrideWithValue(null),
           sharedPreferencesProvider.overrideWithValue(preferences),
-          chatHistoryProvider.overrideWith((ref) async => []),
         ],
         child: _app(const ChatHubPage(), scale),
       ));
@@ -168,7 +167,7 @@ void main() {
       (tester) async {
     var freeChatRequests = 0;
     await tester.pumpWidget(ProviderScope(
-      overrides: [chatHistoryProvider.overrideWith((ref) async => [])],
+      overrides: [currentAccountIdProvider.overrideWithValue(null)],
       child: MaterialApp(
         home: Scaffold(
           body: TextTab(

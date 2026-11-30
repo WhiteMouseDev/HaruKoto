@@ -34,7 +34,7 @@ class VoiceTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSizes.sm),
-        const ConversationHistoryList(filter: 'friend'),
+        const ConversationHistoryList(mode: ConversationHistoryMode.friend),
         const SizedBox(height: AppSizes.lg),
       ],
     );

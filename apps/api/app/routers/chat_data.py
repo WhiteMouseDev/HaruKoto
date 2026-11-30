@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import DateTime, and_, bindparam, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -65,13 +66,26 @@ async def get_history(
         select(Conversation)
         .options(selectinload(Conversation.scenario), selectinload(Conversation.character))
         .where(Conversation.user_id == user.id)
-        .order_by(Conversation.created_at.desc())
+        .order_by(Conversation.created_at.desc(), Conversation.id.desc())
         .limit(limit + 1)
     )
     if cursor:
-        from datetime import datetime
+        timestamp, separator, raw_id = cursor.partition("|")
+        try:
+            created_at = datetime.fromisoformat(timestamp)
+            if created_at.utcoffset() is not None:
+                created_at = created_at.astimezone(UTC).replace(tzinfo=None)
+            anchor_id = uuid.UUID(raw_id) if separator else None
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(status_code=400, detail="대화 기록의 페이지 정보가 올바르지 않습니다") from exc
 
-        query = query.where(Conversation.created_at < datetime.fromisoformat(cursor))
+        # The deployed column is UTC-naive TIMESTAMP(3); keep the bind on the
+        # same type so comparisons don't depend on the DB session time zone.
+        boundary = bindparam("history_created_at", created_at, type_=DateTime(timezone=False))
+        older = Conversation.created_at < boundary
+        query = query.where(
+            older if anchor_id is None else or_(older, and_(Conversation.created_at == boundary, Conversation.id < anchor_id))
+        )
 
     result = await db.execute(query)
     conversations = list(result.scalars().all())
@@ -114,7 +128,7 @@ async def get_history(
             }
         )
 
-    next_cursor = conversations[-1].created_at.isoformat() if has_more and conversations else None
+    next_cursor = f"{conversations[-1].created_at.isoformat()}|{conversations[-1].id}" if has_more and conversations else None
     return {"history": history, "nextCursor": next_cursor}
 
 

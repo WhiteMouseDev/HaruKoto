@@ -13,13 +13,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from fastapi import HTTPException
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.base import Base
 from app.models import AiCharacter, Conversation, ConversationScenario, DailyAiUsage, DailyProgress, User, WordbookEntry
 from app.models.enums import Difficulty, ScenarioCategory, WordbookSource
-from app.routers.chat_data import get_character_stats
+from app.routers.chat_data import get_character_stats, get_history
 from app.routers.wordbook import create_wordbook_entry
 from app.schemas.chat import ChatMessageRequest, ChatStartRequest, LiveFeedbackRequest, LiveSessionRequest
 from app.schemas.wordbook import WordbookCreateRequest
@@ -118,6 +119,58 @@ async def start_session(sessions, user_id, conversation_id):
             patch("app.services.chat_live_session.check_ai_limit", return_value={"allowed": True}),
         ):
             return await create_live_session(db, user, LiveSessionRequest(conversationId=conversation_id))
+
+
+@pytest.mark.asyncio
+async def test_history_cursor_keeps_ties_after_anchor_deletion_and_accepts_legacy_dates(live_db):
+    sessions, user_id = live_db
+    older_id, tied_id, anchor_id, first_id, other_id = (uuid.UUID(int=value) for value in range(1, 6))
+    tied_at = datetime(2026, 11, 30, 3, 12, 9, 220_000)
+    other_user_id = uuid.uuid4()
+
+    async with sessions() as db:
+        # Reproduce the deployed Prisma TIMESTAMP(3) within this disposable
+        # transaction. Leaving the session rolls back the DDL and test rows.
+        await db.execute(
+            text(
+                "ALTER TABLE conversations ALTER COLUMN created_at TYPE timestamp(3) without time zone USING created_at AT TIME ZONE 'UTC'"
+            )
+        )
+        await db.execute(text("SET LOCAL TIME ZONE 'Asia/Seoul'"))
+        db.add(User(id=other_user_id, email=f"{other_user_id}@example.test", nickname="다른 학습자"))
+        await db.flush()
+        await db.execute(
+            text(
+                "INSERT INTO conversations (id, user_id, created_at, type, messages, message_count) "
+                "VALUES (:id, :user_id, :created_at, 'TEXT', '[]', 0)"
+            ),
+            [
+                {
+                    "id": row_id,
+                    "user_id": other_user_id if row_id == other_id else user_id,
+                    "created_at": tied_at.replace(second=8) if row_id == older_id else tied_at,
+                }
+                for row_id in (older_id, tied_id, anchor_id, first_id, other_id)
+            ],
+        )
+        user = await db.get(User, user_id)
+        assert user is not None
+
+        first = await get_history(limit=2, user=user, db=db)
+        assert [item["id"] for item in first["history"]] == [str(first_id), str(anchor_id)]
+        assert first["nextCursor"] is not None
+        await db.execute(delete(Conversation).where(Conversation.id == anchor_id))
+
+        second = await get_history(limit=2, cursor=first["nextCursor"], user=user, db=db)
+        assert [item["id"] for item in second["history"]] == [str(tied_id), str(older_id)]
+        assert second["nextCursor"] is None
+        for legacy_cursor in (tied_at.isoformat(), "2026-11-30T12:12:09.220+09:00"):
+            older = await get_history(limit=2, cursor=legacy_cursor, user=user, db=db)
+            assert [item["id"] for item in older["history"]] == [str(older_id)]
+
+        with pytest.raises(HTTPException) as error:
+            await get_history(limit=2, cursor=f"{tied_at.isoformat()}|invalid-id", user=user, db=db)
+        assert error.value.status_code == 400
 
 
 @pytest.mark.asyncio

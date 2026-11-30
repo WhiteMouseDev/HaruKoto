@@ -8,6 +8,11 @@ class ConversationModel {
   final ConversationScenario? scenario;
   final ConversationCharacter? character;
 
+  // Older friend calls may also carry a FREE scenario. Voice rows without
+  // either relation keep their historical placement in the friend tab.
+  bool get isFriendCall =>
+      type == 'VOICE' && (character != null || scenario == null);
+
   const ConversationModel({
     required this.id,
     required this.type,

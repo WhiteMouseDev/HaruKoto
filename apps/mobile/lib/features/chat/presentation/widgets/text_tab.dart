@@ -114,7 +114,7 @@ class TextTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSizes.sm),
-        const ConversationHistoryList(filter: 'practice'),
+        const ConversationHistoryList(mode: ConversationHistoryMode.practice),
         const SizedBox(height: AppSizes.lg),
       ],
     );

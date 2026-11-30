@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/sizes.dart';
-import '../../../core/providers/user_preferences_provider.dart';
 import '../providers/chat_provider.dart';
 import 'voice_call_launch.dart';
 import 'widgets/character_card.dart';
@@ -14,10 +14,13 @@ class ContactsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final accountId = ref.watch(currentAccountIdProvider);
     final charactersAsync = ref.watch(charactersProvider);
     final statsAsync = ref.watch(characterStatsProvider);
     final favoritesAsync = ref.watch(characterFavoritesProvider);
-    final jlptLevel = ref.watch(userPreferencesProvider).jlptLevel;
+    bool isCurrentAccount() =>
+        accountId != null &&
+        accountId == ref.read(currentAccountReaderProvider)();
 
     return Scaffold(
       appBar: AppBar(
@@ -63,9 +66,6 @@ class ContactsPage extends ConsumerWidget {
             loading: () => <String>{},
             error: (_, __) => <String>{},
           );
-          const levels = {'N5': 1, 'N4': 2, 'N3': 3, 'N2': 4, 'N1': 5};
-          final userLevel = levels[jlptLevel] ?? 1;
-
           // Sort: favorites first, then by order
           final sorted = [...characters]..sort((a, b) {
               final aFav = favorites.contains(a.id) ? 1 : 0;
@@ -83,8 +83,8 @@ class ContactsPage extends ConsumerWidget {
                       character: char,
                       callCount: stats[char.id] ?? 0,
                       isFavorite: favorites.contains(char.id),
-                      userLevel: userLevel,
                       onTap: () {
+                        if (!isCurrentAccount()) return;
                         openVoiceCallPage(
                           context,
                           characterId: char.id,
@@ -93,8 +93,10 @@ class ContactsPage extends ConsumerWidget {
                         );
                       },
                       onToggleFavorite: () async {
+                        if (!isCurrentAccount()) return;
                         final repo = ref.read(chatRepositoryProvider);
                         await repo.toggleFavorite(char.id);
+                        if (!context.mounted || !isCurrentAccount()) return;
                         ref.invalidate(characterFavoritesProvider);
                       },
                     ),

@@ -11,7 +11,6 @@ class CharacterCardWidget extends StatelessWidget {
   final CharacterListItem character;
   final int callCount;
   final bool isFavorite;
-  final int userLevel;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
 
@@ -20,16 +19,16 @@ class CharacterCardWidget extends StatelessWidget {
     required this.character,
     required this.callCount,
     required this.isFavorite,
-    required this.userLevel,
     required this.onTap,
     required this.onToggleFavorite,
   });
 
-  bool get _isUnlocked {
-    if (character.unlockCondition == null) return true;
-    final required = int.tryParse(character.unlockCondition!);
-    if (required == null) return true;
-    return userLevel >= required;
+  String get _lockedMessage {
+    final requiredLevel =
+        int.tryParse(character.unlockCondition ?? '', radix: 10);
+    return requiredLevel != null && requiredLevel > 0
+        ? '레벨 $requiredLevel 이상 필요'
+        : '아직 해금되지 않았어요';
   }
 
   Widget _buildAvatar() {
@@ -68,7 +67,7 @@ class CharacterCardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final unlocked = _isUnlocked;
+    final unlocked = character.isUnlocked;
 
     return Material(
       color: Colors.transparent,
@@ -159,7 +158,7 @@ class CharacterCardWidget extends StatelessWidget {
                       Text(
                         unlocked
                             ? '${character.speechStyle} · ${character.targetLevel}${callCount > 0 ? ' · $callCount회 통화' : ''}'
-                            : '레벨 ${character.unlockCondition} 이상 필요',
+                            : _lockedMessage,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),
