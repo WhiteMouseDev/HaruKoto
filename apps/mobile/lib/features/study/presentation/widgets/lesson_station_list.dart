@@ -859,7 +859,9 @@ class _StationSign extends StatelessWidget {
               color: light
                   ? AppColors.redesignVocabulary
                   : AppColors.sakuraContainer,
-              strokeCap: StrokeCap.butt,
+              strokeCap: progress > 0 && progress < 1
+                  ? StrokeCap.round
+                  : StrokeCap.butt,
             ),
             Center(child: numberLabel),
           ],
