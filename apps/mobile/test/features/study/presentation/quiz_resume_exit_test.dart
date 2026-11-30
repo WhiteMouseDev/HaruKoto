@@ -62,6 +62,16 @@ void main() {
                   ),
                   child: const Text('퀴즈 열기'),
                 ),
+                if (progress != null)
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      quizRoute(QuizPage(
+                        count: progress.totalQuestions,
+                        resumeSessionId: progress.id,
+                      )),
+                    ),
+                    child: const Text('이어 풀기'),
+                  ),
               ]));
             }),
           ),
@@ -71,11 +81,40 @@ void main() {
         expect(dashboardReads, 1);
         await tester.tap(find.text('퀴즈 열기'));
         await tester.pumpAndSettle();
-        container.read(quizSessionProvider.notifier).answerCurrentQuestion(
-              optionId: 'correct',
-              questionType: 'VOCABULARY',
-            );
+        final confirm = find.widgetWithText(FilledButton, '정답 확인');
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        await tester.tap(find.text('개'));
         await tester.pump();
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+        expect(repository.writeAttempts, isEmpty);
+        expect(find.text('아쉬워요!'), findsNothing);
+        await tester.tap(find.text('고양이'));
+        await tester.pump();
+        expect(repository.writeAttempts, isEmpty);
+        expect(find.text('정답이에요!'), findsNothing);
+
+        await tester.tap(confirm);
+        await tester.tap(confirm);
+        await tester.pump();
+        expect(find.text('정답이에요!'), findsOneWidget);
+        expect(find.text('다음 문제'), findsOneWidget);
+        const confirmedAnswer = (
+          sessionId: 'same-session',
+          questionId: 'q1',
+          selectedOptionId: 'correct',
+          isCorrect: true,
+        );
+        expect(repository.writeAttempts, [confirmedAnswer]);
+        if (!failFirstSave) {
+          final next = find.widgetWithText(FilledButton, '다음 문제');
+          await tester.tap(next);
+          await tester.tap(next);
+          await tester.pump();
+          expect(find.text('Q2'), findsOneWidget);
+          expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+          expect(repository.writeAttempts, [confirmedAnswer]);
+        }
+
         void requestExit() => tester
             .widget<QuizPageContent>(find.byType(QuizPageContent))
             .onBackRequested();
@@ -124,9 +163,38 @@ void main() {
         expect(find.text('오늘 1/20'), findsOneWidget);
         // The answer ACK refreshes the daily state before the exit refresh.
         expect(dashboardReads, 3);
+        final expectedWrites = [
+          confirmedAnswer,
+          if (failFirstSave) confirmedAnswer,
+        ];
+        expect(repository.writeAttempts, expectedWrites);
+
+        await tester.tap(find.text('이어 풀기'));
+        await tester.pumpAndSettle();
+        expect(repository.resumeRequests, ['same-session']);
+        expect(find.text('Q2'), findsOneWidget);
+        expect(find.text('犬'), findsOneWidget);
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+
+        if (!failFirstSave) {
+          await tester.tap(find.text('토끼'));
+          await tester.pump();
+          expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+          requestExit();
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('종료'));
+          await tester.pumpAndSettle();
+          expect(repository.writeAttempts, expectedWrites);
+          expect(find.text('저장 1/2'), findsOneWidget);
+
+          await tester.tap(find.text('이어 풀기'));
+          await tester.pumpAndSettle();
+          expect(find.text('Q2'), findsOneWidget);
+          expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        }
       } finally {
         await tester.pumpWidget(const SizedBox());
-        await tester.pump();
+        await tester.pump(Duration.zero);
         container.dispose();
       }
     });
@@ -134,8 +202,40 @@ void main() {
 }
 
 class _DelayedAnswerRepository extends Fake implements StudyRepository {
+  static const _questions = [
+    QuizQuestionModel(
+      questionId: 'q1',
+      questionText: '猫',
+      options: [
+        QuizOption(id: 'correct', text: '고양이'),
+        QuizOption(id: 'dog', text: '개'),
+        QuizOption(id: 'bird', text: '새'),
+        QuizOption(id: 'fish', text: '물고기'),
+      ],
+      correctOptionId: 'correct',
+    ),
+    QuizQuestionModel(
+      questionId: 'q2',
+      questionText: '犬',
+      options: [
+        QuizOption(id: 'correct', text: '개'),
+        QuizOption(id: 'rabbit', text: '토끼'),
+      ],
+      correctOptionId: 'correct',
+    ),
+  ];
+
   final answerWrite = Completer<void>();
-  int savedAnswers = 0;
+  final _savedQuestionIds = <String>{};
+  final writeAttempts = <({
+    String sessionId,
+    String questionId,
+    String selectedOptionId,
+    bool isCorrect,
+  })>[];
+  final resumeRequests = <String>[];
+  int get savedAnswers => _savedQuestionIds.length;
+
   int sessionReads = 0;
   int failedWrites = 0;
 
@@ -165,19 +265,29 @@ class _DelayedAnswerRepository extends Fake implements StudyRepository {
           (
             sessionId: 'same-session',
             mode: null,
-            questions: const [
-              QuizQuestionModel(
-                  questionId: 'q1',
-                  questionText: '猫',
-                  options: [QuizOption(id: 'correct', text: '고양이')],
-                  correctOptionId: 'correct'),
-              QuizQuestionModel(
-                  questionId: 'q2',
-                  questionText: '犬',
-                  options: [QuizOption(id: 'correct', text: '개')],
-                  correctOptionId: 'correct'),
-            ]
+            questions: _questions,
           );
+
+  @override
+  Future<
+      ({
+        String sessionId,
+        List<QuizQuestionModel> questions,
+        List<String> answeredQuestionIds,
+        int correctCount,
+        String? quizType,
+        String? mode,
+      })> resumeQuiz(String sessionId) async {
+    resumeRequests.add(sessionId);
+    return (
+      sessionId: sessionId,
+      questions: _questions,
+      answeredQuestionIds: _savedQuestionIds.toList(),
+      correctCount: savedAnswers,
+      quizType: 'VOCABULARY',
+      mode: 'normal',
+    );
+  }
 
   @override
   Future<void> answerQuestion({
@@ -188,11 +298,17 @@ class _DelayedAnswerRepository extends Fake implements StudyRepository {
     required int timeSpentSeconds,
     required String questionType,
   }) async {
+    writeAttempts.add((
+      sessionId: sessionId,
+      questionId: questionId,
+      selectedOptionId: selectedOptionId,
+      isCorrect: isCorrect,
+    ));
     await answerWrite.future;
     if (failedWrites > 0) {
       failedWrites--;
       throw TimeoutException('Synthetic failed POST');
     }
-    savedAnswers++;
+    _savedQuestionIds.add(questionId);
   }
 }

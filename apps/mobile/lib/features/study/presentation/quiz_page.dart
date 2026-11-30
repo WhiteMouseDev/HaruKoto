@@ -150,8 +150,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
   }
 
   void _handleNext() {
-    final notifier = ref.read(quizSessionProvider.notifier);
     final session = ref.read(quizSessionProvider);
+    if (!session.answered || session.completing) return;
+    final notifier = ref.read(quizSessionProvider.notifier);
     _interactionCoordinator.next(
       session: session,
       advanceToNextQuestion: notifier.advanceToNextQuestion,
