@@ -35,6 +35,7 @@ class ScenarioListView extends ConsumerWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => ScenarioPreparationSheet(
         scenario: scenario,
         journeyEpisode: tokyoFirstDayEpisodeFor(scenario.id),
@@ -72,10 +73,12 @@ class ScenarioListView extends ConsumerWidget {
                       Icon(categoryMeta.icon,
                           size: 20, color: AppColors.primary),
                       const SizedBox(width: AppSizes.sm),
-                      Text(
-                        categoryMeta.label,
-                        style: theme.textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Text(
+                          categoryMeta.label,
+                          style: theme.textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ],
                   ),

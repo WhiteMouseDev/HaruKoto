@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
@@ -12,6 +15,64 @@ import 'package:harukoto_mobile/features/chat/providers/voice_call_session_provi
 
 void main() {
   group('CallAnalyzingPage', () {
+    testWidgets('awaits save confirmation without depicting completed steps',
+        (tester) async {
+      final release = Completer<void>();
+      final repository = _FakeChatRepository(
+        response: const LiveFeedbackResponse(
+          conversationId: '',
+          xpEarned: 0,
+          events: [],
+        ),
+        blocker: release.future,
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          chatRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(
+          home: CallAnalyzingPage(
+            request: VoiceCallAnalysisRequest(
+              conversationId: 'prepared-call',
+              transcript: [
+                {'role': 'user', 'text': 'こんにちは'},
+              ],
+              durationSeconds: 24,
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(repository.calls, 1);
+      expect(find.text('대화를 정리하고 있어요'), findsOneWidget);
+      expect(find.text('기록 저장'), findsNothing);
+      expect(find.text('완료'), findsNothing);
+      expect(find.text('기록 다시 저장하기'), findsNothing);
+      expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .value,
+          isNull);
+
+      release.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      final overlay = find.descendant(
+        of: find.byType(CallAnalyzingPage),
+        matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+      );
+      expect(
+          tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(overlay).value,
+          SystemUiOverlayStyle.light);
+      expect(find.text('저장 상태를 확인하지 못했어요'), findsOneWidget);
+      expect(find.text('기록 다시 저장하기'), findsOneWidget);
+      expect(repository.ids, ['prepared-call']);
+    });
+
     testWidgets('navigates to the feedback report after analysis completes',
         (tester) async {
       final repository = _FakeChatRepository(
@@ -253,6 +314,9 @@ void main() {
         ),
       ));
       await tester.pump();
+      expect(find.text('기록은 저장됐지만 피드백을 만들지 못했어요'), findsOneWidget);
+      expect(find.text('피드백 다시 만들기'), findsNothing);
+      expect(find.text('돌아가기'), findsNothing);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
@@ -268,9 +332,10 @@ void main() {
 }
 
 class _FakeChatRepository extends ChatRepository {
-  _FakeChatRepository({required this.response});
+  _FakeChatRepository({required this.response, this.blocker});
 
   final LiveFeedbackResponse response;
+  final Future<void>? blocker;
   int calls = 0;
   final analysisFlags = <bool>[];
   final ids = <String?>[];
@@ -287,6 +352,7 @@ class _FakeChatRepository extends ChatRepository {
     calls++;
     analysisFlags.add(analysisEnabled);
     ids.add(conversationId);
+    await blocker;
     return response;
   }
 }
