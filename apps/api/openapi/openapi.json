@@ -6319,6 +6319,180 @@
         }
       }
     },
+    "/api/v1/lessons/{lesson_id}/questions/{question_order}/reorder-feedback": {
+      "post": {
+        "tags": [
+          "lessons"
+        ],
+        "summary": "Get Reorder Feedback",
+        "operationId": "get_reorder_feedback_api_v1_lessons__lesson_id__questions__question_order__reorder_feedback_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lesson_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lesson Id"
+            }
+          },
+          {
+            "name": "question_order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Question Order"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LessonReorderFeedbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonReorderFeedbackResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "채점할 수 없는 배열 문항 또는 잘못된 배열 답안",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "로그인 필요",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "원래 계정과 인증 계정 불일치 또는 접근 불가",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "공개 레슨 또는 문항을 찾을 수 없음",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "현재 공개된 레슨과 채점 버전이 다름",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "요청 구조 검증 실패",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSubmissionErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/lessons/{lesson_id}/submissions": {
       "post": {
         "tags": [
@@ -10977,6 +11151,17 @@
             ],
             "title": "Recognitionfeedbackversion"
           },
+          "reorderFeedbackVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorderfeedbackversion"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -11193,6 +11378,79 @@
           "explanation"
         ],
         "title": "LessonRecognitionFeedbackResponse"
+      },
+      "LessonReorderFeedbackRequest": {
+        "properties": {
+          "expectedUserId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Expecteduserid"
+          },
+          "feedbackVersion": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Feedbackversion"
+          },
+          "submittedOrder": {
+            "items": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Submittedorder"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedUserId",
+          "feedbackVersion",
+          "submittedOrder"
+        ],
+        "title": "LessonReorderFeedbackRequest"
+      },
+      "LessonReorderFeedbackResponse": {
+        "properties": {
+          "feedbackVersion": {
+            "type": "string",
+            "title": "Feedbackversion"
+          },
+          "questionOrder": {
+            "type": "integer",
+            "title": "Questionorder"
+          },
+          "submittedOrder": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Submittedorder"
+          },
+          "correctPositions": {
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array",
+            "title": "Correctpositions"
+          },
+          "isCorrect": {
+            "type": "boolean",
+            "title": "Iscorrect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feedbackVersion",
+          "questionOrder",
+          "submittedOrder",
+          "correctPositions",
+          "isCorrect"
+        ],
+        "title": "LessonReorderFeedbackResponse"
       },
       "LessonStudyActivityResponse": {
         "properties": {

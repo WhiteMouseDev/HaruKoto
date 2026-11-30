@@ -100,6 +100,7 @@ class GrammarItem(CamelModel):
 class LessonDetailResponse(CamelModel):
     activity_content_version: str | None = None
     recognition_feedback_version: str | None = None
+    reorder_feedback_version: str | None = None
     id: UUID
     lesson_no: int
     chapter_lesson_no: int
@@ -128,6 +129,22 @@ class LessonRecognitionFeedbackResponse(CamelModel):
     correct_answer: Annotated[str, Field(min_length=1)]
     is_correct: bool
     explanation: str | None
+
+
+class LessonReorderFeedbackRequest(CamelModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_user_id: UUID
+    feedback_version: Annotated[StrictStr, Field(min_length=1, max_length=64)]
+    submitted_order: Annotated[list[Annotated[StrictStr, Field(min_length=1, max_length=4096)]], Field(min_length=1, max_length=256)]
+
+
+class LessonReorderFeedbackResponse(CamelModel):
+    feedback_version: str
+    question_order: int
+    submitted_order: list[str]
+    correct_positions: list[bool]
+    is_correct: bool
 
 
 # ── Response: 레슨 진도 ──

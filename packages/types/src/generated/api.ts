@@ -1915,6 +1915,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lessons/{lesson_id}/questions/{question_order}/reorder-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Reorder Feedback */
+        post: operations["get_reorder_feedback_api_v1_lessons__lesson_id__questions__question_order__reorder_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lessons/{lesson_id}/submissions": {
         parameters: {
             query?: never;
@@ -3383,6 +3400,8 @@ export interface components {
             activityContentVersion?: string | null;
             /** Recognitionfeedbackversion */
             recognitionFeedbackVersion?: string | null;
+            /** Reorderfeedbackversion */
+            reorderFeedbackVersion?: string | null;
             /**
              * Id
              * Format: uuid
@@ -3450,6 +3469,31 @@ export interface components {
             isCorrect: boolean;
             /** Explanation */
             explanation: string | null;
+        };
+        /** LessonReorderFeedbackRequest */
+        LessonReorderFeedbackRequest: {
+            /**
+             * Expecteduserid
+             * Format: uuid
+             */
+            expectedUserId: string;
+            /** Feedbackversion */
+            feedbackVersion: string;
+            /** Submittedorder */
+            submittedOrder: string[];
+        };
+        /** LessonReorderFeedbackResponse */
+        LessonReorderFeedbackResponse: {
+            /** Feedbackversion */
+            feedbackVersion: string;
+            /** Questionorder */
+            questionOrder: number;
+            /** Submittedorder */
+            submittedOrder: string[];
+            /** Correctpositions */
+            correctPositions: boolean[];
+            /** Iscorrect */
+            isCorrect: boolean;
         };
         /** LessonStudyActivityResponse */
         LessonStudyActivityResponse: {
@@ -8890,6 +8934,101 @@ export interface operations {
             /** @description 현재 공개된 레슨과 채점 버전이 다름 */
             409: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+            /** @description 요청 구조 검증 실패 */
+            422: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+        };
+    };
+    get_reorder_feedback_api_v1_lessons__lesson_id__questions__question_order__reorder_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lesson_id: string;
+                question_order: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonReorderFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonReorderFeedbackResponse"];
+                };
+            };
+            /** @description 채점할 수 없는 배열 문항 또는 잘못된 배열 답안 */
+            400: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+            /** @description 로그인 필요 */
+            401: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+            /** @description 원래 계정과 인증 계정 불일치 또는 접근 불가 */
+            403: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+            /** @description 공개 레슨 또는 문항을 찾을 수 없음 */
+            404: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSubmissionErrorResponse"];
+                };
+            };
+            /** @description 현재 공개된 레슨과 채점 버전이 다름 */
+            409: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {

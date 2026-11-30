@@ -85,6 +85,7 @@ REVIEWED_ALLOW_ROUTES = frozenset(
         ("POST", "/api/v1/lessons/{lesson_id}/script-lines/{line_index}/tts"),
         ("POST", "/api/v1/lessons/{lesson_id}/questions/{question_order}/tts"),
         ("POST", "/api/v1/lessons/{lesson_id}/questions/{question_order}/feedback"),
+        ("POST", "/api/v1/lessons/{lesson_id}/questions/{question_order}/reorder-feedback"),
         ("GET", "/api/v1/lessons/{lesson_id}"),
     }
 )
