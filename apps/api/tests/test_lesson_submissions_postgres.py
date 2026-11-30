@@ -641,7 +641,7 @@ async def test_failed_processing_rolls_back_receipt_progress_srs_and_events(engi
     assert await _state(engine, attempt) == before
 
 
-@pytest.mark.parametrize("is_review", [False, True])
+@pytest.mark.parametrize("is_review", [False, True], ids=["first-completion", "daily-review"])
 async def test_successful_commit_with_lost_ack_recovers_original_result(engine, monkeypatch, submission_clock, is_review):
     attempt = await _seed(engine)
     if is_review:
