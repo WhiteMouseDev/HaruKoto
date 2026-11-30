@@ -399,6 +399,8 @@ class LessonSubmitResultModel {
   final List<QuestionResultModel> results;
   final String status;
   final int srsItemsRegistered;
+  final int xpEarned;
+  final bool isReviewReward;
 
   const LessonSubmitResultModel({
     required this.scoreCorrect,
@@ -406,9 +408,19 @@ class LessonSubmitResultModel {
     required this.results,
     required this.status,
     this.srsItemsRegistered = 0,
+    this.xpEarned = 0,
+    this.isReviewReward = false,
   });
 
   factory LessonSubmitResultModel.fromJson(Map<String, dynamic> json) {
+    final xpEarned = json['xpEarned'] ?? 0;
+    if (xpEarned is! int || xpEarned < 0) {
+      throw const FormatException('Invalid lesson XP');
+    }
+    final isReviewReward = json['isReviewReward'] ?? false;
+    if (isReviewReward is! bool) {
+      throw const FormatException('Invalid lesson review reward');
+    }
     return LessonSubmitResultModel(
       scoreCorrect: json['scoreCorrect'] as int? ?? 0,
       scoreTotal: json['scoreTotal'] as int? ?? 0,
@@ -417,6 +429,8 @@ class LessonSubmitResultModel {
           .toList(),
       status: json['status'] as String? ?? '',
       srsItemsRegistered: json['srsItemsRegistered'] as int? ?? 0,
+      xpEarned: xpEarned,
+      isReviewReward: isReviewReward,
     );
   }
 }

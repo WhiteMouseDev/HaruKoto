@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.services.srs_transition import (
     AGAIN,
     EASY,
@@ -70,6 +72,20 @@ def test_review_correct_marks_mastered_when_interval_reaches_threshold() -> None
     assert progress.mastered is True
     assert progress.interval == 52
     assert progress.next_review_at == NOW + timedelta(days=52)
+
+
+@pytest.mark.parametrize("state", [REVIEW, MASTERED])
+@pytest.mark.parametrize("interval", [200, 2_147_483_647])
+def test_correct_review_bounds_grown_and_legacy_intervals(state: str, interval: int) -> None:
+    progress = ProgressStub(state=state, interval=interval, mastered=state == MASTERED)
+
+    apply_transition(progress, is_correct=True, rating=EASY, now=NOW)
+
+    assert progress.state == MASTERED
+    assert progress.mastered is True
+    assert progress.ease_factor == 2.6
+    assert progress.interval == 365
+    assert progress.next_review_at == NOW + timedelta(days=365)
 
 
 def test_review_wrong_moves_to_relearning_and_clamps_ease_factor() -> None:

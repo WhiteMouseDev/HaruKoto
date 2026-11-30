@@ -322,4 +322,5 @@ async def submit_lesson(
         ],
         status=result.status,
         srs_items_registered=result.srs_items_registered,
+        xp_earned=result.xp_earned,
     )

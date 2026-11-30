@@ -281,11 +281,13 @@ async def test_p6_stop_rejects_before_mutex_then_reopens_concurrent_activity_and
             responses = await asyncio.wait_for(asyncio.gather(*pending), timeout=10)
             assert all(response.status_code == 200 for response in responses)
             assert responses[0].json() == responses[1].json() and responses[2].json() == responses[3].json()
+            assert responses[2].json()["result"]["xpEarned"] == 120
             once = await _snapshot(engine, attempt)
             assert len(once["study_activity_receipts"]) == 1 and len(once["lesson_submissions"]) == 1
             assert len(once["user_lesson_progress"]) == 1 and once["user_lesson_progress"][0]["attempts"] == 1
             assert len(once["daily_progress"]) == 1 and once["daily_progress"][0]["activity_recorded"] is True
-            assert once["user"]["streak_count"] == 1 and once["user"]["experience_points"] == 0
+            assert once["user"]["streak_count"] == 1 and once["user"]["experience_points"] == 120
+            assert once["daily_progress"][0]["xp_earned"] == 0
             # Lesson activity does not inflate the daily vocabulary-answer goal.
             assert once["answers"] is None and once["daily_progress"][0]["words_studied"] == 0
             for path, body in paths:

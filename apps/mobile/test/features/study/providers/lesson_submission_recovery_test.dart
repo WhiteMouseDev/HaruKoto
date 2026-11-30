@@ -42,7 +42,8 @@ class ReceiptRepository extends ResumeStudyRepository {
               scoreTotal: 2,
               results: [],
               status: 'COMPLETED',
-              srsItemsRegistered: 3));
+              srsItemsRegistered: 3,
+              xpEarned: 120));
     });
     onCommit?.call();
     if (loseResponse) {
@@ -100,6 +101,7 @@ void main() {
     expect(repository.fetchCalls, 0);
     expect(fresh.state.receiptRecovery, isTrue);
     expect(fresh.state.result?.scoreCorrect, 2);
+    expect(fresh.state.result?.xpEarned, 120);
     expect(fresh.state.receipt?.submissionId, frozen['submissionId']);
     expect(fresh.state.receipt?.processedAt, DateTime.utc(2026, 11, 2, 1));
     expect(repository.requests, [frozen]);

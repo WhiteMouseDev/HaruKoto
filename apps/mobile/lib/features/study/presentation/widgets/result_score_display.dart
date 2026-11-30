@@ -16,6 +16,8 @@ class ResultScoreDisplay extends StatefulWidget {
   final int xpForNext;
   final bool rewardConfirmed;
   final bool redesigned;
+  final bool _isLesson;
+  final bool _isReviewReward;
 
   const ResultScoreDisplay({
     super.key,
@@ -27,7 +29,22 @@ class ResultScoreDisplay extends StatefulWidget {
     required this.xpForNext,
     this.rewardConfirmed = true,
     this.redesigned = false,
-  });
+  })  : _isLesson = false,
+        _isReviewReward = false;
+
+  const ResultScoreDisplay.lesson({
+    super.key,
+    required this.accuracy,
+    required this.correct,
+    required this.total,
+    this.xpEarned = 0,
+    bool isReviewReward = false,
+  })  : currentXp = 0,
+        xpForNext = 0,
+        rewardConfirmed = true,
+        redesigned = true,
+        _isLesson = true,
+        _isReviewReward = isReviewReward;
 
   @override
   State<ResultScoreDisplay> createState() => _ResultScoreDisplayState();
@@ -401,29 +418,39 @@ class _RedesignedScore extends StatelessWidget {
     );
     final format = MaterialLocalizations.of(context).formatDecimal;
     final expectedAccuracy = result.accuracy.clamp(0, 100);
-    final percentageStyle = valueStyle.copyWith(fontSize: 32, height: 1.25);
+    final isLesson = result._isLesson;
+    final percentageStyle = valueStyle.copyWith(
+      fontSize: isLesson ? 24 : 32,
+      height: 1.25,
+    );
+    final countSuffix = isLesson ? '' : '개';
+    String separateCountSuffix(String tile) =>
+        isLesson && tile != 'xp' ? '개' : '';
+    final xpValue = '${isLesson ? '+' : ''}${format(result.xpEarned)}';
+    final xpLabel = result._isReviewReward ? '복습 보상 XP' : '획득 XP';
     final tiles = [
       (
         'correct',
-        '${format(result.correct)}개',
+        '${format(result.correct)}$countSuffix',
         '정답',
         Icons.check_circle,
         AppColors.quizCorrectButton,
       ),
       (
         'wrong',
-        '${format(result.total - result.correct)}개',
+        '${format(result.total - result.correct)}$countSuffix',
         '오답',
         Icons.cancel,
         AppColors.brandPink,
       ),
-      (
-        'xp',
-        result.rewardConfirmed ? format(result.xpEarned) : '확인됨',
-        result.rewardConfirmed ? '획득 XP' : '결과 저장',
-        Icons.bolt,
-        AppColors.amber,
-      ),
+      if (!isLesson || result.xpEarned > 0)
+        (
+          'xp',
+          result.rewardConfirmed ? xpValue : '확인됨',
+          result.rewardConfirmed ? xpLabel : '결과 저장',
+          Icons.bolt,
+          AppColors.amber,
+        ),
     ];
 
     return LayoutBuilder(
@@ -440,10 +467,14 @@ class _RedesignedScore extends StatelessWidget {
           max(128.0, percentagePainter.width + 24),
         );
         percentagePainter.dispose();
-        final tileWidth = (constraints.maxWidth - 2) / 3 - 12;
+        final tileWidth =
+            (constraints.maxWidth - (tiles.length - 1)) / tiles.length - 12;
         final stackTiles = tiles.any((tile) {
           final painter = TextPainter(
-            text: TextSpan(text: tile.$2, style: valueStyle),
+            text: TextSpan(
+              text: '${tile.$2}${separateCountSuffix(tile.$1)}',
+              style: valueStyle,
+            ),
             textDirection: Directionality.of(context),
             textScaler: fontScale,
             maxLines: 1,
@@ -456,8 +487,9 @@ class _RedesignedScore extends StatelessWidget {
           for (final (name, value, label, fallbackIcon, fallbackColor) in tiles)
             Semantics(
               key: ValueKey('result-stat-$name'),
+              container: isLesson,
               excludeSemantics: true,
-              label: '$label $value',
+              label: '$label $value${separateCountSuffix(name)}',
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
@@ -485,7 +517,26 @@ class _RedesignedScore extends StatelessWidget {
                             ),
                     ),
                     const SizedBox(height: 6),
-                    Text(value, style: valueStyle, textAlign: TextAlign.center),
+                    if (!isLesson || name == 'xp')
+                      Text(value,
+                          style: valueStyle, textAlign: TextAlign.center)
+                    else
+                      Text.rich(
+                        TextSpan(
+                          text: value,
+                          children: [
+                            TextSpan(
+                              text: separateCountSuffix(name),
+                              style: valueStyle.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                        style: valueStyle,
+                        textAlign: TextAlign.center,
+                      ),
                     Text(label, style: labelStyle, textAlign: TextAlign.center),
                   ],
                 ),
@@ -496,6 +547,7 @@ class _RedesignedScore extends StatelessWidget {
         return Column(
           children: [
             Semantics(
+              container: isLesson,
               label: '정답률 $expectedAccuracy퍼센트',
               excludeSemantics: true,
               child: SizedBox.square(
@@ -533,7 +585,7 @@ class _RedesignedScore extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: isLesson ? 16 : 24),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: light
@@ -569,7 +621,7 @@ class _RedesignedScore extends StatelessWidget {
                       ),
                     ),
             ),
-            if (result.xpForNext > 0) ...[
+            if (!isLesson && result.xpForNext > 0) ...[
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,

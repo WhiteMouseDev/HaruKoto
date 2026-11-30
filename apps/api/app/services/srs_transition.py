@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Protocol
 
+from app.utils.constants import SRS_CONFIG
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -83,10 +85,12 @@ def apply_transition(
 
 
 def _sm2_update_correct(ease_factor: float, interval: int) -> tuple[float, int]:
-    """SM-2 correct answer: increase ease_factor, multiply interval."""
+    """Increase ease and bound the next interval before converting it to days."""
     new_ef = ease_factor + 0.1
-    new_interval = max(int(interval * new_ef), 1) if interval > 0 else 1
-    return new_ef, new_interval
+    if interval <= 0:
+        return new_ef, 1
+    bounded_days = min(SRS_CONFIG.MAX_INTERVAL_DAYS, interval * new_ef)
+    return new_ef, max(int(bounded_days), 1)
 
 
 def _sm2_update_incorrect(ease_factor: float) -> tuple[float, int]:

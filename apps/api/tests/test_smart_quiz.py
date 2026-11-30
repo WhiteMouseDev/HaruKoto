@@ -3,6 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
+import pytest
+
 from app.services.quiz_policy import apply_srs_update, calculate_smart_distribution
 from app.utils.constants import SMART_QUIZ, SRS_CONFIG
 
@@ -124,6 +126,18 @@ def test_srs_instant_bonus():
     apply_srs_update(p, is_correct=True, time_spent_seconds=2, now=now)
     # quality=5 → EF increases, then interval*EF*1.1
     assert p.interval > 25  # 10 * 2.6 * 1.1 ≈ 28
+
+
+@pytest.mark.parametrize("interval,time_spent_seconds", [(2_147_483_647, 5), (2_147_483_647, 2), (130, 2)])
+def test_srs_correct_interval_is_capped_including_instant_bonus(interval, time_spent_seconds):
+    progress = _make_progress(streak=5, interval=interval)
+    now = datetime(2026, 4, 20, tzinfo=UTC)
+
+    apply_srs_update(progress, is_correct=True, time_spent_seconds=time_spent_seconds, now=now)
+
+    assert progress.interval == 365
+    assert progress.next_review_at == now + timedelta(days=365)
+    assert progress.mastered is True
 
 
 def test_srs_slow_correct_quality_3():

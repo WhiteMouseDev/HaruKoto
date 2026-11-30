@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_result_question_card.dart';
-import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_result_score_summary.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_result_step.dart';
 
 void main() {
@@ -71,6 +70,7 @@ void main() {
   testWidgets(
       'wrong-only defaults and all view preserve source order and never invoke actions',
       (tester) async {
+    final semantics = tester.ensureSemantics();
     _largeSurface(tester);
     final results = [_wrongSentence, _correctChoice, _wrongChoice];
     final original = List<QuestionResultModel>.of(results);
@@ -79,13 +79,33 @@ void main() {
     final result = LessonSubmitResultModel(
         scoreCorrect: 1, scoreTotal: 3, results: results, status: 'COMPLETED');
     await _step(tester, result, onDone: () => done++, onRetry: () => retry++);
-    expect(
-        tester
-            .widget<ChoiceChip>(
-                find.byKey(const ValueKey('lesson-results-wrong')))
-            .selected,
-        isTrue);
+    expect(find.text('틀린 문제 2개'), findsOneWidget);
+    expect(find.bySemanticsLabel('정답 1개'), findsOneWidget);
+    expect(find.bySemanticsLabel('오답 2개'), findsOneWidget);
+    semantics.dispose();
     expect(_visibleOrders(tester), [2, 1]);
+    final header = find.byKey(const ValueKey('lesson-explanations-header'));
+    final chevron = find.byKey(const ValueKey('lesson-explanations-chevron'));
+    final showAll = find.byKey(const ValueKey('lesson-results-all'));
+    expect(tester.getRect(chevron).right, tester.getRect(header).right - 16);
+    expect(tester.getSize(chevron), const Size(16, 16));
+    expect(tester.getSize(header).height, 48);
+    final titleStyle = tester.widget<Text>(find.text('틀린 문제 2개')).style!;
+    expect(titleStyle.fontFamily, 'Pretendard');
+    expect(titleStyle.fontWeight, FontWeight.w500);
+    expect(titleStyle.fontSize, 14);
+    expect(titleStyle.height, 1.5);
+    expect(titleStyle.letterSpacing, -0.35);
+    expect(tester.getBottomRight(showAll).dy,
+        lessThanOrEqualTo(tester.getTopRight(header).dy));
+    await tester.tap(chevron);
+    await tester.pumpAndSettle();
+    expect(_visibleOrders(tester), isEmpty);
+    expect(tester.widget<RotatedBox>(chevron).quarterTurns, 2);
+    await tester.tap(find.text('틀린 문제 2개'));
+    await tester.pumpAndSettle();
+    expect(_visibleOrders(tester), [2, 1]);
+    expect(tester.widget<RotatedBox>(chevron).quarterTurns, 0);
     await tester.tap(find.byKey(const ValueKey('lesson-results-all')));
     await tester.pumpAndSettle();
     expect(_visibleOrders(tester), [2, 3, 1]);
@@ -98,7 +118,7 @@ void main() {
     await tester.tap(find.text('학습으로 돌아가기'));
     await tester.pump();
     expect(done, 1);
-    await tester.tap(find.text('레슨 전체 다시 풀기'));
+    await tester.tap(find.text('다시 풀기'));
     await tester.pump();
     expect(retry, 1);
   });
@@ -114,12 +134,7 @@ void main() {
             scoreTotal: 1,
             results: [_correctChoice],
             status: 'COMPLETED'));
-    expect(
-        tester
-            .widget<ChoiceChip>(
-                find.byKey(const ValueKey('lesson-results-all')))
-            .selected,
-        isTrue);
+    expect(find.text('문항별 해설'), findsOneWidget);
     expect(_visibleOrders(tester), [3]);
     await tester.tap(find.byKey(const ValueKey('lesson-results-wrong')));
     await tester.pumpAndSettle();
@@ -132,16 +147,17 @@ void main() {
 
   testWidgets('zero results are not celebrated as a perfect score',
       (tester) async {
+    final semantics = tester.ensureSemantics();
     _largeSurface(tester);
     await _step(
         tester,
         const LessonSubmitResultModel(
             scoreCorrect: 0, scoreTotal: 0, results: [], status: 'COMPLETED'));
-    expect(
-        tester
-            .widget<LessonResultScoreBadge>(find.byType(LessonResultScoreBadge))
-            .isPerfect,
-        isFalse);
+    expect(find.bySemanticsLabel('정답률 0퍼센트'), findsOneWidget);
+    expect(find.bySemanticsLabel('정답 0개'), findsOneWidget);
+    expect(find.bySemanticsLabel('오답 0개'), findsOneWidget);
+    semantics.dispose();
+    expect(find.textContaining('XP'), findsNothing);
     expect(find.text('문항별 결과가 없어 정답을 표시할 수 없어요.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -205,12 +221,8 @@ void main() {
             scoreTotal: 2,
             results: [_wrongChoice, _wrongSentence],
             status: 'COMPLETED'));
-    expect(
-        tester
-            .widget<ChoiceChip>(
-                find.byKey(const ValueKey('lesson-results-wrong')))
-            .selected,
-        isTrue);
+    expect(find.text('틀린 문제 2개'), findsOneWidget);
+    expect(find.text('전체 보기'), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

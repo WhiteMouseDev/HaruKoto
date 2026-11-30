@@ -193,6 +193,8 @@ class LessonSubmitResponse(CamelModel):
     results: list[QuestionResult]
     status: str  # IN_PROGRESS | COMPLETED
     srs_items_registered: int = 0
+    xp_earned: int = 0
+    is_review_reward: bool = False
 
 
 class LessonSubmissionAnswer(AnswerSubmission):

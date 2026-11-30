@@ -61,7 +61,9 @@ export function calculateSM2({
     } else if (newStreak === 2) {
       newInterval = SRS_CONFIG.INITIAL_INTERVALS[1];
     } else {
-      newInterval = Math.round(interval * easeFactor);
+      newInterval = Math.round(
+        Math.min(interval * easeFactor, SRS_CONFIG.MAX_INTERVAL_DAYS)
+      );
     }
     newEaseFactor =
       easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));

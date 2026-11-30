@@ -141,6 +141,10 @@ class _LessonPageState extends ConsumerState<LessonPage>
     final session = ref.watch(lessonSessionProvider(widget.lessonId));
     final sessionNotifier =
         ref.read(lessonSessionProvider(widget.lessonId).notifier);
+    final showingResult = detail != null &&
+        session.step == LessonStep.result &&
+        !session.submissionPending &&
+        !session.serverRecorded;
 
     final sessionActions = sessionNotifier.actions;
     final showShortcutInHeader = session.step == LessonStep.recognition;
@@ -225,13 +229,15 @@ class _LessonPageState extends ConsumerState<LessonPage>
                 : theme.colorScheme.onSurface,
           ),
           title: Text(
-            detail == null
-                ? detailAsync.when(
-                    data: (_) => '레슨 제출 결과',
-                    loading: () => '레슨',
-                    error: (_, __) => '레슨',
-                  )
-                : _lessonLabel(detail, chapter),
+            showingResult
+                ? '레슨 결과'
+                : detail == null
+                    ? detailAsync.when(
+                        data: (_) => '레슨 제출 결과',
+                        loading: () => '레슨',
+                        error: (_, __) => '레슨',
+                      )
+                    : _lessonLabel(detail, chapter),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -248,7 +254,7 @@ class _LessonPageState extends ConsumerState<LessonPage>
               ),
           ],
         ),
-        bottomNavigationBar: detail == null
+        bottomNavigationBar: detail == null || showingResult
             ? null
             : BottomNav(
                 currentIndex: 1,
@@ -447,6 +453,9 @@ class _SubmissionRecovery extends StatelessWidget {
   Widget build(BuildContext context) {
     final receipt = session.receipt;
     final time = receipt?.processedAt.toLocal();
+    final xpEarned = receipt?.result.xpEarned ?? 0;
+    final formattedXp =
+        MaterialLocalizations.of(context).formatDecimal(xpEarned);
     String two(int value) => value.toString().padLeft(2, '0');
     return Center(
         child: SingleChildScrollView(
@@ -465,6 +474,12 @@ class _SubmissionRecovery extends StatelessWidget {
           Text(
               '${receipt.result.scoreCorrect}/${receipt.result.scoreTotal}문항 정답',
               style: Theme.of(context).textTheme.headlineMedium),
+          if (xpEarned > 0) ...[
+            const SizedBox(height: AppSizes.sm),
+            Text(receipt.result.isReviewReward
+                ? '복습 보상 XP +$formattedXp'
+                : '획득 XP +$formattedXp'),
+          ],
           const SizedBox(height: AppSizes.sm),
           Text(receipt.result.status == 'COMPLETED' ? '레슨 완료' : '학습 결과 저장됨'),
           const SizedBox(height: AppSizes.sm),

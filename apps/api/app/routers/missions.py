@@ -13,6 +13,7 @@ from app.models import DailyMission, DailyProgress
 from app.models.user import User
 from app.schemas.missions import MissionClaimRequest, MissionClaimResponse, MissionResponse
 from app.services.gamification import calculate_level, check_and_grant_achievements
+from app.services.study_day_recording import lock_study_user
 from app.utils.date import get_today_kst
 
 router = APIRouter(prefix="/api/v1/missions", tags=["missions"])
@@ -80,6 +81,7 @@ async def get_today_missions(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[MissionResponse]:
+    await lock_study_user(db, user)
     today = get_today_kst()
     date_str = str(today)
 
@@ -160,6 +162,7 @@ async def claim_mission(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> MissionClaimResponse:
+    await lock_study_user(db, user)
     mission = await db.get(DailyMission, body.mission_id)
     if not mission or mission.user_id != user.id:
         raise HTTPException(status_code=404, detail="미션을 찾을 수 없습니다")

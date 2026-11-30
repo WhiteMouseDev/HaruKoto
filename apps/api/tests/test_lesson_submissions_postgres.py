@@ -5,7 +5,7 @@ import hashlib
 import importlib.util
 import json
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -29,6 +29,7 @@ from app.schemas.lesson import AnswerSubmission, LessonSubmissionRequest
 from app.services import lesson_command, lesson_submission
 from app.services.lesson_command import LessonServiceError, start_lesson_progress, submit_lesson_attempt
 from app.services.lesson_submission import get_lesson_submission, submit_lesson_once
+from app.services.study_day_recording import lock_study_user
 from tests.test_public_access_hardening_postgres import _alembic, _denied, _scalar, _sql
 from tests.test_quiz_answer_persistence_postgres import isolated_postgres_url as isolated_postgres_url
 
@@ -121,6 +122,19 @@ class Attempt:
     grammar_id: UUID
     historical_id: UUID
     request: LessonSubmissionRequest
+
+
+@pytest.fixture
+def submission_clock(monkeypatch):
+    class SubmissionClock(datetime):
+        instant = datetime(2026, 11, 30, 9, tzinfo=UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.instant.astimezone(tz)
+
+    monkeypatch.setattr(lesson_submission, "datetime", SubmissionClock)
+    return SubmissionClock
 
 
 async def _seed_legacy_history(engine, attempt):
@@ -352,6 +366,10 @@ async def test_same_key_after_lost_response_and_separate_connections_never_reapp
     assert after["progress"][0]["attempts"] == 1
     assert after["grammar"][0]["correct_count"] == 2  # Preserve repeated per-question grammar policy.
     assert (first.result.score_correct, first.result.score_total, first.result.srs_items_registered) == (3, 3, 2)
+    assert first.result.xp_earned == 120
+    assert first.result.is_review_reward is False
+    assert (after["user"]["experience_points"], after["user"]["level"]) == (120, 2)
+    assert after["daily"] == before["daily"]
 
 
 async def test_twenty_concurrent_first_submissions_commit_one_attempt(engine):
@@ -361,6 +379,8 @@ async def test_twenty_concurrent_first_submissions_commit_one_attempt(engine):
     state = await _state(engine, attempt)
     assert len(state["receipts"]) == 1 and len(state["events"]) == 3
     assert state["progress"][0]["attempts"] == 1
+    assert all(result.result.xp_earned == 120 for result in results)
+    assert state["user"]["experience_points"] == 120
 
 
 @pytest.mark.parametrize("mutation", ["answer", "order", "time", "lesson"])
@@ -386,20 +406,166 @@ async def test_same_key_conflict_changes_no_learning_rows(engine, mutation):
     assert await _state(engine, attempt) == before
 
 
-async def test_different_id_is_real_relearning_and_legacy_still_uses_same_policy(engine):
+async def test_different_id_is_real_relearning_and_legacy_never_awards_review_xp(engine, submission_clock):
     attempt = await _seed(engine)
-    await _submit(engine, attempt)
+    first = await _submit(engine, attempt)
     raw = attempt.request.model_dump(mode="json", by_alias=True)
     raw["submissionId"] = str(uuid4())
-    await _submit(engine, attempt, LessonSubmissionRequest.model_validate(raw))
     async with async_sessionmaker(engine, expire_on_commit=False)() as db:
         user = await db.get(User, attempt.user_id)
-        await submit_lesson_attempt(
+        legacy = await submit_lesson_attempt(
             db, user, lesson_id=attempt.lesson_id, answers=[AnswerSubmission.model_validate(a) for a in raw["answers"]]
         )
+    review = await _submit(engine, attempt, LessonSubmissionRequest.model_validate(raw))
     state = await _state(engine, attempt)
     assert state["progress"][0]["attempts"] == 3
     assert len(state["receipts"]) == 2 and len(state["events"]) == 9
+    assert (first.result.xp_earned, legacy.xp_earned, review.result.xp_earned) == (120, 0, 20)
+    assert review.result.is_review_reward is True
+    assert state["user"]["experience_points"] == 140
+
+
+async def test_both_submit_routes_share_first_completion_reward_only_within_the_account(engine, submission_clock):
+    attempt = await _seed(engine)
+    other_id = uuid4()
+    other = replace(
+        attempt, user_id=other_id, request=attempt.request.model_copy(update={"expected_user_id": other_id, "submission_id": uuid4()})
+    )
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db:
+        db.add(User(id=other_id, email=f"{other_id}@example.test", nickname="두 번째 학습자", updated_at=datetime.now(UTC)))
+        await db.commit()
+
+    async def submit_legacy():
+        async with sessions() as db:
+            user = await db.get(User, attempt.user_id)
+            assert user is not None
+            return await submit_lesson_attempt(db, user, lesson_id=attempt.lesson_id, answers=list(attempt.request.answers))
+
+    legacy, current, other_result = await asyncio.gather(submit_legacy(), _submit(engine, attempt), _submit(engine, other))
+
+    assert (legacy.xp_earned, current.result.xp_earned) in {(120, 20), (0, 120)}
+    assert (await _get(engine, attempt)).result.xp_earned == current.result.xp_earned
+    await _submit(engine, attempt, attempt.request.model_copy(update={"submission_id": uuid4()}))
+    assert (await _state(engine, attempt))["user"]["experience_points"] == 140
+    assert other_result.result.xp_earned == 120
+    other_review = await _submit(engine, other, other.request.model_copy(update={"submission_id": uuid4()}))
+    assert other_review.result.xp_earned == 20
+    assert (await _state(engine, other))["user"]["experience_points"] == 140
+
+
+async def test_concurrent_completions_and_reviews_of_different_lessons_each_earn_xp(engine, submission_clock):
+    first = await _seed(engine)
+    second_seed = await _seed(engine)
+    second = replace(
+        second_seed,
+        user_id=first.user_id,
+        request=second_seed.request.model_copy(update={"expected_user_id": first.user_id}),
+    )
+
+    first_receipt, second_receipt = await asyncio.gather(_submit(engine, first), _submit(engine, second))
+
+    assert (first_receipt.result.xp_earned, second_receipt.result.xp_earned) == (120, 120)
+    first_review, second_review = await asyncio.gather(
+        _submit(engine, first, first.request.model_copy(update={"submission_id": uuid4()})),
+        _submit(engine, second, second.request.model_copy(update={"submission_id": uuid4()})),
+    )
+    assert (first_review.result.xp_earned, second_review.result.xp_earned) == (20, 20)
+    assert (await _state(engine, first))["user"]["experience_points"] == 280
+
+
+async def test_legacy_completed_progress_can_earn_only_review_xp_on_current_submit(engine):
+    attempt = await _seed(engine)
+    await _seed_legacy_history(engine, attempt)
+    before = await _state(engine, attempt)
+
+    result = await _submit(engine, attempt)
+
+    after = await _state(engine, attempt)
+    assert result.result.xp_earned == 20 and result.result.is_review_reward
+    assert after["user"]["experience_points"] == before["user"]["experience_points"] + 20
+    assert after["user"]["level"] == before["user"]["level"]
+
+
+async def test_review_submission_repairs_oversized_legacy_srs_interval(engine):
+    attempt = await _seed(engine)
+    await _seed_legacy_history(engine, attempt)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("""UPDATE user_grammar_progress
+                SET interval = 2147483647, state = 'MASTERED', mastered = true
+                WHERE user_id = :user AND grammar_id = :grammar"""),
+            {"user": attempt.user_id, "grammar": attempt.grammar_id},
+        )
+
+    receipt = await _submit(engine, attempt)
+    state = await _state(engine, attempt)
+    grammar = state["grammar"][0]
+
+    assert receipt.result.xp_earned == 20 and receipt.result.is_review_reward
+    assert state["user"]["experience_points"] == 20
+    assert grammar["interval"] == 365
+    assert datetime.fromisoformat(grammar["next_review_at"]) - datetime.fromisoformat(grammar["last_reviewed_at"]) == timedelta(days=365)
+
+
+async def test_legacy_submit_refreshes_account_xp_before_awarding_the_lesson(engine):
+    attempt = await _seed(engine)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as lesson_db, sessions() as other_db:
+        learner = await lesson_db.get(User, attempt.user_id)
+        other_learner = await other_db.get(User, attempt.user_id)
+        assert learner is not None and other_learner is not None
+        assert learner.experience_points == 0
+        await lock_study_user(other_db, other_learner)
+        other_learner.experience_points = 320
+        other_learner.level = 2
+        await other_db.commit()
+
+        result = await submit_lesson_attempt(lesson_db, learner, lesson_id=attempt.lesson_id, answers=list(attempt.request.answers))
+
+    state = await _state(engine, attempt)
+    assert result.xp_earned == 120
+    assert (state["user"]["experience_points"], state["user"]["level"]) == (440, 3)
+
+
+async def test_distinct_concurrent_reviews_grant_one_daily_reward_and_keep_each_receipt(engine, submission_clock):
+    attempt = await _seed(engine)
+    await _submit(engine, attempt)
+    reviews = [attempt.request.model_copy(update={"submission_id": uuid4()}) for _ in range(8)]
+    receipts = await asyncio.gather(*(_submit(engine, attempt, review) for review in reviews))
+
+    assert sorted((receipt.result.xp_earned, receipt.result.is_review_reward) for receipt in receipts) == [(0, False)] * 7 + [(20, True)]
+    assert all(receipt.result.score_correct == 3 for receipt in receipts)
+    after = await _state(engine, attempt)
+    assert after["progress"][0]["attempts"] == 9
+    assert after["grammar"][0]["correct_count"] == 18
+    assert after["grammar"][0]["state"] == "MASTERED"
+    assert after["grammar"][0]["interval"] == 365
+    assert after["user"]["experience_points"] == 140
+    assert after["daily"] is None
+    for review, receipt in zip(reviews, receipts, strict=True):
+        assert await _submit(engine, attempt, review) == receipt
+    assert await _state(engine, attempt) == after
+
+
+async def test_review_reward_resets_at_kst_midnight_and_old_receipts_replay_unchanged(engine, submission_clock):
+    attempt = await _seed(engine)
+    submission_clock.instant = datetime(2026, 11, 30, 14, 59, 59, 999999, tzinfo=UTC)
+    first = await _submit(engine, attempt)
+    review = attempt.request.model_copy(update={"submission_id": uuid4()})
+    first_review = await _submit(engine, attempt, review)
+    capped = await _submit(engine, attempt, attempt.request.model_copy(update={"submission_id": uuid4()}))
+    assert first_review.processed_at == datetime(2026, 11, 30, 14, 59, 59, 999000, tzinfo=UTC)
+    assert (first.result.xp_earned, first_review.result.xp_earned, capped.result.xp_earned) == (120, 20, 0)
+    assert capped.result.is_review_reward is False
+
+    submission_clock.instant = datetime(2026, 11, 30, 15, tzinfo=UTC)
+    assert await _submit(engine, attempt, review) == first_review
+    second_review = await _submit(engine, attempt, attempt.request.model_copy(update={"submission_id": uuid4()}))
+
+    assert second_review.processed_at == submission_clock.instant
+    assert second_review.result.xp_earned == 20 and second_review.result.is_review_reward
+    assert (await _state(engine, attempt))["user"]["experience_points"] == 160
 
 
 async def test_get_race_does_not_treat_uncommitted_absence_as_a_new_attempt(engine, monkeypatch):
@@ -475,8 +641,12 @@ async def test_failed_processing_rolls_back_receipt_progress_srs_and_events(engi
     assert await _state(engine, attempt) == before
 
 
-async def test_successful_commit_with_lost_ack_recovers_original_result(engine, monkeypatch):
+@pytest.mark.parametrize("is_review", [False, True], ids=["first-completion", "daily-review"])
+async def test_successful_commit_with_lost_ack_recovers_original_result(engine, monkeypatch, submission_clock, is_review):
     attempt = await _seed(engine)
+    if is_review:
+        await _submit(engine, attempt)
+        attempt = replace(attempt, request=attempt.request.model_copy(update={"submission_id": uuid4()}))
     async with async_sessionmaker(engine, expire_on_commit=False)() as db:
         user = await db.get(User, attempt.user_id)
         original_commit = db.commit
@@ -491,8 +661,27 @@ async def test_successful_commit_with_lost_ack_recovers_original_result(engine, 
         assert error.value.status_code == 503
     before = await _state(engine, attempt)
     result = await _get(engine, attempt)
+    assert result.result.xp_earned == (20 if is_review else 120)
+    assert result.result.is_review_reward is is_review
+    assert before["user"]["experience_points"] == (140 if is_review else 120)
     assert (await _submit(engine, attempt)).model_dump(mode="json") == result.model_dump(mode="json")
     assert await _state(engine, attempt) == before
+
+
+async def test_failed_review_commit_rolls_back_balance_and_reward_claim(engine, monkeypatch, submission_clock):
+    attempt = await _seed(engine)
+    await _submit(engine, attempt)
+    review = attempt.request.model_copy(update={"submission_id": uuid4()})
+    before = await _state(engine, attempt)
+    async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+        user = await db.get(User, attempt.user_id)
+        monkeypatch.setattr(db, "commit", AsyncMock(side_effect=RuntimeError("injected precommit failure")))
+        with pytest.raises(LessonServiceError) as error:
+            await submit_lesson_once(db, user, lesson_id=attempt.lesson_id, request=review)
+        assert error.value.status_code == 503
+
+    assert await _state(engine, attempt) == before
+    assert (await _submit(engine, attempt, review)).result.xp_earned == 20
 
 
 async def test_replay_survives_edit_unpublish_and_content_deletion(engine):
@@ -603,3 +792,48 @@ async def test_populated_receipts_block_destructive_downgrade(engine, migrated_u
             await connection.run_sync(downgrade)
     assert await _state(engine, attempt) == before
     assert await _scalar(engine, "SELECT version_num FROM alembic_version") == head_before
+
+
+@pytest.mark.parametrize("auto_award", [True, False], ids=["today", "claim"])
+async def test_mission_reward_preserves_fresh_lesson_xp_with_stale_user(engine, auto_award):
+    from app.models.gamification import DailyMission, DailyProgress
+    from app.routers.missions import claim_mission, get_today_missions
+    from app.schemas.missions import MissionClaimRequest
+    from app.utils.date import get_today_kst
+
+    attempt = await _seed(engine)
+    today = get_today_kst()
+    mission_id = uuid4()
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db:
+        db.add(
+            DailyMission(
+                id=mission_id,
+                user_id=attempt.user_id,
+                date=today,
+                mission_type="words_5",
+                target_count=5,
+                is_completed=not auto_award,
+            )
+        )
+        db.add(DailyProgress(user_id=attempt.user_id, date=today, words_studied=5))
+        await db.commit()
+
+    async with sessions() as db:
+        learner = await db.get(User, attempt.user_id)
+        assert learner is not None
+        assert learner.experience_points == 0
+
+        receipt = await _submit(engine, attempt)
+        assert receipt.result.xp_earned == 120
+        assert learner.experience_points == 0
+
+        if auto_award:
+            result = await get_today_missions(learner, db)
+            assert result[0].reward_claimed
+        else:
+            assert (await claim_mission(MissionClaimRequest(mission_id=mission_id), learner, db)).xp_reward == 15
+
+    after = await _state(engine, attempt)
+    assert after["user"]["experience_points"] == 135
+    assert (await _get(engine, attempt)).result.xp_earned == 120

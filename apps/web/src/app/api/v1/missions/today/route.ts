@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@harukoto/database';
 import { getTodayKST } from '@/lib/date';
 import { calculateLevel } from '@/lib/gamification';
+import { lockStudyActivityUser } from '@/lib/study-activity-lock';
 
 type MissionDef = {
   missionType: string;
@@ -184,37 +185,45 @@ export async function GET() {
     );
 
     if (unclaimedCompleted.length > 0) {
-      const totalReward = unclaimedCompleted.reduce(
-        (sum, m) => sum + m.xpReward,
-        0
+      const rewardById = new Map(
+        unclaimedCompleted.map((mission) => [mission.id, mission.xpReward])
       );
 
-      await prisma.$transaction(async (tx) => {
-        // 미션 보상 수령 처리
-        await tx.dailyMission.updateMany({
+      const claimedIds = await prisma.$transaction(async (tx) => {
+        const currentUser = await lockStudyActivityUser(tx, user.id);
+        // Another mission request may have claimed the reward while we waited.
+        const eligible = await tx.dailyMission.findMany({
           where: {
-            id: { in: unclaimedCompleted.map((m) => m.id) },
+            id: { in: [...rewardById.keys()] },
+            userId: user.id,
+            OR: [{ isCompleted: true }, { rewardClaimed: true }],
           },
-          data: { rewardClaimed: true },
+          select: { id: true, rewardClaimed: true },
         });
+        const newClaims = eligible.filter((mission) => !mission.rewardClaimed);
+        if (newClaims.length > 0) {
+          const totalReward = newClaims.reduce(
+            (sum, mission) => sum + (rewardById.get(mission.id) ?? 0),
+            0
+          );
+          const newTotalXp = currentUser.experiencePoints + totalReward;
+          const { level: newLevel } = calculateLevel(newTotalXp);
 
-        // XP 지급 + 레벨 업데이트
-        const currentUser = await tx.user.findUniqueOrThrow({
-          where: { id: user.id },
-          select: { experiencePoints: true },
-        });
-        const newTotalXp = currentUser.experiencePoints + totalReward;
-        const { level: newLevel } = calculateLevel(newTotalXp);
-
-        await tx.user.update({
-          where: { id: user.id },
-          data: { experiencePoints: newTotalXp, level: newLevel },
-        });
+          await tx.dailyMission.updateMany({
+            where: { id: { in: newClaims.map((mission) => mission.id) } },
+            data: { rewardClaimed: true },
+          });
+          await tx.user.update({
+            where: { id: user.id },
+            data: { experiencePoints: newTotalXp, level: newLevel },
+          });
+        }
+        return eligible.map((mission) => mission.id);
       });
 
       // result 반영
       for (const m of result) {
-        if (m.isCompleted && !m.rewardClaimed) {
+        if (claimedIds.includes(m.id)) {
           m.rewardClaimed = true;
         }
       }

@@ -44,6 +44,30 @@ describe('calculateSM2', () => {
       expect(result.streak).toBe(3);
     });
 
+    it('preserves successful review intervals below 365 days', () => {
+      const result = calculateSM2({
+        ...defaultInput,
+        streak: 8,
+        interval: 280,
+        easeFactor: 1.3,
+      });
+
+      expect(result.interval).toBe(364);
+    });
+
+    it.each([147, 2_147_483_647])(
+      'caps successful review scheduling at 365 days from an interval of %i',
+      (interval) => {
+        const result = calculateSM2({ ...defaultInput, streak: 8, interval });
+
+        expect(result.interval).toBe(365);
+        expect(result.streak).toBe(9);
+        expect(result.nextReviewAt.toISOString()).toBe(
+          '2027-03-02T12:00:00.000Z'
+        );
+      }
+    );
+
     it('should assign quality 5 for instant correct (<=3s)', () => {
       const result = calculateSM2({
         ...defaultInput,
@@ -115,8 +139,11 @@ describe('calculateSM2', () => {
       const result = calculateSM2({
         ...defaultInput,
         isCorrect: false,
+        streak: 8,
+        interval: 2_147_483_647,
       });
       const expected = new Date('2026-03-02T12:10:00Z');
+      expect(result.interval).toBe(0);
       expect(result.nextReviewAt.toISOString()).toBe(expected.toISOString());
     });
   });
