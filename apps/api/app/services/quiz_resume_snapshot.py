@@ -8,6 +8,7 @@ from typing import Any, Literal, cast
 
 from app.schemas.quiz import MatchingPair
 from app.services.quiz_session import build_response_questions
+from app.utils.constants import QUIZ_CONFIG
 
 ResumeStatus = Literal["available", "legacy_unavailable", "invalid_snapshot"]
 SUPPORTED_MODES = frozenset({"normal", "matching", "arrange", "cloze", "review", "smart", "wrong_answer_review"})
@@ -92,6 +93,14 @@ def _validate_arrange(questions: list[dict[str, Any]]) -> None:
         _require(question.get("type") == "SENTENCE_ARRANGE" and question["options"] == [])
         _require(question.get("correctOptionId") == "" and _text(question.get("japaneseSentence")))
         _require(isinstance(tokens, list) and bool(tokens) and all(_text(token) for token in tokens))
+        bank = question.get("distractors")
+        if bank is not None:
+            _require(
+                isinstance(bank, list)
+                and len(bank) <= QUIZ_CONFIG.WRONG_OPTIONS_COUNT
+                and all(_text(word) and word == word.strip() for word in bank)
+            )
+            _require(len(set(bank)) == len(bank) and set(bank).isdisjoint(token.strip() for token in cast(list[str], tokens)))
 
 
 def _matching_pairs(questions: list[dict[str, Any]], stored: Any) -> list[MatchingPair]:

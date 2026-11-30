@@ -15,6 +15,7 @@ from app.models import (
     UserVocabProgress,
     Vocabulary,
 )
+from app.models.enums import PartOfSpeech, ReviewStatus
 from app.services.quiz_question_builder import (
     QuestionPayload,
     build_cloze_question,
@@ -53,7 +54,25 @@ async def load_sentence_arrange_questions(
     if stage_content_ids:
         query = query.where(SentenceArrangeQuestion.id.in_(stage_content_ids))
     result = await db.execute(query.order_by(func.random()).limit(count))
-    return [build_sentence_arrange_question(item) for item in result.scalars().all()]
+    items = result.scalars().all()
+    if not items:
+        return []
+
+    word = func.btrim(Vocabulary.word)
+    pool = await db.execute(
+        select(word)
+        .where(
+            Vocabulary.jlpt_level == jlpt_level,
+            Vocabulary.review_status == ReviewStatus.APPROVED,
+            Vocabulary.part_of_speech == PartOfSpeech.NOUN,
+            word != "",
+        )
+        .group_by(word)
+        .order_by(func.random())
+        .limit(50)
+    )
+    distractor_candidates = list(pool.scalars().all())
+    return [build_sentence_arrange_question(item, distractor_candidates) for item in items]
 
 
 async def load_review_questions(

@@ -8,6 +8,7 @@ import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_session_model.dart';
 import 'package:harukoto_mobile/features/study/data/study_repository.dart';
 import 'package:harukoto_mobile/features/study/domain/quiz_resume_exception.dart';
@@ -303,7 +304,11 @@ void main() {
       'sessionId': 'same-session',
       'quizType': 'SENTENCE_ARRANGE',
       'mode': 'arrange',
-      'questions': [_arrange('a1'), _arrange('a2'), _arrange('a3')],
+      'questions': [
+        _arrange('a1'),
+        {..._arrange('a2'), 'distractors': <String>[]},
+        _arrange('a3'),
+      ],
       'answeredQuestionIds': ['a1'],
       'totalQuestions': 3,
       'correctCount': 0,
@@ -324,7 +329,174 @@ void main() {
     expect(find.text('2개'), findsOneWidget);
     expect(find.text('3개'), findsOneWidget);
     expect(find.text('1개'), findsNothing);
+    expect(_arrangeBankOrder(), hasLength(4));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'arrange saves a decoy as wrong and restores the next tile order',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 812);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final questions = [
+        {
+          ..._arrange('a1'),
+          'questionText': '오늘은 일찍 자는 편이 좋습니다.',
+          'japaneseSentence': '今日は早く寝たほうがいいです',
+          'tokens': ['今日は', '早く', '寝たほうがいいです'],
+          'distractors': ['医者', '安心', '相談'],
+        },
+        {
+          ..._arrange('a2'),
+          'questionText': '두 번째 문제',
+          'japaneseSentence': '私も私です',
+          'tokens': ['私', 'も', '私', 'です'],
+          'distractors': ['中', '今日', '本'],
+        },
+      ];
+      final payload = <String, dynamic>{
+        'sessionId': 'same-session',
+        'quizType': 'SENTENCE_ARRANGE',
+        'mode': 'arrange',
+        'questions': questions,
+        'totalQuestions': 2,
+        'correctCount': 0,
+      };
+      final started = _Fixture(payload, prefs: prefs);
+      addTearDown(started.dispose);
+      await tester.runAsync(
+        () => started.controller.initialize(
+          const QuizSessionRequest(
+            quizType: 'SENTENCE_ARRANGE',
+            jlptLevel: 'N4',
+            count: 2,
+            mode: 'arrange',
+          ),
+        ),
+      );
+      await _pumpArrangePage(tester, started);
+
+      final firstBank = _arrangeBankOrder();
+      expect(firstBank, hasLength(6));
+      expect(
+        firstBank.map((key) => tester.getTopLeft(find.byKey(key)).dy).toSet(),
+        hasLength(2),
+      );
+      final decoy = _arrangeBankTile(3);
+      expect(
+        find.descendant(of: decoy, matching: find.text('医者')),
+        findsOneWidget,
+      );
+      await tester.tap(decoy);
+      await tester.tap(_arrangeBankTile(0));
+      await tester.tap(_arrangeBankTile(1));
+      await tester.pump();
+      final unchosenCanonical = find.descendant(
+        of: _arrangeBankTile(2),
+        matching: find.byType(OutlinedButton),
+      );
+      expect(
+        tester.widget<OutlinedButton>(unchosenCanonical).onPressed,
+        isNull,
+      );
+      expect(
+        find.byKey(const ValueKey('sentence-arrange-answer-3')),
+        findsOneWidget,
+      );
+      expect(started.requests.map((request) => request.path), ['/quiz/start']);
+
+      await tester.tap(find.text('정답 확인'));
+      await tester.pumpAndSettle();
+      expect(find.text('아쉬워요!'), findsOneWidget);
+      await tester.runAsync(started.controller.flushPendingAnswers);
+      final firstAnswer = started.requests.singleWhere(
+        (request) => request.path == '/quiz/answer',
+      );
+      expect(firstAnswer.data, containsPair('questionId', 'a1'));
+      expect(firstAnswer.data, containsPair('selectedOptionId', 'wrong'));
+
+      await tester.tap(find.text('다음 문제'));
+      await tester.pumpAndSettle();
+      expect(find.text('두 번째 문제'), findsOneWidget);
+      final nextBank = _arrangeBankOrder();
+      expect(nextBank, hasLength(7));
+      await tester.tap(_arrangeBankTile(4));
+      await tester.pump();
+      expect(
+        started.requests.where((request) => request.path == '/quiz/answer'),
+        hasLength(1),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final resumed = _Fixture({
+        ...payload,
+        'answeredQuestionIds': ['a1'],
+      }, prefs: prefs);
+      addTearDown(resumed.dispose);
+      await tester.runAsync(resumed.resume);
+      await _pumpArrangePage(tester, resumed);
+      expect(find.text('두 번째 문제'), findsOneWidget);
+      expect(_arrangeBankOrder(), nextBank);
+      expect(
+        find.byKey(const ValueKey('sentence-arrange-answer-4')),
+        findsNothing,
+      );
+      expect(resumed.state.currentQuestion!.distractors, ['中', '今日', '本']);
+
+      for (final slot in [0, 1, 2, 3]) {
+        await tester.tap(_arrangeBankTile(slot));
+      }
+      await tester.pump();
+      await tester.tap(find.text('정답 확인'));
+      await tester.pumpAndSettle();
+      expect(find.text('정답이에요!'), findsOneWidget);
+      expect(find.text('결과 보기'), findsOneWidget);
+      await tester.runAsync(resumed.controller.flushPendingAnswers);
+      final secondAnswer = resumed.requests.singleWhere(
+        (request) => request.path == '/quiz/answer',
+      );
+      expect(secondAnswer.data, containsPair('questionId', 'a2'));
+      expect(secondAnswer.data, containsPair('selectedOptionId', ''));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('arrange accepts canonical chunks with the same joined sentence',
+      (tester) async {
+    final answers = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SentenceArrangeQuiz(
+          questions: const [
+            QuizQuestionModel(
+              questionId: 'a1',
+              questionText: '같은 문장',
+              options: [],
+              correctOptionId: '',
+              tokens: ['あ', 'ああ'],
+            ),
+          ],
+          onAnswer: (_, correct) => answers.add(correct),
+          onComplete: () {},
+        ),
+      ),
+    ));
+    await tester.tap(_arrangeBankTile(1));
+    await tester.tap(_arrangeBankTile(0));
+    await tester.pump();
+    await tester.tap(find.text('정답 확인'));
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Semantics && widget.properties.value == '올바른 위치'),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets(
@@ -352,28 +524,8 @@ void main() {
     }, prefs: prefs);
     addTearDown(fixture.dispose);
     await tester.runAsync(() => fixture.resume());
-    await tester.pumpWidget(UncontrolledProviderScope(
-      container: fixture.container,
-      child: MaterialApp(home: Consumer(builder: (context, ref, child) {
-        return QuizPageContent(
-          session: ref.watch(quizSessionProvider),
-          quizType: 'SENTENCE_ARRANGE',
-          jlptLevel: 'N5',
-          onBackRequested: () {},
-          onExit: () {},
-          onAnswer: (_) {},
-          onNext: () {},
-          onComplete: () {},
-          onSubmitSpecialAnswer: (id, correct, type, {optionId}) =>
-              fixture.controller.submitSpecialAnswer(
-            questionId: id,
-            isCorrect: correct,
-            questionType: type,
-            optionId: optionId,
-          ),
-        );
-      })),
-    ));
+    await _pumpArrangePage(tester, fixture);
+    expect(_arrangeBankOrder(), hasLength(4));
 
     final firstTile = find.byKey(const ValueKey('sentence-arrange-bank-0'));
     final answerToken = find.byKey(const ValueKey('sentence-arrange-answer-0'));
@@ -458,6 +610,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+Finder _arrangeBankTile(int slot) =>
+    find.byKey(ValueKey('sentence-arrange-bank-$slot'));
+
+List<Key> _arrangeBankOrder() => find
+    .byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('sentence-arrange-bank-');
+    })
+    .evaluate()
+    .map((element) => element.widget.key!)
+    .toList();
+
+Future<void> _pumpArrangePage(WidgetTester tester, _Fixture fixture) =>
+    tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: fixture.container,
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, child) {
+              return QuizPageContent(
+                session: ref.watch(quizSessionProvider),
+                quizType: 'SENTENCE_ARRANGE',
+                jlptLevel: 'N4',
+                onBackRequested: () {},
+                onExit: () {},
+                onAnswer: (_) {},
+                onNext: () {},
+                onComplete: () {},
+                onSubmitSpecialAnswer: (id, correct, type, {optionId}) =>
+                    fixture.controller.submitSpecialAnswer(
+                  questionId: id,
+                  isCorrect: correct,
+                  questionType: type,
+                  optionId: optionId,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
 
 Map<String, dynamic> _matching({List<String> answered = const ['q2', 'q4']}) =>
     {

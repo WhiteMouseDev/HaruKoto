@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from app.db.session import get_db
 from app.dependencies import get_current_user
@@ -24,7 +24,7 @@ from app.models import (
     UserVocabProgress,
     Vocabulary,
 )
-from app.models.enums import JlptLevel, PartOfSpeech, QuizType
+from app.models.enums import JlptLevel, PartOfSpeech, QuizType, ReviewStatus
 from app.models.user import User
 from app.routers.quiz import router
 from app.schemas.quiz import QuizAnswerRequest, QuizCompleteRequest, QuizResumeRequest, QuizStartRequest, QuizWrongReviewRequest
@@ -331,6 +331,53 @@ async def test_special_start_partial_resume_keeps_snapshot_saved_right_and_wrong
 
 
 @pytest.mark.asyncio
+async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(wrong_review_sessions):
+    sessions = wrong_review_sessions
+    user_id, _ = await seed(sessions, "SENTENCE")
+    approved = {"医者", "安心", "相談"}
+    entries = [
+        ("医者", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("安心", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("相談", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("相談", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),  # Alternate reading of the same word.
+        ("私", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),  # Present in every canonical answer.
+        ("学校", JlptLevel.N4, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("魚", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.NEEDS_REVIEW),
+        ("鳥", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.REJECTED),
+        ("食べる", JlptLevel.N5, PartOfSpeech.VERB, ReviewStatus.APPROVED),
+    ]
+    async with sessions() as db:
+        db.add_all(
+            Vocabulary(word=word, reading=f"かな{index}", jlpt_level=level, part_of_speech=part, review_status=status, meaning_ko="뜻")
+            for index, (word, level, part, status) in enumerate(entries)
+        )
+        await db.commit()
+    async with api(sessions, user_id) as client:
+        started = await client.post(
+            "/api/v1/quiz/start", json={"quizType": "SENTENCE_ARRANGE", "jlptLevel": "N5", "count": 3, "mode": "arrange"}
+        )
+        assert started.status_code == 200
+        initial = started.json()
+        session_id = uuid.UUID(initial["sessionId"])
+        async with sessions() as db:
+            stored = await db.get(QuizSession, session_id)
+            questions = deepcopy(stored.questions_data["questions"])
+            for wire, snapshot_question in zip(initial["questions"], questions, strict=True):
+                assert set(wire["distractors"]) == approved
+                assert wire["distractors"] == snapshot_question["distractors"]
+                assert wire["tokens"] == snapshot_question["tokens"]
+                assert set(wire["tokens"]).isdisjoint(wire["distractors"])
+            await db.execute(update(Vocabulary).values(review_status=ReviewStatus.REJECTED))
+            await db.commit()
+        await answer(sessions, user_id, session_id, questions[0], correct=False)
+        resumed = await client.post("/api/v1/quiz/resume", json={"sessionId": str(session_id)})
+        assert resumed.status_code == 200
+        assert resumed.json()["questions"] == initial["questions"]
+        assert resumed.json()["answeredQuestionIds"] == [questions[0]["id"]]
+        assert resumed.json()["correctCount"] == 0
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("category,mode", [("VOCABULARY", "matching"), ("GRAMMAR", "matching"), ("SENTENCE", "arrange")])
 @pytest.mark.parametrize("envelope", [False, True], ids=["array", "stage-envelope"])
 async def test_legacy_special_snapshots_resume_without_backfill_or_review_date_changes(wrong_review_sessions, category, mode, envelope):
@@ -353,6 +400,8 @@ async def test_legacy_special_snapshots_resume_without_backfill_or_review_date_c
             data = await resume_quiz_session(db, user, QuizResumeRequest(session_id=session_id))
             assert data.mode == mode and data.answered_question_ids == [questions[1]["id"]]
             assert [q.question_id for q in data.questions] == [q["id"] for q in questions]
+            if mode == "arrange":
+                assert all(q.distractors is None for q in data.questions)
     assert await snapshot(sessions) == baseline
 
 

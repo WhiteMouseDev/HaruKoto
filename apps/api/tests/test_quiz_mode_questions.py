@@ -52,11 +52,19 @@ async def test_load_sentence_arrange_questions_builds_payloads():
         explanation="기본 문장 배열",
     )
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=_scalars_result([item]))
+    db.execute = AsyncMock(
+        side_effect=[
+            _scalars_result([item]),
+            _scalars_result(["", " ", "は", "生", "学校", " 学校 ", "病院", "店", "電話"]),
+        ]
+    )
 
     questions = await load_sentence_arrange_questions(db, jlpt_level="N5", count=1, stage_content_ids=[])
 
-    assert db.execute.await_count == 1
+    assert db.execute.await_count == 2
+    distractors = questions[0].pop("distractors")
+    assert len(set(distractors)) == len(distractors) == 3
+    assert set(distractors) <= {"学校", "病院", "店", "電話"}
     assert questions == [
         {
             "id": str(item.id),

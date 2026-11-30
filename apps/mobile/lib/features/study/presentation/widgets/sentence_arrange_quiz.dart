@@ -18,6 +18,7 @@ class SentenceArrangeQuiz extends StatefulWidget {
     required this.questions,
     required this.onAnswer,
     required this.onComplete,
+    this.sessionId,
     this.initialAnsweredCount = 0,
     this.totalQuestions,
   });
@@ -25,6 +26,7 @@ class SentenceArrangeQuiz extends StatefulWidget {
   final List<QuizQuestionModel> questions;
   final void Function(String questionId, bool isCorrect) onAnswer;
   final VoidCallback onComplete;
+  final String? sessionId;
   final int initialAnsweredCount;
   final int? totalQuestions;
 
@@ -35,10 +37,12 @@ class SentenceArrangeQuiz extends StatefulWidget {
 class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
   final _flow = SpecialQuizFlowController();
   final _selectedSlots = <int>[];
+  late List<String> _choices;
   late List<int> _bankSlots;
 
   QuizQuestionModel get _question => widget.questions[_flow.currentIndex];
   List<String> get _tokens => _question.tokens ?? const [];
+  bool get _answerIsFull => _selectedSlots.length >= _tokens.length;
 
   @override
   void initState() {
@@ -47,14 +51,23 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
   }
 
   void _setupQuestion() {
+    _choices = [..._tokens, ...?_question.distractors];
     // Slot IDs keep repeated tokens independently selectable.
-    _bankSlots = List.generate(_tokens.length, (index) => index)
-      ..shuffle(Random());
+    // The saved session and question identify the same bank when reopened.
+    final bankIdentity = '${widget.sessionId ?? ''}:${_question.questionId}';
+    var seed = 0;
+    for (final codeUnit in bankIdentity.codeUnits) {
+      seed = (seed * 31 + codeUnit) & 0x7fffffff;
+    }
+    _bankSlots = List.generate(_choices.length, (index) => index)
+      ..shuffle(Random(seed));
     _selectedSlots.clear();
   }
 
   void _selectToken(int slot) {
-    if (_flow.answered || _selectedSlots.contains(slot)) return;
+    if (_flow.answered || _answerIsFull || _selectedSlots.contains(slot)) {
+      return;
+    }
     setState(() => _selectedSlots.add(slot));
   }
 
@@ -65,8 +78,9 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
 
   void _checkAnswer() {
     if (_flow.answered || _selectedSlots.isEmpty) return;
-    final userAnswer = _selectedSlots.map((slot) => _tokens[slot]).join();
-    final isCorrect = userAnswer == _tokens.join();
+    final isCorrect = _selectedSlots.length == _tokens.length &&
+        _selectedSlots.every((slot) => slot < _tokens.length) &&
+        _selectedSlots.map((slot) => _choices[slot]).join() == _tokens.join();
     setState(() => _flow.answer(isCorrect: isCorrect));
     widget.onAnswer(_question.questionId, isCorrect);
   }
@@ -85,7 +99,8 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
   }
 
   bool _isCorrectPlacement(int slot, int position) =>
-      _flow.isCorrect || _tokens[slot] == _tokens[position];
+      _flow.isCorrect ||
+      (slot < _tokens.length && _choices[slot] == _tokens[position]);
 
   @override
   Widget build(BuildContext context) {
@@ -197,10 +212,12 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
                                         widthFactor: 1,
                                         heightFactor: 1,
                                         child: Text(
-                                          _tokens[slot],
+                                          _choices[slot],
                                           style: answered &&
                                                   !_isCorrectPlacement(
-                                                      slot, answerPosition)
+                                                    slot,
+                                                    answerPosition,
+                                                  )
                                               ? tokenTextStyle.copyWith(
                                                   color: statusColor,
                                                 )
@@ -301,11 +318,12 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
 
     return _SentenceBankToken(
       key: ValueKey('sentence-arrange-bank-$slot'),
-      token: _tokens[slot],
+      token: _choices[slot],
       textStyle: textStyle,
       placed: placed,
       grade: grade,
-      onTap: answered || placed ? null : () => _selectToken(slot),
+      onTap:
+          answered || placed || _answerIsFull ? null : () => _selectToken(slot),
     );
   }
 }
