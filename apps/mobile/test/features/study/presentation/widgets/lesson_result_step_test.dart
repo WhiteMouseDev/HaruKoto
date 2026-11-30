@@ -90,11 +90,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.bySemanticsLabel('복습 보상 +20 XP'), findsOneWidget);
-      expect(find.text('+20 XP'), findsOneWidget);
-      expect(find.text('복습 보상'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('+20 XP')).dy,
-          lessThan(tester.getTopLeft(find.text('복습 보상')).dy));
+      expect(find.bySemanticsLabel('복습 보상 XP +20'), findsOneWidget);
+      expect(find.text('+20'), findsOneWidget);
+      expect(find.text('복습 보상 XP'), findsOneWidget);
+      expect(find.text('+20 XP'), findsNothing);
+      expect(tester.getTopLeft(find.text('+20')).dy,
+          lessThan(tester.getTopLeft(find.text('복습 보상 XP')).dy));
       expect(find.text('획득 XP'), findsNothing);
       semantics.dispose();
     });

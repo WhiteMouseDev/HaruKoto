@@ -477,7 +477,7 @@ class _SubmissionRecovery extends StatelessWidget {
           if (xpEarned > 0) ...[
             const SizedBox(height: AppSizes.sm),
             Text(receipt.result.isReviewReward
-                ? '복습 보상 +$formattedXp XP'
+                ? '복습 보상 XP +$formattedXp'
                 : '획득 XP +$formattedXp'),
           ],
           const SizedBox(height: AppSizes.sm),

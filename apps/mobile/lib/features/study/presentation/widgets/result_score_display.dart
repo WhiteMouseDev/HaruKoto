@@ -426,10 +426,8 @@ class _RedesignedScore extends StatelessWidget {
     final countSuffix = isLesson ? '' : '개';
     String separateCountSuffix(String tile) =>
         isLesson && tile != 'xp' ? '개' : '';
-    final isReviewReward = result._isReviewReward;
-    final xpValue =
-        '${isLesson ? '+' : ''}${format(result.xpEarned)}${isReviewReward ? ' XP' : ''}';
-    final xpLabel = isReviewReward ? '복습 보상' : '획득 XP';
+    final xpValue = '${isLesson ? '+' : ''}${format(result.xpEarned)}';
+    final xpLabel = result._isReviewReward ? '복습 보상 XP' : '획득 XP';
     final tiles = [
       (
         'correct',
