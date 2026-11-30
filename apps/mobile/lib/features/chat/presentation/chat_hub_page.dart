@@ -169,6 +169,7 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
+        useSafeArea: true,
         builder: (_) => ScenarioPreparationSheet(
           scenario: scenario,
           journeyEpisode: episode,

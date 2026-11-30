@@ -145,6 +145,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => VoiceCallHelpSheet(
         caption: session.currentAiText,
         isPractice: widget.scenarioId != null,
@@ -378,58 +379,63 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceEvenly,
                                 children: [
-                                  // Mute button
-                                  if (session.isConnected)
+                                  for (final control in [
+                                    // Mute button
+                                    if (session.isConnected)
+                                      _ControlButton(
+                                        icon: session.isMuted ||
+                                                session.microphoneInterrupted
+                                            ? LucideIcons.micOff
+                                            : LucideIcons.mic,
+                                        label:
+                                            session.isMuted ? '음소거 해제' : '음소거',
+                                        onTap: () => ref
+                                            .read(voiceCallSessionProvider
+                                                .notifier)
+                                            .toggleMute(),
+                                        color: session.isMuted
+                                            ? AppColors.warning(
+                                                theme.brightness)
+                                            : AppColors.callSurface,
+                                      ),
+
+                                    if (session.isConnected)
+                                      _ControlButton(
+                                        icon: LucideIcons.lightbulb,
+                                        label: '도움',
+                                        onTap: _showHelp,
+                                        color: AppColors.callSurface,
+                                      ),
+
+                                    // End call button
                                     _ControlButton(
-                                      icon: session.isMuted ||
-                                              session.microphoneInterrupted
-                                          ? LucideIcons.micOff
-                                          : LucideIcons.mic,
-                                      label: session.isMuted ? '음소거 해제' : '음소거',
-                                      onTap: () => ref
-                                          .read(
-                                              voiceCallSessionProvider.notifier)
-                                          .toggleMute(),
-                                      color: session.isMuted
-                                          ? AppColors.warning(theme.brightness)
-                                          : AppColors.callSurface,
+                                      icon: LucideIcons.phoneOff,
+                                      label: widget.scenario != null
+                                          ? '연습 종료'
+                                          : '통화 종료',
+                                      onTap: _endCall,
+                                      enabled: session.status !=
+                                          VoiceCallStatus.ending,
+                                      color: AppColors.error(
+                                          Theme.of(context).brightness),
+                                      size: 64,
                                     ),
 
-                                  if (session.isConnected)
-                                    _ControlButton(
-                                      icon: LucideIcons.lightbulb,
-                                      label: '도움',
-                                      onTap: _showHelp,
-                                      color: AppColors.callSurface,
-                                    ),
-
-                                  // End call button
-                                  _ControlButton(
-                                    icon: LucideIcons.phoneOff,
-                                    label: widget.scenario != null
-                                        ? '연습 종료'
-                                        : '통화 종료',
-                                    onTap: _endCall,
-                                    enabled: session.status !=
-                                        VoiceCallStatus.ending,
-                                    color: AppColors.error(
-                                        Theme.of(context).brightness),
-                                    size: 64,
-                                  ),
-
-                                  // Subtitle toggle
-                                  if (session.isConnected)
-                                    _ControlButton(
-                                      icon: LucideIcons.messageSquare,
-                                      label: '자막',
-                                      onTap: () => ref
-                                          .read(
-                                              voiceCallSessionProvider.notifier)
-                                          .toggleSubtitle(),
-                                      color: session.showSubtitle
-                                          ? AppColors.callAccent
-                                          : AppColors.callSurface,
-                                    ),
+                                    // Subtitle toggle
+                                    if (session.isConnected)
+                                      _ControlButton(
+                                        icon: LucideIcons.messageSquare,
+                                        label: '자막',
+                                        onTap: () => ref
+                                            .read(voiceCallSessionProvider
+                                                .notifier)
+                                            .toggleSubtitle(),
+                                        color: session.showSubtitle
+                                            ? AppColors.callAccent
+                                            : AppColors.callSurface,
+                                      ),
+                                  ])
+                                    Flexible(child: control),
                                 ],
                               ),
                             ),
@@ -567,6 +573,7 @@ class _ControlButton extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 label,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                     color: AppColors.onGradient.withValues(alpha: 0.6),
                     fontSize: 11),

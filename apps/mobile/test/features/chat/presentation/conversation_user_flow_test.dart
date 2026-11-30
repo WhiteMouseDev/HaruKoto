@@ -17,6 +17,7 @@ import 'package:harukoto_mobile/features/chat/presentation/conversation_theme_pa
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_record_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/conversation_journey_elements.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_list_view.dart';
+import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_preparation_sheet.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/text_tab.dart';
 import 'package:harukoto_mobile/features/chat/providers/chat_provider.dart';
 import 'package:harukoto_mobile/features/chat/providers/conversation_journey_progress_provider.dart';
@@ -280,7 +281,12 @@ void main() {
     await tester.tap(prepare);
     await tester.pumpAndSettle();
     expect(find.text('1. 시내행 열차편 묻기'), findsOneWidget);
-    Navigator.of(tester.element(find.text('1. 시내행 열차편 묻기'))).pop();
+    final preparation = find.byType(ScenarioPreparationSheet);
+    final route = ModalRoute.of<ChatEntryMode>(tester.element(preparation));
+    expect(
+        (route! as ModalBottomSheetRoute<ChatEntryMode>).useSafeArea, isTrue);
+    expect(tester.getTopLeft(preparation).dy, greaterThanOrEqualTo(44));
+    Navigator.of(tester.element(preparation)).pop();
     await tester.pumpAndSettle();
 
     final viewJourney = find.text('장면 전체 보기');

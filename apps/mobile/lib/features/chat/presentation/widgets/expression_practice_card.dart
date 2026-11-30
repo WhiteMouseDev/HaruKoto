@@ -22,8 +22,33 @@ class ExpressionPracticeCard extends ConsumerStatefulWidget {
 
 class _ExpressionPracticeCardState
     extends ConsumerState<ExpressionPracticeCard> {
+  bool _recalling = false;
   bool _saving = false;
   bool _saved = false;
+
+  Future<void> _openRecall() async {
+    if (_recalling) return;
+    final expression = widget.expression;
+    final meaning = widget.meaning;
+    setState(() => _recalling = true);
+
+    ModalRoute<void>? route;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (sheetContext) {
+          route = ModalRoute.of<void>(sheetContext);
+          return _RecallSheet(expression: expression, meaning: meaning);
+        },
+      );
+      // A pop result arrives before the sheet and its scrim finish closing.
+      await route?.completed;
+    } finally {
+      if (mounted) setState(() => _recalling = false);
+    }
+  }
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -62,20 +87,24 @@ class _ExpressionPracticeCardState
           children: [
             Text('기억할 표현 하나', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSizes.sm),
-            Text(widget.expression,
-                style: Theme.of(context).textTheme.titleLarge),
-            if (widget.meaning.isNotEmpty) Text(widget.meaning),
+            Opacity(
+              opacity: _recalling ? 0 : 1,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.expression,
+                      style: Theme.of(context).textTheme.titleLarge),
+                  if (widget.meaning.isNotEmpty) Text(widget.meaning),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSizes.md),
             Wrap(
               spacing: AppSizes.sm,
               children: [
                 OutlinedButton.icon(
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => _RecallSheet(
-                        expression: widget.expression, meaning: widget.meaning),
-                  ),
+                  onPressed: _recalling ? null : _openRecall,
                   icon: const Icon(LucideIcons.messageSquare, size: 16),
                   label: const Text('혼자 다시 말해보기'),
                 ),

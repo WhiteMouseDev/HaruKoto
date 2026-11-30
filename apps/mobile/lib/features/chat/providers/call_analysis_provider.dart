@@ -16,9 +16,7 @@ enum CallAnalysisStatus {
 class CallAnalysisState {
   const CallAnalysisState({
     this.status = CallAnalysisStatus.idle,
-    this.statusMessage = '통화 내용을 분석하고 있어요...',
-    this.progress = 0.0,
-    this.currentStep = 1,
+    this.statusMessage = '대화를 정리하고 있어요',
     this.conversationId,
     this.recordSaved = false,
     this.feedbackSummary,
@@ -30,8 +28,6 @@ class CallAnalysisState {
 
   final CallAnalysisStatus status;
   final String statusMessage;
-  final double progress;
-  final int currentStep;
   final String? conversationId;
   final bool recordSaved;
   final FeedbackSummary? feedbackSummary;
@@ -46,8 +42,6 @@ class CallAnalysisState {
   CallAnalysisState copyWith({
     CallAnalysisStatus? status,
     String? statusMessage,
-    double? progress,
-    int? currentStep,
     Object? conversationId = _unset,
     bool? recordSaved,
     Object? feedbackSummary = _unset,
@@ -57,8 +51,6 @@ class CallAnalysisState {
     return CallAnalysisState(
       status: status ?? this.status,
       statusMessage: statusMessage ?? this.statusMessage,
-      progress: progress ?? this.progress,
-      currentStep: currentStep ?? this.currentStep,
       conversationId: identical(conversationId, _unset)
           ? this.conversationId
           : conversationId as String?,
@@ -101,22 +93,7 @@ class CallAnalysisController extends Notifier<CallAnalysisState> {
       status: CallAnalysisStatus.analyzing,
       conversationId: request.conversationId,
       recordSaved: request.recordSaved,
-      statusMessage: '대화 기록을 저장하고 있어요...',
-      progress: 0.0,
-      currentStep: 1,
-    );
-
-    state = state.copyWith(
-      status: CallAnalysisStatus.analyzing,
-      statusMessage: request.analysisEnabled
-          ? 'AI가 피드백을 생성하고 있어요...'
-          : '대화 기록을 저장하고 있어요...',
-      progress: 0.3,
-      currentStep: 2,
-      conversationId: request.conversationId,
-      feedbackSummary: null,
-      feedbackError: null,
-      errorMessage: null,
+      statusMessage: request.recordSaved ? '피드백을 만들고 있어요' : '대화를 정리하고 있어요',
     );
 
     try {
@@ -138,9 +115,11 @@ class CallAnalysisController extends Notifier<CallAnalysisState> {
       }
       state = state.copyWith(
         status: CallAnalysisStatus.completed,
-        statusMessage: request.analysisEnabled ? '분석 완료!' : '기록 저장 완료!',
-        progress: 1.0,
-        currentStep: 3,
+        statusMessage: switch (result.feedbackError) {
+          'no_transcript' => '분석할 발화를 확인하지 못했어요',
+          _ when result.feedbackSummary != null => '피드백을 만들었어요',
+          _ => '대화 기록을 저장했어요',
+        },
         conversationId: result.conversationId,
         recordSaved: true,
         feedbackSummary: result.feedbackSummary,
@@ -154,7 +133,6 @@ class CallAnalysisController extends Notifier<CallAnalysisState> {
         status: CallAnalysisStatus.error,
         statusMessage:
             !request.recordSaved ? '저장 상태를 확인하지 못했어요' : '피드백을 불러오지 못했어요',
-        progress: 0.0,
         errorMessage: error.message,
         conversationId: request.conversationId,
         feedbackSummary: null,
@@ -166,7 +144,6 @@ class CallAnalysisController extends Notifier<CallAnalysisState> {
         status: CallAnalysisStatus.error,
         statusMessage:
             !request.recordSaved ? '저장 상태를 확인하지 못했어요' : '피드백을 불러오지 못했어요',
-        progress: 0.0,
         errorMessage: '분석에 실패했습니다',
         conversationId: request.conversationId,
         feedbackSummary: null,

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_service.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/widgets/voice_call_help_sheet.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_session_provider.dart';
 
 void main() {
@@ -54,16 +55,22 @@ void main() {
       try {
         tester.view.physicalSize = const Size(320, 568);
         tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
         final controller = _HelpController(initiallyMuted);
         await tester.pumpWidget(ProviderScope(
-            overrides: [
-              voiceCallSessionProvider.overrideWith(() => controller)
-            ],
-            child: const MaterialApp(
-                home:
-                    VoiceCallPage(scenarioId: 'hotel', characterName: '친구'))));
+          overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const VoiceCallPage(scenarioId: 'hotel', characterName: '친구'),
+          ),
+        ));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
@@ -82,10 +89,19 @@ void main() {
           expect(data.hasAction(SemanticsAction.tap), isTrue);
         }
         // The label itself is part of the button's pointer target.
+        await tester.ensureVisible(find.text('도움'));
+        await tester.pump();
         await tester.tap(find.text('도움'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(controller.state.isMuted, isTrue);
+        final help = find.byType(VoiceCallHelpSheet);
+        final route = ModalRoute.of<GeminiLiveHelpAction>(tester.element(help));
+        expect(
+          (route! as ModalBottomSheetRoute<GeminiLiveHelpAction>).useSafeArea,
+          isTrue,
+        );
+        expect(tester.getTopLeft(help).dy, greaterThanOrEqualTo(44));
         expect(find.text('답변 힌트 알려줘'), findsOneWidget);
         await tester.ensureVisible(find.text('다시 말해줘'));
         await tester.tap(find.text('다시 말해줘'));
