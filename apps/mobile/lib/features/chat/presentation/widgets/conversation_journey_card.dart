@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
@@ -20,6 +21,7 @@ class ConversationJourneyCard extends StatelessWidget {
     required this.totalCount,
     required this.isRecommendedPracticed,
     required this.onPrepare,
+    required this.onViewThemes,
     required this.onViewAll,
   });
 
@@ -29,6 +31,7 @@ class ConversationJourneyCard extends StatelessWidget {
   final int totalCount;
   final bool isRecommendedPracticed;
   final VoidCallback onPrepare;
+  final VoidCallback onViewThemes;
   final VoidCallback onViewAll;
 
   @override
@@ -51,36 +54,80 @@ class ConversationJourneyCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: accent,
-              shape: const StadiumBorder(),
+        Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: accent,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSizes.sm, vertical: 2),
+                    child: Text(
+                      recommendation,
+                      textAlign: TextAlign.start,
+                      style: HaruTypography.krPillTab.copyWith(
+                        fontSize: 12,
+                        letterSpacing: -0.3,
+                        color: light ? Colors.white : AppColors.sakuraOn,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSizes.sm),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 48),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      tokyoFirstDayTitle,
+                      textAlign: TextAlign.start,
+                      style:
+                          HaruTypography.krTitle2.copyWith(color: foreground),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSizes.sm, vertical: 2),
-              child: Text(
-                recommendation,
-                textAlign: TextAlign.start,
-                style: HaruTypography.krPillTab.copyWith(
-                  fontSize: 12,
-                  letterSpacing: -0.3,
-                  color: light ? Colors.white : AppColors.sakuraOn,
+            PositionedDirectional(
+              end: 0,
+              bottom: 0,
+              child: IconButton(
+                key: const ValueKey('conversation-theme-menu'),
+                tooltip: '회화 테마',
+                onPressed: onViewThemes,
+                constraints:
+                    const BoxConstraints.tightFor(width: 48, height: 48),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.bottomEnd,
+                icon: Container(
+                  width: 34,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: light ? Colors.white : colors.surface,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: light ? const Color(0xFFD5D5D8) : outline,
+                      ),
+                    ),
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/icons/figma-conversation-theme-menu.svg',
+                    width: 16,
+                    height: 16,
+                    colorFilter: light
+                        ? null
+                        : ColorFilter.mode(foreground, BlendMode.srcIn),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: AppSizes.sm),
-        Semantics(
-          header: true,
-          child: Text(
-            tokyoFirstDayTitle,
-            textAlign: TextAlign.start,
-            style: HaruTypography.krTitle2.copyWith(color: foreground),
-          ),
+          ],
         ),
         const SizedBox(height: AppSizes.sm),
         ConversationJourneyProgressSummary(
@@ -100,7 +147,7 @@ class ConversationJourneyCard extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            '회화 연습',
+            '추천 회화',
             style: HaruTypography.krTitle3.copyWith(
               fontSize: 16,
               letterSpacing: -0.4,
