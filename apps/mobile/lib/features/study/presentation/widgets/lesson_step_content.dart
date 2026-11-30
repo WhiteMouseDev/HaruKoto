@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/lesson_models.dart';
 import '../../../../core/services/tts_service.dart';
 import '../../domain/lesson_flow_policy.dart';
+import '../../domain/lesson_reorder_feedback.dart';
 import '../../providers/lesson_session_provider.dart';
 import 'lesson_learning_steps.dart';
 import 'lesson_intro_steps.dart';
@@ -159,21 +161,44 @@ class LessonStepContent extends ConsumerWidget {
           ));
         }
 
+        final order = reorderQuestions[session.reorderIndex].order;
+        final submitted = (session.answers[order]?['submittedOrder'] as List?)
+            ?.cast<String>();
+        final hasMatchingDraft =
+            submitted == null || listEquals(submitted, session.reorderSelected);
+        final LessonReorderFeedback? feedback = session.reorderFeedback[order];
+        final feedbackPending = session.reorderFeedbackInFlight.contains(order);
+        final feedbackUnavailable =
+            session.reorderFeedbackUnavailable.contains(order);
         return LessonSentenceReorderStep(
           key: ValueKey('step-4-${session.reorderIndex}'),
           questions: reorderQuestions,
           currentIndex: session.reorderIndex,
           vocabItems: detail.vocabItems,
-          shuffledBank: session.layout
-              .reorderBanks[reorderQuestions[session.reorderIndex].order],
-          initialSelected: session.reorderSelected,
-          initialAvailable: session.reorderAvailable,
-          onDraftChanged: (selected, available) => sessionNotifier
-              .updateReorder(selected: selected, available: available),
+          shuffledBank: session.layout.reorderBanks[order],
+          initialSelected: submitted ?? session.reorderSelected,
+          initialSelectedSlots:
+              hasMatchingDraft ? session.reorderSelectedSlots : const [],
+          confirmed: submitted != null,
+          feedback: feedback,
+          feedbackPending: feedbackPending,
+          onRetryFeedback:
+              detail.reorderFeedbackVersion != null && !feedbackUnavailable
+                  ? () => sessionNotifier.requestReorderFeedback(order)
+                  : null,
+          onNext: () => sessionNotifier.nextReorder(order),
+          initialAvailable: hasMatchingDraft ? session.reorderAvailable : null,
+          onDraftChanged: (selected, available, selectedSlots) =>
+              sessionNotifier.updateReorder(
+            expectedOrder: order,
+            selected: selected,
+            available: available,
+            selectedSlots: selectedSlots,
+          ),
           onPrevious: sessionNotifier.goBack,
-          onAnswer: (answer) => sessionNotifier.answerReorder(
-            detail: detail,
-            answer: answer,
+          onAnswer: (answer) => sessionNotifier.confirmReorder(
+            order,
+            answer['submittedOrder'] as List<String>,
           ),
         );
       case LessonStep.result:

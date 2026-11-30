@@ -10,6 +10,7 @@ import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart'
 import 'package:harukoto_mobile/features/home/providers/study_activity_refresh_provider.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_checkpoint_store.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_recognition_feedback_repository.dart';
+import 'package:harukoto_mobile/features/study/data/lesson_reorder_feedback_repository.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_study_activity_repository.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_study_activity.dart';
@@ -43,6 +44,7 @@ LessonStudyActivityDraft activityDraft(
 LessonDetailModel activityDetail(
         {String? version,
         String? recognitionFeedbackVersion,
+        String? reorderFeedbackVersion,
         bool enabled = true,
         bool recognition = true,
         bool secondRecognition = false,
@@ -57,6 +59,7 @@ LessonDetailModel activityDetail(
       estimatedMinutes: 2,
       activityContentVersion: enabled ? version ?? activityVersion : null,
       recognitionFeedbackVersion: recognitionFeedbackVersion,
+      reorderFeedbackVersion: reorderFeedbackVersion,
       content: LessonContentModel(
           reading: const ReadingModel(script: []),
           questions: [
@@ -184,6 +187,7 @@ class ActivityHarness {
       {required SharedPreferences preferences,
       ActivityRepositoryFixture? activityRepository,
       LessonRecognitionFeedbackRepository? feedbackRepository,
+      LessonReorderFeedbackRepository? reorderFeedbackRepository,
       LessonDetailModel? detail,
       PreferencesLessonCheckpointStore? checkpointStore}) {
     store = checkpointStore ?? PreferencesLessonCheckpointStore(preferences);
@@ -198,6 +202,9 @@ class ActivityHarness {
       if (feedbackRepository != null)
         lessonRecognitionFeedbackRepositoryProvider
             .overrideWithValue(feedbackRepository),
+      if (reorderFeedbackRepository != null)
+        lessonReorderFeedbackRepositoryProvider
+            .overrideWithValue(reorderFeedbackRepository),
       studyRepositoryProvider.overrideWithValue(study),
       studyActivityRefreshProvider
           .overrideWith((ref) => _ActivityRefresh(ref, () => refreshes++)),

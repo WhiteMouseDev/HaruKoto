@@ -209,7 +209,8 @@ async def test_get_review_summary(client, mock_user):
 
 
 @pytest.mark.asyncio
-async def test_get_lesson_detail(client, mock_user):
+@pytest.mark.parametrize("reorder_answer", [["私", "は", "学生", "です"], None])
+async def test_get_lesson_detail(client, mock_user, reorder_answer):
     """Test GET /api/v1/lessons/{lesson_id} strips answer keys and returns linked items."""
     from app.main import app
 
@@ -255,7 +256,7 @@ async def test_get_lesson_detail(client, mock_user):
                 "type": "SENTENCE_REORDER",
                 "prompt": "문장을 순서대로 배열하세요.",
                 "tokens": ["です", "学生", "私", "は"],
-                "correct_order": ["私", "は", "学生", "です"],
+                "correct_order": reorder_answer,
             },
         ],
     }
@@ -359,6 +360,7 @@ async def test_get_lesson_detail(client, mock_user):
     assert data["content"]["questions"][0]["correctOrder"] is None
     assert data["content"]["questions"][0]["explanation"] == "커피를 뜻합니다."
     assert data["recognitionFeedbackVersion"] == "2026-11-27T01:30:00+00:00"
+    assert data["reorderFeedbackVersion"] == ("2026-11-27T01:30:00+00:00" if reorder_answer else None)
     assert data["content"]["questions"][1]["correctAnswer"] is None
     assert data["content"]["questions"][1]["correctOrder"] is None
     assert data["progress"]["status"] == "IN_PROGRESS"

@@ -122,6 +122,9 @@ class LessonDetailModel {
   /// Missing/null on servers that do not offer an immediate recognition check.
   final String? recognitionFeedbackVersion;
 
+  /// Missing/null on servers without immediate reorder feedback.
+  final String? reorderFeedbackVersion;
+
   const LessonDetailModel({
     required this.id,
     required this.lessonNo,
@@ -136,6 +139,7 @@ class LessonDetailModel {
     this.progress,
     this.activityContentVersion,
     this.recognitionFeedbackVersion,
+    this.reorderFeedbackVersion,
   });
 
   factory LessonDetailModel.fromJson(Map<String, dynamic> json) {
@@ -166,6 +170,9 @@ class LessonDetailModel {
           : null,
       recognitionFeedbackVersion: LessonRecognitionFeedback.parseVersion(
         json['recognitionFeedbackVersion'],
+      ),
+      reorderFeedbackVersion: LessonRecognitionFeedback.parseVersion(
+        json['reorderFeedbackVersion'],
       ),
     );
   }

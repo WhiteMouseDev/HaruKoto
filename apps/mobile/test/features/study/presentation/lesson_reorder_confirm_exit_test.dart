@@ -49,9 +49,9 @@ void main() {
     await tester.tap(find.text('です'));
     await tester.pump();
     await tester.tap(find.text('정답 확인'));
-    // No pump advances the previous 300ms delay before close begins.
+    // Exit can begin in the same frame as confirmation.
     expect(h.state.answers[2]?['submittedOrder'], ['水', 'です']);
-    expect(h.state.reorderIndex, 1);
+    expect(h.state.reorderIndex, 0);
     await tester.tap(find.byTooltip('레슨 나가기'));
     await tester.pumpAndSettle();
     expect(find.byType(LessonPage), findsNothing);
@@ -75,13 +75,16 @@ void main() {
     await cold.controller.initialize(detail);
     expect(cold.state.restored, isTrue);
     expect(cold.state.step, LessonStep.sentenceReorder);
-    expect(cold.state.reorderIndex, 1);
+    expect(cold.state.reorderIndex, 0);
     expect(cold.state.answers[2]?['submittedOrder'], ['水', 'です']);
     await cold.controller.flush();
     final recovered = await cold.store.pendingActivities(activityOwner);
     expect(recovered, hasLength(1));
     expect(canonicalActivity(recovered.single.request), frozen);
     expect(cold.study.submissions, 0);
+    await cold.controller.nextReorder(2);
+    expect(cold.state.reorderIndex, 1);
+    expect(cold.state.answers[2]?['submittedOrder'], ['水', 'です']);
     expect(tester.takeException(), isNull);
   });
 }

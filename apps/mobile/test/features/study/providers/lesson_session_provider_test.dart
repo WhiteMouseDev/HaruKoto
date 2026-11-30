@@ -324,30 +324,17 @@ void main() {
       var state = container.read(lessonSessionProvider('lesson-1'));
       expect(state.step, LessonStep.sentenceReorder);
 
-      await notifier.answerReorder(
-        detail: detail,
-        jlptLevel: 'N4',
-        answer: const {
-          'order': 3,
-          'submittedOrder': ['a', 'b'],
-          'responseMs': 0,
-        },
-      );
-
+      notifier.confirmReorder(3, ['a', 'b']);
+      expect(repository.submitLessonCalls, 0);
+      expect(container.read(lessonSessionProvider('lesson-1')).reorderIndex, 0);
+      await notifier.nextReorder(3, jlptLevel: 'N4');
       state = container.read(lessonSessionProvider('lesson-1'));
       expect(state.step, LessonStep.sentenceReorder);
       expect(state.reorderIndex, 1);
 
-      await notifier.answerReorder(
-        detail: detail,
-        jlptLevel: 'N4',
-        answer: const {
-          'order': 4,
-          'submittedOrder': ['c', 'd'],
-          'responseMs': 0,
-        },
-      );
-
+      notifier.confirmReorder(4, ['c', 'd']);
+      expect(repository.submitLessonCalls, 0);
+      await notifier.nextReorder(4, jlptLevel: 'N4');
       state = container.read(lessonSessionProvider('lesson-1'));
       expect(repository.submitLessonCalls, 1);
       expect(repository.submittedAnswers!.map((e) => e['order']), [3, 4]);

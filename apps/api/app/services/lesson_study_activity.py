@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -23,6 +22,7 @@ from app.schemas.lesson import LessonContent
 from app.schemas.study_activity import LessonStudyActivityRequest, LessonStudyActivityResponse
 from app.services import study_day_recording
 from app.services.lesson_command import LessonServiceError
+from app.services.lesson_reorder_feedback import is_valid_reorder_submission
 from app.services.lesson_submission import assert_submission_owner
 from app.utils.date import study_date_kst
 
@@ -81,19 +81,8 @@ def validate_lesson_activity(request: LessonStudyActivityRequest, content: Lesso
             o.id for o in question.options or []
         }:
             raise invalid
-    else:
-        tokens = question.tokens or []
-        distractors = {item["word"] for item in words if item["word"].strip() and item["word"] not in tokens}
-        submitted = Counter(request.answer.submitted_order)
-        allowed = Counter(tokens) + Counter(dict.fromkeys(distractors, 1))
-        if (
-            question.type != "SENTENCE_REORDER"
-            or not tokens
-            or len(request.answer.submitted_order) != len(tokens)
-            or not submitted <= allowed
-            or len(set(submitted) & distractors) > 3
-        ):
-            raise invalid
+    elif not is_valid_reorder_submission(question, request.answer.submitted_order, (item["word"] for item in words)):
+        raise invalid
     return f"question:{question.order}"
 
 
