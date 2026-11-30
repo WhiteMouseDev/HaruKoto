@@ -11,10 +11,12 @@ import '../../data/models/conversation_model.dart';
 import '../../providers/chat_provider.dart';
 import '../voice_call_record_page.dart';
 
-class ConversationHistoryList extends ConsumerWidget {
-  final String? filter; // 'voice' | 'text'
+enum ConversationHistoryMode { practice, friend }
 
-  const ConversationHistoryList({super.key, this.filter});
+class ConversationHistoryList extends ConsumerWidget {
+  final ConversationHistoryMode mode;
+
+  const ConversationHistoryList({super.key, required this.mode});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,6 +25,7 @@ class ConversationHistoryList extends ConsumerWidget {
     final historyAsync = ref.watch(chatHistoryProvider);
 
     return historyAsync.when(
+      skipLoadingOnRefresh: false,
       loading: () => Column(
         children: List.generate(
           3,
@@ -40,29 +43,29 @@ class ConversationHistoryList extends ConsumerWidget {
       ),
       error: (_, __) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSizes.lg),
-        child: Center(
-          child: Text(
-            '기록을 불러올 수 없습니다.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: 0.5),
+        child: Column(
+          children: [
+            Text(
+              '기록을 불러올 수 없습니다.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
             ),
-          ),
+            TextButton(
+              onPressed: () => ref.invalidate(chatHistoryProvider),
+              child: const Text('다시 시도'),
+            ),
+          ],
         ),
       ),
-      data: (items) {
-        final filtered = filter != null
-            ? items.where((item) {
-                final isFriendCall = item.type == 'VOICE' &&
-                    (item.scenario == null ||
-                        item.scenario!.category == 'FREE');
-                if (filter == 'friend') return isFriendCall;
-                if (filter == 'practice') return !isFriendCall;
-                if (filter == 'voice') return item.type == 'VOICE';
-                return item.type == 'TEXT';
-              }).toList()
-            : items;
+      data: (history) {
+        final isFriendMode = mode == ConversationHistoryMode.friend;
+        final filtered = history.page.history
+            .where((item) => item.isFriendCall == isFriendMode)
+            .toList();
+        final hasOlderRecords = history.page.nextCursor != null;
 
-        if (filtered.isEmpty) {
+        if (filtered.isEmpty && !hasOlderRecords) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSizes.xl),
             child: Column(
@@ -82,7 +85,7 @@ class ConversationHistoryList extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  filter == 'friend'
+                  isFriendMode
                       ? '친구를 골라 첫 통화를 시작해 보세요'
                       : '위 시나리오를 선택해서 첫 회화를 시작해 보세요',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -96,7 +99,32 @@ class ConversationHistoryList extends ConsumerWidget {
         }
 
         return Column(
-          children: filtered.map((item) => _HistoryItem(item: item)).toList(),
+          children: [
+            for (final item in filtered)
+              _HistoryItem(key: ValueKey(item.id), item: item),
+            if (filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSizes.sm),
+                child: Text(
+                  '최근 기록에 해당하는 회화가 없어요',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            if (history.hasLoadMoreError)
+              Text(
+                '이전 기록을 불러오지 못했어요.',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (hasOlderRecords)
+              TextButton(
+                onPressed: history.isLoadingMore
+                    ? null
+                    : () => ref.read(chatHistoryProvider.notifier).loadMore(),
+                child: Text(
+                  history.isLoadingMore ? '이전 기록 불러오는 중…' : '이전 기록 더 보기',
+                ),
+              ),
+          ],
         );
       },
     );
@@ -106,7 +134,7 @@ class ConversationHistoryList extends ConsumerWidget {
 class _HistoryItem extends StatelessWidget {
   final ConversationModel item;
 
-  const _HistoryItem({required this.item});
+  const _HistoryItem({super.key, required this.item});
 
   Widget _buildAvatar(ConversationModel item, bool isVoice) {
     final localPath = CharacterAssets.pathFor(item.character?.name);

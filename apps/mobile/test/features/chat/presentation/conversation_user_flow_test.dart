@@ -46,7 +46,9 @@ void main() {
       overrides: [
         currentAccountIdProvider.overrideWithValue('pilot-account'),
         sharedPreferencesProvider.overrideWithValue(preferences),
-        chatHistoryProvider.overrideWith((ref) async => []),
+        chatHistoryProvider.overrideWithBuild(
+          (_, __) => const ChatHistoryState(HistoryPage(history: [])),
+        ),
         scenariosProvider('TRAVEL').overrideWith(
           (ref) async =>
               tokyoFirstDayEpisodes.take(2).map(_scenarioFor).toList(),
@@ -84,7 +86,9 @@ void main() {
         currentAccountIdProvider.overrideWithValue(owner),
         currentAccountReaderProvider.overrideWithValue(() => currentAccount),
         sharedPreferencesProvider.overrideWithValue(preferences),
-        chatHistoryProvider.overrideWith((ref) async => []),
+        chatHistoryProvider.overrideWithBuild(
+          (_, __) => const ChatHistoryState(HistoryPage(history: [])),
+        ),
         scenariosProvider('TRAVEL').overrideWith(
           (ref) async => tokyoFirstDayEpisodes.map(_scenarioFor).toList(),
         ),
@@ -244,7 +248,9 @@ void main() {
         currentAccountIdProvider.overrideWithValue(owner),
         currentAccountReaderProvider.overrideWithValue(() => owner),
         sharedPreferencesProvider.overrideWithValue(preferences),
-        chatHistoryProvider.overrideWith((ref) async => []),
+        chatHistoryProvider.overrideWithBuild(
+          (_, __) => const ChatHistoryState(HistoryPage(history: [])),
+        ),
         scenariosProvider('TRAVEL').overrideWith(
           (ref) async => tokyoFirstDayEpisodes.map(_scenarioFor).toList(),
         ),

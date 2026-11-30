@@ -11,6 +11,7 @@ class CharacterListItem {
   final String tier;
   final String? unlockCondition;
   final bool isDefault;
+  final bool isUnlocked;
   final String avatarEmoji;
   final String? avatarUrl;
   final String? gradient;
@@ -29,6 +30,7 @@ class CharacterListItem {
     required this.tier,
     this.unlockCondition,
     required this.isDefault,
+    required this.isUnlocked,
     required this.avatarEmoji,
     this.avatarUrl,
     this.gradient,
@@ -36,6 +38,9 @@ class CharacterListItem {
   });
 
   factory CharacterListItem.fromJson(Map<String, dynamic> json) {
+    final isDefault = json['isDefault'] == true;
+    final isUnlocked = json['isUnlocked'];
+    final unlockCondition = json['unlockCondition'];
     return CharacterListItem(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
@@ -47,8 +52,12 @@ class CharacterListItem {
       speechStyle: json['speechStyle'] as String? ?? '',
       targetLevel: json['targetLevel'] as String? ?? '',
       tier: json['tier'] as String? ?? '',
-      unlockCondition: json['unlockCondition'] as String?,
-      isDefault: json['isDefault'] as bool? ?? false,
+      unlockCondition: unlockCondition is String ? unlockCondition : null,
+      isDefault: isDefault,
+      // Legacy responses can only establish access to a default character.
+      isUnlocked: isUnlocked is bool
+          ? isUnlocked
+          : !json.containsKey('isUnlocked') && isDefault,
       avatarEmoji: json['avatarEmoji'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String?,
       gradient: json['gradient'] as String?,
