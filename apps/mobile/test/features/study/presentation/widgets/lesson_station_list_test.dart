@@ -322,6 +322,39 @@ void main() {
     expect(find.text('Opened lesson-5-1'), findsOneWidget);
   });
 
+  testWidgets('only partial station progress has rounded ends', (tester) async {
+    await _pump(
+      tester,
+      [
+        _chapter(1, statuses: ['COMPLETED']),
+        _chapter(2, statuses: [
+          'COMPLETED',
+          'COMPLETED',
+          'IN_PROGRESS',
+          'NOT_STARTED',
+          'NOT_STARTED',
+        ]),
+        _chapter(3),
+      ],
+      redesigned: true,
+    );
+
+    for (final (number, value, cap) in [
+      ('01', 1.0, StrokeCap.butt),
+      ('02', 0.4, StrokeCap.round),
+      ('03', 0.0, StrokeCap.butt),
+    ]) {
+      final indicator = tester.widget<CircularProgressIndicator>(
+        find.descendant(
+          of: find.byKey(ValueKey('station-sign-N5-$number')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+      );
+      expect(indicator.value, value);
+      expect(indicator.strokeCap, cap);
+    }
+  });
+
   testWidgets('redesigned map fits expanded rows at 320px and double-size text',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 1100));

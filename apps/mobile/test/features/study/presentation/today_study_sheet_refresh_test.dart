@@ -23,7 +23,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   for (final brightness in Brightness.values) {
-    testWidgets('today sheet handle uses the approved size in $brightness',
+    testWidgets(
+        'today sheet uses the approved handle and progress in $brightness',
         (tester) async {
       final container =
           await _pumpSheet(tester, _Scenario(), brightness: brightness);
@@ -48,6 +49,23 @@ void main() {
               ? const Color(0xFFC9C9CF)
               : colors.onSurface.withValues(alpha: 0.2),
         );
+
+        final label = find.text('N5 단어 학습 현황');
+        final count = find.text('0 / 100개');
+        final labelStyle = tester.widget<Text>(label).style!;
+        final countStyle = tester.widget<Text>(count).style!;
+        expect(labelStyle.fontSize, 12);
+        expect(labelStyle.fontWeight, FontWeight.w400);
+        expect(countStyle.fontSize, 12);
+        expect(countStyle.fontWeight, FontWeight.w500);
+        expect(
+          countStyle.color,
+          brightness == Brightness.light
+              ? const Color(0xFF111111)
+              : colors.onSurface,
+        );
+        expect(tester.getRect(count).top, tester.getRect(label).top);
+        expect(tester.getRect(count).right, closeTo(sheet.right - 33, 0.1));
       } finally {
         await tester.pumpWidget(const SizedBox());
         container.dispose();

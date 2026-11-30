@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
-import '../../../../core/theme/text_theme.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../data/models/smart_preview_model.dart';
 
 class TodayStudyProgressSummary extends StatelessWidget {
@@ -22,14 +22,14 @@ class TodayStudyProgressSummary extends StatelessWidget {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
     final subject = category == 'GRAMMAR' ? '문법' : '단어';
-    final labelStyle = theme.textTheme.bodySmall?.copyWith(
-      fontFamily: redesignFontFamily,
-      color: isLight ? AppColors.redesignForeground : null,
+    final rowStyle = HaruTypography.krBody3.copyWith(
+      fontSize: 12,
+      letterSpacing: -0.3,
     );
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSizes.gap,
-        vertical: AppSizes.sm,
+        vertical: 6,
       ),
       decoration: BoxDecoration(
         border: Border.all(
@@ -41,13 +41,25 @@ class TodayStudyProgressSummary extends StatelessWidget {
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSizes.sm,
+        spacing: 20,
         runSpacing: AppSizes.xs,
         children: [
-          Text('$jlptLevel $subject 학습 현황', style: labelStyle),
+          Text(
+            '$jlptLevel $subject 학습 현황',
+            style: rowStyle.copyWith(
+              color: isLight
+                  ? const Color(0xFF505050)
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           Text(
             '${progress.studied} / ${progress.total}개',
-            style: labelStyle,
+            style: rowStyle.copyWith(
+              fontWeight: FontWeight.w500,
+              color: isLight
+                  ? AppColors.redesignForeground
+                  : theme.colorScheme.onSurface,
+            ),
           ),
         ],
       ),
