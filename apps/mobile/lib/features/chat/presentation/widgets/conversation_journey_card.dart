@@ -1,141 +1,249 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/conversation_journey_episode.dart';
+import '../../data/models/scenario_model.dart';
+import 'conversation_journey_elements.dart';
 import 'conversation_journey_scene.dart';
 
 class ConversationJourneyCard extends StatelessWidget {
   const ConversationJourneyCard({
     super.key,
     required this.episode,
+    required this.scenario,
     required this.practicedCount,
     required this.totalCount,
-    required this.allPracticed,
+    required this.isRecommendedPracticed,
     required this.onPrepare,
+    required this.onViewThemes,
     required this.onViewAll,
   });
 
   final ConversationJourneyEpisode episode;
+  final ScenarioModel scenario;
   final int practicedCount;
   final int totalCount;
-  final bool allPracticed;
+  final bool isRecommendedPracticed;
   final VoidCallback onPrepare;
+  final VoidCallback onViewThemes;
   final VoidCallback onViewAll;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final accent = dark ? AppColors.sakuraContainer : AppColors.sakuraOn;
-    final episodeNumber = episode.number.toString().padLeft(2, '0');
-    final recommendation = switch ((allPracticed, practicedCount)) {
-      (true, _) => '다시 말하기',
-      (false, 0) => '오늘의 추천',
+    final light = theme.brightness == Brightness.light;
+    final foreground = light ? AppColors.redesignForeground : colors.onSurface;
+    final muted = light ? const Color(0xFF505050) : colors.onSurfaceVariant;
+    final outline = light ? AppColors.redesignOutline : colors.outlineVariant;
+    final accent =
+        light ? AppColors.redesignVocabulary : AppColors.sakuraContainer;
+    final recommendation = switch (practicedCount) {
+      0 => '첫 말하기 연습',
+      _ when practicedCount == totalCount => '다시 말하기',
       _ => '이어서 말하기',
     };
+    final description = episode.descriptionWithFallback(scenario.description);
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
-            children: [
-              ConversationJourneyScene(episodeNumber: episode.number),
-              Padding(
-                padding: const EdgeInsets.all(AppSizes.gap),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: accent,
+                    shape: const StadiumBorder(),
                   ),
                   child: Padding(
-                    padding: AppSizes.chipPadding,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSizes.sm, vertical: 2),
                     child: Text(
-                      '도쿄 첫날 · $episodeNumber',
-                      style: theme.textTheme.labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                AppSizes.md, AppSizes.gap, AppSizes.md, AppSizes.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: AppSizes.md,
-                  runSpacing: AppSizes.xs,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
                       recommendation,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
+                      textAlign: TextAlign.start,
+                      style: HaruTypography.krPillTab.copyWith(
+                        fontSize: 12,
+                        letterSpacing: -0.3,
+                        color: light ? Colors.white : AppColors.sakuraOn,
                       ),
                     ),
-                    Text(
-                      '$totalCount장면 중 $practicedCount장면 연습',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSizes.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    episode.title,
-                    style: theme.textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
-                const SizedBox(height: AppSizes.xs),
-                Text(
-                  '${episode.place} · 약 ${episode.estimatedMinutes}분',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
-                ),
-                if (episode.goals.isNotEmpty) ...[
-                  const SizedBox(height: AppSizes.xs),
-                  Text(episode.goals.first, style: theme.textTheme.bodyMedium),
-                ],
-                const SizedBox(height: AppSizes.gap),
-                FilledButton.icon(
-                  onPressed: onPrepare,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: dark ? AppColors.sakuraOn : Colors.white,
-                  ),
-                  icon: const Icon(LucideIcons.mic, size: AppSizes.iconMd),
-                  label: const Text('미션 준비'),
-                ),
-                Center(
-                  child: TextButton(
-                    onPressed: onViewAll,
-                    style: TextButton.styleFrom(
-                      foregroundColor: accent,
-                      minimumSize: const Size(0, AppSizes.buttonHeight),
+                const SizedBox(height: AppSizes.sm),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 48),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      tokyoFirstDayTitle,
+                      textAlign: TextAlign.start,
+                      style:
+                          HaruTypography.krTitle2.copyWith(color: foreground),
                     ),
-                    child: const Text('여정 전체 보기'),
                   ),
                 ),
               ],
             ),
+            PositionedDirectional(
+              end: 0,
+              bottom: 0,
+              child: IconButton(
+                key: const ValueKey('conversation-theme-menu'),
+                tooltip: '회화 테마',
+                onPressed: onViewThemes,
+                constraints:
+                    const BoxConstraints.tightFor(width: 48, height: 48),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.bottomEnd,
+                icon: Container(
+                  width: 34,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: light ? Colors.white : colors.surface,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: light ? const Color(0xFFD5D5D8) : outline,
+                      ),
+                    ),
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/icons/figma-conversation-theme-menu.svg',
+                    width: 16,
+                    height: 16,
+                    colorFilter: light
+                        ? null
+                        : ColorFilter.mode(foreground, BlendMode.srcIn),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSizes.sm),
+        ConversationJourneyProgressSummary(
+          practicedCount: practicedCount,
+          totalCount: totalCount,
+          filled: true,
+        ),
+        const SizedBox(height: AppSizes.gap),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppSizes.gap),
+          child: ConversationJourneyScene(
+            episodeNumber: episode.number,
+            height: 120,
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 40),
+        Semantics(
+          header: true,
+          child: Text(
+            '추천 회화',
+            style: HaruTypography.krTitle3.copyWith(
+              fontSize: 16,
+              letterSpacing: -0.4,
+              color: foreground,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSizes.gap),
+        AppCard.compactSurface(
+          padding: const EdgeInsets.fromLTRB(
+            AppSizes.md,
+            AppSizes.md,
+            AppSizes.md,
+            AppSizes.md - HaruButtonStyles.compactHitInset,
+          ),
+          darkSurface: colors.surfaceContainerHigh,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ConversationJourneyEpisodeNumber(
+                    number: episode.number,
+                    isPracticed: isRecommendedPracticed,
+                  ),
+                  const SizedBox(width: AppSizes.gap),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: ConversationJourneyEpisodeMeta(
+                        episode: episode,
+                        scenario: scenario,
+                        isPracticed: isRecommendedPracticed,
+                        alignment: WrapAlignment.end,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSizes.sm),
+              Semantics(
+                header: true,
+                child: Text(
+                  episode.title,
+                  style: HaruTypography.krTitle3.copyWith(color: foreground),
+                ),
+              ),
+              const SizedBox(height: AppSizes.xs),
+              Text(
+                description,
+                style: HaruTypography.krBody3.copyWith(
+                  fontSize: 14,
+                  letterSpacing: -0.35,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(
+                  height: AppSizes.md - HaruButtonStyles.compactHitInset),
+              FilledButton(
+                onPressed: onPrepare,
+                style: HaruButtonStyles.primary(context),
+                child: const Text('연습 시작'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 2),
+        OutlinedButton(
+          onPressed: onViewAll,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: foreground,
+            side: BorderSide(color: outline),
+            minimumSize: const Size(0, 36),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: VisualDensity.standard,
+            textStyle: HaruTypography.krPillTab,
+            padding: const EdgeInsets.fromLTRB(16, 5, 16, 7),
+            shape: const StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Flexible(
+                  child: Text('장면 전체 보기', textAlign: TextAlign.center)),
+              const SizedBox(width: AppSizes.sm),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: light ? AppColors.redesignStrong : foreground,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 34),
+      ],
     );
   }
 }

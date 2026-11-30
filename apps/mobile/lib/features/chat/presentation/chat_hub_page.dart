@@ -8,6 +8,8 @@ import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/settings/call_settings.dart';
+import '../../../core/theme/haru_typography.dart';
+import '../../../shared/widgets/app_segmented_tabs.dart';
 import '../../../shared/widgets/call_settings_sheet.dart';
 import '../../my/providers/settings_sync_provider.dart';
 import '../data/models/conversation_journey_episode.dart';
@@ -16,11 +18,12 @@ import '../providers/chat_provider.dart';
 import '../providers/chat_mode_provider.dart';
 import '../providers/conversation_journey_progress_provider.dart';
 import 'chat_entry_mode.dart';
+import 'conversation_journey_page.dart';
 import 'conversation_launch.dart';
+import 'conversation_theme_page.dart';
 import 'voice_call_launch.dart';
 import 'widgets/chat_loading_overlay.dart';
 import 'widgets/conversation_journey_card.dart';
-import 'widgets/conversation_journey_sheet.dart';
 import 'widgets/scenario_list_view.dart';
 import 'widgets/scenario_preparation_sheet.dart';
 import 'widgets/voice_tab.dart';
@@ -40,6 +43,7 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
   ChatEntryMode _entryMode = ChatEntryMode.text;
   bool _starting = false;
   bool _openingJourney = false;
+  bool _openingThemes = false;
   String? _error;
 
   @override
@@ -131,19 +135,26 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
     Set<String> practicedIds,
     ConversationJourneyEpisode recommended, {
     bool showAll = false,
+    ModalRoute<void>? themeRoute,
   }) async {
-    if (_openingJourney || _starting) return;
+    if (!mounted ||
+        _openingJourney ||
+        _starting ||
+        ref.read(currentAccountReaderProvider)() != accountId) {
+      return;
+    }
     _openingJourney = true;
     try {
       final episode = showAll
-          ? await showModalBottomSheet<ConversationJourneyEpisode>(
-              context: context,
-              useRootNavigator: true,
-              isScrollControlled: true,
-              builder: (_) => ConversationJourneySheet(
-                episodes: tokyoFirstDayEpisodes,
-                practicedIds: practicedIds,
-                recommendedId: recommended.scenarioId,
+          ? await Navigator.of(context, rootNavigator: true)
+              .push<ConversationJourneyEpisode>(
+              MaterialPageRoute(
+                builder: (_) => ConversationJourneyPage(
+                  episodes: tokyoFirstDayEpisodes,
+                  scenarios: available,
+                  practicedIds: practicedIds,
+                  recommendedId: recommended.scenarioId,
+                ),
               ),
             )
           : recommended;
@@ -158,6 +169,7 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
+        useSafeArea: true,
         builder: (_) => ScenarioPreparationSheet(
           scenario: scenario,
           journeyEpisode: episode,
@@ -171,6 +183,11 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
       if (mode == ChatEntryMode.voice) {
         openVoiceCallPage(context, scenarioId: scenario.id, scenario: scenario);
       } else {
+        if (themeRoute != null) {
+          final navigator = themeRoute.navigator;
+          if (!themeRoute.isCurrent || navigator == null) return;
+          navigator.pop();
+        }
         await _handleStartConversation(scenario, expectedAccountId: accountId);
       }
     } finally {
@@ -178,45 +195,100 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
     }
   }
 
-  Widget _buildJourneyCard(BuildContext context, WidgetRef ref, Widget? child) {
-    final accountId = ref.watch(currentAccountIdProvider);
-    if (accountId == null) return const SizedBox.shrink();
-    final catalog = ref.watch(scenariosProvider('TRAVEL'));
+  Future<void> _showJourneyThemes(String accountId) async {
+    if (!mounted ||
+        _openingThemes ||
+        _openingJourney ||
+        _starting ||
+        ref.read(currentAccountReaderProvider)() != accountId) {
+      return;
+    }
+    _openingThemes = true;
+    try {
+      await Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => Consumer(builder: (context, ref, _) {
+            final isCurrent = ref.watch(currentAccountIdProvider) == accountId;
+            final available = isCurrent
+                ? _availableJourneyScenarios(
+                    ref.watch(scenariosProvider('TRAVEL')))
+                : null;
+            final practicedIds = available != null
+                ? ref
+                    .watch(conversationJourneyProgressProvider(accountId))
+                    .value
+                : null;
+            return ConversationThemePage(
+              practicedCount: practicedIds?.length ?? 0,
+              totalCount: tokyoFirstDayEpisodes.length,
+              onOpenTheme: practicedIds == null || available == null
+                  ? null
+                  : () => _openJourney(
+                        accountId,
+                        available,
+                        practicedIds,
+                        _recommendEpisode(practicedIds),
+                        showAll: true,
+                        themeRoute: ModalRoute.of<void>(context),
+                      ),
+            );
+          }),
+        ),
+      );
+    } finally {
+      _openingThemes = false;
+    }
+  }
+
+  ConversationJourneyEpisode _recommendEpisode(Set<String> practicedIds) =>
+      tokyoFirstDayEpisodes.firstWhere(
+        (episode) => !practicedIds.contains(episode.scenarioId),
+        orElse: () => tokyoFirstDayEpisodes.first,
+      );
+
+  Map<String, ScenarioModel>? _availableJourneyScenarios(
+    AsyncValue<List<ScenarioModel>> catalog,
+  ) {
     if (catalog.isLoading || catalog.hasError || !catalog.hasValue) {
-      return const SizedBox.shrink();
+      return null;
     }
     final available = {
       for (final scenario in catalog.requireValue) scenario.id: scenario,
     };
     if (!tokyoFirstDayEpisodes
         .every((episode) => available.containsKey(episode.scenarioId))) {
-      return const SizedBox.shrink();
+      return null;
     }
+    return available;
+  }
+
+  Widget _buildJourneyCard(BuildContext context, WidgetRef ref, Widget? child) {
+    final accountId = ref.watch(currentAccountIdProvider);
+    if (accountId == null) return const SizedBox.shrink();
+    final available =
+        _availableJourneyScenarios(ref.watch(scenariosProvider('TRAVEL')));
+    if (available == null) return const SizedBox.shrink();
     final progress = ref.watch(conversationJourneyProgressProvider(accountId));
     if (progress.isLoading || progress.hasError || !progress.hasValue) {
       return const SizedBox.shrink();
     }
     final practicedIds = progress.requireValue;
-    final recommended = tokyoFirstDayEpisodes.firstWhere(
-      (episode) => !practicedIds.contains(episode.scenarioId),
-      orElse: () => tokyoFirstDayEpisodes.first,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSizes.lg),
-      child: ConversationJourneyCard(
-        episode: recommended,
-        practicedCount: practicedIds.length,
-        totalCount: tokyoFirstDayEpisodes.length,
-        allPracticed: practicedIds.length == tokyoFirstDayEpisodes.length,
-        onPrepare: () =>
-            _openJourney(accountId, available, practicedIds, recommended),
-        onViewAll: () => _openJourney(
-          accountId,
-          available,
-          practicedIds,
-          recommended,
-          showAll: true,
-        ),
+    final recommended = _recommendEpisode(practicedIds);
+    return ConversationJourneyCard(
+      episode: recommended,
+      scenario: available[recommended.scenarioId]!,
+      practicedCount: practicedIds.length,
+      totalCount: tokyoFirstDayEpisodes.length,
+      isRecommendedPracticed: practicedIds.contains(recommended.scenarioId),
+      onPrepare: () =>
+          _openJourney(accountId, available, practicedIds, recommended),
+      onViewThemes: () => _showJourneyThemes(accountId),
+      onViewAll: () => _openJourney(
+        accountId,
+        available,
+        practicedIds,
+        recommended,
+        showAll: true,
       ),
     );
   }
@@ -285,48 +357,31 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
-                        AppSizes.md, AppSizes.md, AppSizes.md, AppSizes.sm),
+                      AppSizes.pageHorizontal,
+                      10,
+                      AppSizes.pageHorizontal - AppSizes.gap,
+                      0,
+                    ),
                     child: Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            '실전회화',
-                            style: theme.textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(width: AppSizes.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: isLight
-                                ? AppColors.purpleTrack
-                                : AppColors.purple.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(LucideIcons.flaskConical,
-                                  size: 12, color: AppColors.purple),
-                              const SizedBox(width: 2),
-                              Text(
-                                'Beta',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: AppColors.purple,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              '실전회화',
+                              style: HaruTypography.krTitle2.copyWith(
+                                color: isLight
+                                    ? AppColors.redesignForeground
+                                    : colorScheme.onSurface,
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         IconButton(
                           icon: Icon(
                             LucideIcons.settings,
-                            size: 20,
-                            color: colorScheme.onSurface.withValues(alpha: 0.6),
+                            size: AppSizes.iconMd,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                           tooltip: '통화 설정',
                           onPressed: () => _showCallSettings(context),
@@ -337,79 +392,20 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSizes.md),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isLight
-                            ? AppColors.sakuraTrack
-                            : colorScheme.secondaryContainer
-                                .withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-                      ),
-                      padding: const EdgeInsets.all(4),
-                      child: TabBar(
-                        controller: _tabController,
-                        indicator: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius:
-                              BorderRadius.circular(AppSizes.radiusMd),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.overlay(0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
-                        ),
-                        indicatorSize: TabBarIndicatorSize.tab,
-                        dividerColor: Colors.transparent,
-                        labelColor: isLight
-                            ? AppColors.sakuraOn
-                            : colorScheme.onSurface,
-                        unselectedLabelColor:
-                            colorScheme.onSurface.withValues(alpha: 0.5),
-                        labelStyle: theme.textTheme.bodySmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                        tabs: [
-                          Tab(
-                            height:
-                                MediaQuery.textScalerOf(context).scale(14) > 18
-                                    ? 64
-                                    : 48,
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(LucideIcons.mic, size: 16),
-                                SizedBox(width: 6),
-                                Flexible(
-                                    child: Text('회화 연습',
-                                        textAlign: TextAlign.center)),
-                              ],
-                            ),
-                          ),
-                          Tab(
-                            height:
-                                MediaQuery.textScalerOf(context).scale(14) > 18
-                                    ? 64
-                                    : 48,
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(LucideIcons.phone, size: 16),
-                                SizedBox(width: 6),
-                                Flexible(
-                                    child: Text('친구와 통화',
-                                        textAlign: TextAlign.center)),
-                              ],
-                            ),
-                          ),
-                        ],
+                    padding: AppSizes.pageHorizontalEdge,
+                    child: AnimatedBuilder(
+                      animation: _tabController,
+                      builder: (context, child) => AppSegmentedTabs(
+                        compact: true,
+                        labelFontWeight: FontWeight.w500,
+                        labels: const ['회화 연습', 'AI 친구 통화'],
+                        selectedIndex: _tabController.index,
+                        onChanged: _tabController.animateTo,
                       ),
                     ),
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: AppSizes.md)),
+                const SliverToBoxAdapter(child: SizedBox(height: 20)),
                 SliverFillRemaining(
                   hasScrollBody: true,
                   child: TabBarView(

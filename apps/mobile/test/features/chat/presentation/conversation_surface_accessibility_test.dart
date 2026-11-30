@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
+import 'package:harukoto_mobile/features/chat/presentation/chat_entry_mode.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_hub_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_summary_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/expression_practice_card.dart';
+import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_list_view.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_preparation_sheet.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/text_tab.dart';
 import 'package:harukoto_mobile/features/chat/providers/chat_provider.dart';
@@ -48,9 +50,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('회화 연습'), findsOneWidget);
-      expect(find.text('친구와 통화'), findsOneWidget);
+      expect(find.text('AI 친구 통화'), findsOneWidget);
       expect(find.text('여행').hitTestable(), findsOneWidget);
-      final freeChat = find.widgetWithText(TextButton, '글로 자유롭게 연습');
+      final freeChat =
+          find.byKey(const ValueKey('conversation-text-practice-banner'));
       await tester.scrollUntilVisible(
         freeChat,
         80,
@@ -63,27 +66,10 @@ void main() {
           lessThan(tester.getTopLeft(freeChat).dy));
       expect(freeChat.hitTestable(), findsOneWidget);
       expect(tester.getSize(freeChat).height, greaterThanOrEqualTo(48));
-      await tester.ensureVisible(find.text('친구와 통화'));
-      await tester.tap(find.text('친구와 통화'));
+      await tester.ensureVisible(find.text('AI 친구 통화'));
+      await tester.tap(find.text('AI 친구 통화'));
       await tester.pumpAndSettle();
       expect(find.text('친구에게 전화하기'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('hotel preparation remains scrollable at text scale $scale',
-        (tester) async {
-      _smallViewport(tester);
-      await tester.pumpWidget(_app(
-        const Scaffold(body: ScenarioPreparationSheet(scenario: _hotel)),
-        scale,
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('예약을 확인하고 체크인해 보세요.'), findsNothing);
-      expect(find.text('나의 역할: 투숙객\n상대 역할: 프런트 직원'), findsOneWidget);
-      final textPractice = find.widgetWithText(TextButton, '글로 연습');
-      await tester.ensureVisible(textPractice);
-      expect(textPractice.hitTestable(), findsOneWidget);
-      expect(tester.getSize(textPractice).height, greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
     });
 
@@ -132,19 +118,95 @@ void main() {
     });
   }
 
+  for (final scale in [1.0, 1.6, 2.0]) {
+    testWidgets(
+        'scenario-list preparation respects the inset at text scale $scale',
+        (tester) async {
+      _smallViewport(tester);
+      tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+      addTearDown(tester.view.resetPadding);
+      ScenarioModel? selected;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          scenariosProvider('TRAVEL').overrideWith((ref) async => [_hotel]),
+        ],
+        child: _app(
+          ScenarioListView(
+            category: 'TRAVEL',
+            entryMode: ChatEntryMode.text,
+            starting: false,
+            onBack: () {},
+            onStartConversation: (scenario) => selected = scenario,
+          ),
+          scale,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_hotel.title));
+      await tester.pumpAndSettle();
+
+      final preparation = find.byType(ScenarioPreparationSheet);
+      final route = ModalRoute.of<ChatEntryMode>(tester.element(preparation));
+      expect(
+          (route! as ModalBottomSheetRoute<ChatEntryMode>).useSafeArea, isTrue);
+      expect(tester.getTopLeft(preparation).dy, greaterThanOrEqualTo(44));
+      expect(find.text('예약을 확인하고 체크인해 보세요.'), findsNothing);
+      expect(find.text('나의 역할: 투숙객\n상대 역할: 프런트 직원'), findsOneWidget);
+      final textPractice = find.widgetWithText(TextButton, '글로 연습');
+      await tester.ensureVisible(textPractice);
+      await tester.pumpAndSettle();
+      expect(textPractice.hitTestable(), findsOneWidget);
+      expect(tester.getSize(textPractice).height, greaterThanOrEqualTo(48));
+      await tester.tap(textPractice);
+      await tester.pumpAndSettle();
+      expect(selected?.id, _hotel.id);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the full text practice banner opens text practice',
+      (tester) async {
+    var freeChatRequests = 0;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [chatHistoryProvider.overrideWith((ref) async => [])],
+      child: MaterialApp(
+        home: Scaffold(
+          body: TextTab(
+            onFreeChat: () => freeChatRequests++,
+            onSelectCategory: (category) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final banner =
+        find.byKey(const ValueKey('conversation-text-practice-banner'));
+    await tester.tapAt(tester.getTopLeft(banner) + const Offset(12, 12));
+    await tester.tap(find.text('대화가 부담스럽다면?'));
+    await tester.tap(find.text('글로 자유롭게 연습하기'));
+    expect(freeChatRequests, 3);
+  });
+
   testWidgets('expression recall and save lead to the existing wordbook',
       (tester) async {
     _smallViewport(tester);
+    const japaneseAnswer = '予約しています。';
+    const koreanHint = '예약했어요.';
     final repository = _ExpressionRepository();
     await tester.pumpWidget(ProviderScope(
-      overrides: [studyRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        currentAccountIdProvider.overrideWithValue('test-owner'),
+        currentAccountReaderProvider.overrideWithValue(() => 'test-owner'),
+        studyRepositoryProvider.overrideWithValue(repository),
+      ],
       child: _app(
         const Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
               child: ExpressionPracticeCard(
-                expression: '予約しています。',
-                meaning: '예약했어요.',
+                expression: japaneseAnswer,
+                meaning: koreanHint,
               ),
             ),
           ),
@@ -152,16 +214,44 @@ void main() {
         1.6,
       ),
     ));
+    final background = find.byType(ExpressionPracticeCard);
+    Finder answerPaint(String text) => find
+        .ancestor(
+          of: find.descendant(of: background, matching: find.text(text)),
+          matching: find.byType(Opacity),
+        )
+        .first;
+    final answerSemantics =
+        find.semantics.byLabel(RegExp(RegExp.escape(japaneseAnswer)));
+    expect(tester.widget<Opacity>(answerPaint(japaneseAnswer)).opacity, 1);
+    expect(answerSemantics, findsOne);
+
     await tester.tap(find.text('혼자 다시 말해보기'));
     await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(answerPaint(japaneseAnswer)).opacity, 0);
+    expect(tester.widget<Opacity>(answerPaint(koreanHint)).opacity, 0);
+    expect(answerSemantics, findsNothing);
+    expect(find.semantics.byLabel(RegExp(RegExp.escape(koreanHint))), findsOne);
+    expect(find.semantics.byLabel(RegExp('단어장에 표현 저장')), findsNothing);
     expect(find.textContaining('녹음하지 않아요'), findsOneWidget);
     await tester.ensureVisible(find.text('표현 펼쳐서 확인'));
     await tester.tap(find.text('표현 펼쳐서 확인'));
     await tester.pumpAndSettle();
     expect(find.text('다시 가리고 연습'), findsOneWidget);
+    expect(answerSemantics, findsOne);
+    expect(tester.widget<Opacity>(answerPaint(japaneseAnswer)).opacity, 0);
+
+    await tester.tap(find.text('다시 가리고 연습'));
+    await tester.pumpAndSettle();
+    expect(answerSemantics, findsNothing);
     await tester.ensureVisible(find.text('마치기'));
     await tester.tap(find.text('마치기'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.widget<Opacity>(answerPaint(japaneseAnswer)).opacity, 0);
     await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(answerPaint(japaneseAnswer)).opacity, 1);
+    expect(answerSemantics, findsOne);
     await tester.ensureVisible(find.text('단어장에 표현 저장'));
     await tester.tap(find.text('단어장에 표현 저장'));
     await tester.pumpAndSettle();
@@ -170,7 +260,7 @@ void main() {
     await tester.tap(find.text('단어장에서 보기'));
     await tester.pumpAndSettle();
     expect(find.text('단어장'), findsOneWidget);
-    expect(find.text('予約しています。'), findsOneWidget);
+    expect(find.text(japaneseAnswer), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

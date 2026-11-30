@@ -86,10 +86,13 @@ flutter:
     - assets/sounds/
     - assets/icons/
     - assets/images/characters/
+    - assets/images/conversation/
   fonts:
     # https://github.com/orioncactus/pretendard/releases/tag/v1.3.9
     - family: Pretendard
       fonts:
+        - asset: assets/fonts/Pretendard-Light.otf
+          weight: 300
         - asset: assets/fonts/Pretendard-Regular.otf
           weight: 400
         - asset: assets/fonts/Pretendard-Medium.otf
@@ -102,6 +105,13 @@ flutter:
           weight: 400
         - asset: assets/fonts/PretendardJP-SemiBold.otf
           weight: 600
+    # Google Fonts Noto Sans JP 2.004 Medium (500), matching the Figma fallback.
+    - family: Noto Sans JP Fallback
+      fonts:
+        - asset: assets/fonts/NotoSansJP-Medium.ttf
+          weight: 500
   licenses:
     - assets/licenses/strokesvg.txt
     - assets/licenses/pretendard.txt
+    - assets/licenses/pretendard-jp.txt
+    - assets/licenses/noto-sans-jp.txt

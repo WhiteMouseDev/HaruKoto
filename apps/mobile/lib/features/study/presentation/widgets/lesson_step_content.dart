@@ -18,7 +18,6 @@ class LessonStepContent extends ConsumerWidget {
     required this.lessonId,
     required this.detail,
     required this.session,
-    required this.totalSteps,
     required this.onExit,
     this.ttsService,
     this.jlptLevel,
@@ -28,7 +27,6 @@ class LessonStepContent extends ConsumerWidget {
   final String lessonId;
   final LessonDetailModel detail;
   final LessonSessionState session;
-  final int totalSteps;
   final VoidCallback onExit;
   final TtsService? ttsService;
   final String? jlptLevel;
@@ -100,19 +98,32 @@ class LessonStepContent extends ConsumerWidget {
           return const SizedBox.shrink(key: ValueKey('step-2-skip'));
         }
 
+        final index = session.recognitionIndex;
+        final question = recognitionQuestions[index];
+        final confirmedAnswer = session.answers[question.order];
+
         return LessonRecognitionCheckStep(
-          key: ValueKey('step-2-${session.recognitionIndex}'),
-          questions: recognitionQuestions,
-          currentIndex: session.recognitionIndex,
-          totalSteps: totalSteps,
-          initialSelection: session.recognitionSelection ??
-              session.answers[recognitionQuestions[session.recognitionIndex]
-                  .order]?['selectedAnswer'] as String?,
-          optionOrder: session.layout.recognitionOptions[
-              recognitionQuestions[session.recognitionIndex].order],
-          onSelectionChanged: sessionNotifier.selectRecognition,
-          onAnswer: (answer) =>
-              sessionNotifier.answerRecognition(detail, answer),
+          key: ValueKey('step-2-$index'),
+          question: question,
+          currentIndex: index,
+          questionCount: recognitionQuestions.length,
+          optionOrder: session.layout.recognitionOptions[question.order],
+          selectedOptionId: confirmedAnswer?['selectedAnswer'] as String? ??
+              session.recognitionSelection,
+          confirmed: confirmedAnswer != null,
+          usesServerFeedback: detail.recognitionFeedbackVersion != null,
+          feedbackPending:
+              session.recognitionFeedbackInFlight.contains(question.order),
+          feedbackUnavailable:
+              session.recognitionFeedbackUnavailable.contains(question.order),
+          feedback: session.recognitionFeedback[question.order],
+          onSelectionChanged: (value) =>
+              sessionNotifier.selectRecognition(question.order, value),
+          onConfirm: () => sessionNotifier.confirmRecognition(question.order),
+          onRetryFeedback: () =>
+              sessionNotifier.requestRecognitionFeedback(question.order),
+          onNext: () => sessionNotifier.nextRecognition(question.order),
+          onPrevious: () => sessionNotifier.previousRecognition(question.order),
         );
       case LessonStep.matching:
         return LessonMatchingGameStep(
@@ -124,6 +135,7 @@ class LessonStepContent extends ConsumerWidget {
           initialLeft: session.matchingLeft,
           initialRight: session.matchingRight,
           autoAdvance: !session.restored,
+          onPrevious: sessionNotifier.goBack,
           onProgress: (matched, left, right) => sessionNotifier.updateMatching(
               matched: matched, left: left, right: right),
           onAnswer: (leftId, rightId, matched, left, right) =>
@@ -151,7 +163,6 @@ class LessonStepContent extends ConsumerWidget {
           key: ValueKey('step-4-${session.reorderIndex}'),
           questions: reorderQuestions,
           currentIndex: session.reorderIndex,
-          totalSteps: totalSteps,
           vocabItems: detail.vocabItems,
           shuffledBank: session.layout
               .reorderBanks[reorderQuestions[session.reorderIndex].order],
@@ -159,6 +170,7 @@ class LessonStepContent extends ConsumerWidget {
           initialAvailable: session.reorderAvailable,
           onDraftChanged: (selected, available) => sessionNotifier
               .updateReorder(selected: selected, available: available),
+          onPrevious: sessionNotifier.goBack,
           onAnswer: (answer) => sessionNotifier.answerReorder(
             detail: detail,
             answer: answer,

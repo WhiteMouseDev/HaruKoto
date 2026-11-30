@@ -143,6 +143,24 @@ class _LessonPageState extends ConsumerState<LessonPage>
         ref.read(lessonSessionProvider(widget.lessonId).notifier);
 
     final sessionActions = sessionNotifier.actions;
+    final showShortcutInHeader = session.step == LessonStep.recognition;
+    final dialogueShortcut = session.showDialogueShortcut && detail != null
+        ? IconButton(
+            tooltip: '대화 다시 보기',
+            onPressed: _exiting
+                ? null
+                : () {
+                    _tts.stop(lessonId: widget.lessonId);
+                    unawaited(showLessonDialogueSheet(context, detail,
+                        ttsService: _tts));
+                  },
+            icon: const Icon(
+              LucideIcons.messageSquare,
+              size: 18,
+              color: AppColors.sakura,
+            ),
+          )
+        : null;
 
     ref.listen<LessonSessionState>(
       lessonSessionProvider(widget.lessonId),
@@ -222,6 +240,13 @@ class _LessonPageState extends ConsumerState<LessonPage>
             icon: const Icon(LucideIcons.arrowLeft, size: AppSizes.iconMd),
             onPressed: _exiting ? null : () => unawaited(_exit()),
           ),
+          actions: [
+            if (showShortcutInHeader && dialogueShortcut != null)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSizes.sm),
+                child: dialogueShortcut,
+              ),
+          ],
         ),
         bottomNavigationBar: detail == null
             ? null
@@ -269,41 +294,30 @@ class _LessonPageState extends ConsumerState<LessonPage>
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall)),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSizes.pageHorizontal,
-                                AppSizes.xs,
-                                AppSizes.pageHorizontal,
-                                AppSizes.sm,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: LessonStepProgressBar(
-                                      currentStep: session.step.index,
-                                      totalSteps: LessonStep.values.length,
-                                    ),
-                                  ),
-                                  if (session.showDialogueShortcut) ...[
-                                    const SizedBox(width: AppSizes.sm),
-                                    IconButton(
-                                      tooltip: '대화 다시 보기',
-                                      onPressed: () {
-                                        _tts.stop(lessonId: widget.lessonId);
-                                        unawaited(showLessonDialogueSheet(
-                                            context, detail,
-                                            ttsService: _tts));
-                                      },
-                                      icon: const Icon(
-                                        LucideIcons.messageSquare,
-                                        size: 18,
-                                        color: AppColors.sakura,
+                            if (session.step != LessonStep.result)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSizes.pageHorizontal,
+                                  AppSizes.xs,
+                                  AppSizes.pageHorizontal,
+                                  AppSizes.sm,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: LessonStepProgressBar(
+                                        currentStep: session.step.index,
+                                        totalSteps: LessonStep.result.index,
                                       ),
                                     ),
+                                    if (!showShortcutInHeader &&
+                                        dialogueShortcut != null) ...[
+                                      const SizedBox(width: AppSizes.sm),
+                                      dialogueShortcut,
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            ),
                             Expanded(
                               child: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 300),
@@ -323,7 +337,6 @@ class _LessonPageState extends ConsumerState<LessonPage>
                                         lessonId: widget.lessonId,
                                         detail: detail,
                                         session: session,
-                                        totalSteps: LessonStep.values.length,
                                         jlptLevel: chapter?.jlptLevel,
                                         stationNo: chapter?.chapterNo,
                                         onExit: () {

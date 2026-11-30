@@ -73,8 +73,8 @@ void main() {
       expect(repository.lastCharacterId, 'char-1');
       expect(repository.lastScenarioId, 'scenario-1');
       expect(state.status, CallAnalysisStatus.completed);
-      expect(state.currentStep, 3);
-      expect(state.progress, 1.0);
+      expect(state.recordSaved, isTrue);
+      expect(state.statusMessage, '피드백을 만들었어요');
       expect(state.conversationId, 'conversation-1');
       expect(state.feedbackSummary, isNotNull);
     });
