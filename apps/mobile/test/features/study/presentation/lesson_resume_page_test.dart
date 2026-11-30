@@ -11,6 +11,7 @@ import 'package:harukoto_mobile/features/study/domain/lesson_checkpoint.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_submission.dart';
 import 'package:harukoto_mobile/features/study/presentation/lesson_page.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_recognition_check_step.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_step_progress_bar.dart';
 import 'package:harukoto_mobile/features/study/providers/lesson_session_provider.dart';
 
 import '../fixtures/lesson_resume_fixture.dart';
@@ -61,6 +62,46 @@ Future<GoRouter> _mountRouted(WidgetTester tester, ResumeHarness h) async {
 }
 
 void main() {
+  for (final step in [LessonStep.matching, LessonStep.sentenceReorder]) {
+    testWidgets('$step keeps the full-width progress bar and dialogue shortcut',
+        (tester) async {
+      final h = ResumeHarness(
+        repository: ResumeStudyRepository(detail: resumeDetail(progress: null)),
+      );
+      addTearDown(h.dispose);
+      if (step == LessonStep.matching) {
+        await h.matching();
+      } else {
+        await h.reorder();
+      }
+      tester.view.padding = const FakeViewPadding(top: 44);
+      addTearDown(tester.view.resetPadding);
+      await _mount(tester, h, size: const Size(375, 812));
+      expect(h.state.step, step);
+
+      final bar = tester.getRect(find.byType(LinearProgressIndicator));
+      expect(bar.left, 20);
+      expect(bar.right, 355);
+      expect(bar.top, 110);
+      expect(bar.height, 8);
+      expect(
+        tester.getSize(find.byType(LessonStepProgressBar)).height,
+        step == LessonStep.matching ? 48 : 46,
+      );
+
+      final shortcut = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip('대화 다시 보기'),
+      );
+      expect(shortcut, findsOneWidget);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(find.text('대화 다시 보기'), findsOneWidget);
+      expect(find.text('안녕하세요'), findsOneWidget);
+      expect(h.state.step, step);
+    });
+  }
+
   testWidgets(
     'real page restores a recognition draft and requires confirmation before advancing',
     (tester) async {

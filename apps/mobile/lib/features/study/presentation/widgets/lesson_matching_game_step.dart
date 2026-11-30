@@ -195,7 +195,6 @@ class _LessonMatchingGameStepState extends State<LessonMatchingGameStep>
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               AppSizes.pageHorizontal,
-              // The lesson progress row already reserves room for its shortcut.
               AppSizes.xs / 2,
               AppSizes.pageHorizontal,
               AppSizes.md,
