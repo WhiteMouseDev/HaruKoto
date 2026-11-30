@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/constants/colors.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
+import 'package:harukoto_mobile/features/chat/data/models/chat_message_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_entry_mode.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_hub_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/conversation_journey_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/conversation_theme_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_record_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/conversation_journey_elements.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/scenario_list_view.dart';
@@ -109,6 +112,26 @@ void main() {
       _episodeRing(tester, find.byType(ConversationJourneyEpisodeNumber)),
       const BorderSide(color: AppColors.redesignOutline, width: 4),
     );
+
+    final themeMenu = find.byKey(const ValueKey('conversation-theme-menu'));
+    await tester.ensureVisible(themeMenu);
+    await tester.tap(themeMenu);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationThemePage), findsOneWidget);
+    expect(find.text('1개'), findsOneWidget);
+    expect(find.text('1 / 3장면'), findsOneWidget);
+
+    await tester
+        .tap(find.byKey(const ValueKey('conversation-theme-tokyo-first-day')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyPage), findsOneWidget);
+    expect(find.text('1 / 3장면'), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationThemePage), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('conversation-theme-back')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatHubPage), findsOneWidget);
 
     final prepare = find.text('연습 시작');
     await tester.ensureVisible(prepare);
@@ -292,6 +315,69 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('text practice from a theme opens in the chat shell',
+      (tester) async {
+    const owner = 'theme-text-practice';
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final repository = _TextStartRepository();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, __, shell) => shell,
+          branches: [
+            StatefulShellBranch(routes: [
+              GoRoute(
+                path: '/chat',
+                builder: (_, __) => const ChatHubPage(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, state) =>
+                        Scaffold(body: Text(state.pathParameters['id']!)),
+                  ),
+                ],
+              ),
+            ]),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        currentAccountIdProvider.overrideWithValue(owner),
+        currentAccountReaderProvider.overrideWithValue(() => owner),
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        chatRepositoryProvider.overrideWith((ref) => repository),
+        scenariosProvider('TRAVEL').overrideWith(
+          (ref) async => tokyoFirstDayEpisodes.map(_scenarioFor).toList(),
+        ),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('conversation-theme-menu')));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('conversation-theme-tokyo-first-day')));
+    await tester.pumpAndSettle();
+    final episode = tokyoFirstDayEpisodes.first;
+    await tester
+        .tap(find.byKey(ValueKey('journey-start-${episode.scenarioId}')));
+    await tester.pumpAndSettle();
+    final write = find.text('글로 연습');
+    await tester.ensureVisible(write);
+    await tester.tap(write);
+    await tester.pumpAndSettle();
+
+    expect(repository.startedScenarioId, episode.scenarioId);
+    expect(find.text('theme-text-record').hitTestable(), findsOneWidget);
+    expect(find.byType(ConversationThemePage), findsNothing);
+  });
+
   testWidgets(
       'hotel preparation forwards the selected scenario to voice and text paths',
       (tester) async {
@@ -399,6 +485,23 @@ void main() {
 
 BorderSide _episodeRing(WidgetTester tester, Finder sign) =>
     _decorationOf(tester, sign).border!.top;
+
+class _TextStartRepository extends ChatRepository {
+  String? startedScenarioId;
+
+  @override
+  Future<HistoryPage> fetchHistory({int limit = 5, String? cursor}) async =>
+      const HistoryPage(history: []);
+
+  @override
+  Future<StartConversationResponse> startConversation(String scenarioId) async {
+    startedScenarioId = scenarioId;
+    return const StartConversationResponse(
+      conversationId: 'theme-text-record',
+      firstMessage: FirstMessage(messageJa: 'こんにちは', messageKo: '안녕하세요'),
+    );
+  }
+}
 
 BoxDecoration _decorationOf(WidgetTester tester, Finder widget) {
   final container = tester.widget<Container>(
