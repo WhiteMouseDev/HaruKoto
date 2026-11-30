@@ -47,7 +47,13 @@ class LessonStepProgressBar extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('$stepNumber단계', style: labelStyle),
+              Text(
+                '$stepNumber단계',
+                style: labelStyle.copyWith(
+                  color:
+                      light ? AppColors.redesignForeground : colors.onSurface,
+                ),
+              ),
               Text('$totalSteps단계', style: labelStyle),
             ],
           ),

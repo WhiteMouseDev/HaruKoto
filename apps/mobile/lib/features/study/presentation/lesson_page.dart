@@ -147,7 +147,11 @@ class _LessonPageState extends ConsumerState<LessonPage>
         !session.serverRecorded;
 
     final sessionActions = sessionNotifier.actions;
-    final showShortcutInHeader = session.step == LessonStep.recognition;
+    final progressMinHeight = switch (session.step) {
+      LessonStep.matching => AppSizes.xxl,
+      LessonStep.sentenceReorder => 46.0,
+      _ => 0.0,
+    };
     final dialogueShortcut = session.showDialogueShortcut && detail != null
         ? IconButton(
             tooltip: '대화 다시 보기',
@@ -247,7 +251,7 @@ class _LessonPageState extends ConsumerState<LessonPage>
             onPressed: _exiting ? null : () => unawaited(_exit()),
           ),
           actions: [
-            if (showShortcutInHeader && dialogueShortcut != null)
+            if (dialogueShortcut != null)
               Padding(
                 padding: const EdgeInsets.only(right: AppSizes.sm),
                 child: dialogueShortcut,
@@ -308,20 +312,14 @@ class _LessonPageState extends ConsumerState<LessonPage>
                                   AppSizes.pageHorizontal,
                                   AppSizes.sm,
                                 ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: LessonStepProgressBar(
-                                        currentStep: session.step.index,
-                                        totalSteps: LessonStep.result.index,
-                                      ),
-                                    ),
-                                    if (!showShortcutInHeader &&
-                                        dialogueShortcut != null) ...[
-                                      const SizedBox(width: AppSizes.sm),
-                                      dialogueShortcut,
-                                    ],
-                                  ],
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: progressMinHeight,
+                                  ),
+                                  child: LessonStepProgressBar(
+                                    currentStep: session.step.index,
+                                    totalSteps: LessonStep.result.index,
+                                  ),
                                 ),
                               ),
                             Expanded(
