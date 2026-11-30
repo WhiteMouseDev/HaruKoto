@@ -3591,6 +3591,16 @@ export interface components {
              * @default 0
              */
             srsItemsRegistered: number;
+            /**
+             * Xpearned
+             * @default 0
+             */
+            xpEarned: number;
+            /**
+             * Isreviewreward
+             * @default false
+             */
+            isReviewReward: boolean;
         };
         /** LessonSummary */
         LessonSummary: {

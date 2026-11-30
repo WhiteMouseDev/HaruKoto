@@ -46,9 +46,9 @@ def apply_srs_update(
         elif progress.streak == 2:
             progress.interval = SRS_CONFIG.INITIAL_INTERVALS[1]
         else:
-            progress.interval = round(progress.interval * ef)
+            progress.interval = round(min(SRS_CONFIG.MAX_INTERVAL_DAYS, progress.interval * ef))
         if quality == 5 and progress.interval > 3:
-            progress.interval = round(progress.interval * SRS_CONFIG.INSTANT_BONUS)
+            progress.interval = round(min(SRS_CONFIG.MAX_INTERVAL_DAYS, progress.interval * SRS_CONFIG.INSTANT_BONUS))
 
     progress.next_review_at = (
         now + timedelta(days=progress.interval) if progress.interval > 0 else now + timedelta(minutes=SRS_CONFIG.REVIEW_DELAY_MINUTES)

@@ -5,18 +5,20 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import exists, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.lesson import LessonSubmission
 from app.models.user import User
 from app.schemas.lesson import LessonSubmissionRequest, LessonSubmissionResponse, LessonSubmitResponse
-from app.services.lesson_command import LessonServiceError, apply_lesson_attempt
+from app.services.lesson_command import LessonServiceError, apply_lesson_attempt, award_lesson_xp
 from app.services.study_day_recording import canonical_study_instant, lock_study_user
+from app.utils.constants import REWARDS
+from app.utils.date import KST, study_date_kst
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +88,25 @@ def _replay(receipt: LessonSubmission, lesson_id: UUID, fingerprint: str) -> Les
     return result
 
 
+async def _has_review_reward(
+    db: AsyncSession,
+    *,
+    user_id: UUID,
+    lesson_id: UUID,
+    processed_at: datetime,
+) -> bool:
+    day_start = datetime.combine(study_date_kst(processed_at), time.min, tzinfo=KST).astimezone(UTC)
+    day_end = day_start + timedelta(days=1)
+    awarded = exists().where(
+        LessonSubmission.user_id == user_id,
+        LessonSubmission.lesson_id == lesson_id,
+        LessonSubmission.processed_at >= day_start,
+        LessonSubmission.processed_at < day_end,
+        LessonSubmission.response_body.contains({"result": {"isReviewReward": True}}),
+    )
+    return bool(await db.scalar(select(awarded)))
+
+
 async def submit_lesson_once(
     db: AsyncSession,
     user: User,
@@ -113,10 +134,20 @@ async def submit_lesson_once(
         # or unpublished source does not remove an already committed result.
         applied = await apply_lesson_attempt(db, user, lesson_id=lesson_id, answers=list(request.answers))
         processed_at = canonical_study_instant(datetime.now(UTC))
+        lesson_result = LessonSubmitResponse.model_validate(applied)
+        # Only this protocol identifies a distinct attempt. A legacy POST can
+        # be an unidentifiable retry of the first completion after a lost response.
+        if lesson_result.xp_earned == 0 and not await _has_review_reward(
+            db, user_id=user.id, lesson_id=lesson_id, processed_at=processed_at
+        ):
+            xp_earned = REWARDS.LESSON_DAILY_REVIEW_XP
+            award_lesson_xp(user, xp_earned)
+            lesson_result.xp_earned = xp_earned
+            lesson_result.is_review_reward = True
         result = LessonSubmissionResponse(
             submission_id=request.submission_id,
             processed_at=processed_at,
-            result=LessonSubmitResponse.model_validate(applied),
+            result=lesson_result,
         )
         db.add(
             LessonSubmission(

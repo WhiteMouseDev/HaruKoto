@@ -5,6 +5,8 @@ from dataclasses import dataclass
 class _Rewards:
     QUIZ_XP_PER_CORRECT: int = 10
     CONVERSATION_COMPLETE_XP: int = 20
+    LESSON_FIRST_COMPLETION_XP: int = 120
+    LESSON_DAILY_REVIEW_XP: int = 20
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class _SrsConfig:
     SPEED_THRESHOLDS: _SpeedThresholds = _SpeedThresholds()
     INITIAL_INTERVALS: tuple[int, int] = (1, 3)
     MASTERY_INTERVAL: int = 21
+    MAX_INTERVAL_DAYS: int = 365
     MIN_EASE_FACTOR: float = 1.3
     INCORRECT_PENALTY: float = 0.2
     REVIEW_DELAY_MINUTES: int = 10

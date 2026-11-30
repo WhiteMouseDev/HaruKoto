@@ -11659,6 +11659,16 @@
             "type": "integer",
             "title": "Srsitemsregistered",
             "default": 0
+          },
+          "xpEarned": {
+            "type": "integer",
+            "title": "Xpearned",
+            "default": 0
+          },
+          "isReviewReward": {
+            "type": "boolean",
+            "title": "Isreviewreward",
+            "default": false
           }
         },
         "type": "object",

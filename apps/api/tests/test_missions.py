@@ -1,10 +1,16 @@
 import uuid
+from contextlib import nullcontext
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.db.session import get_db
 from app.models import DailyMission
+
+
+@pytest.fixture
+def mock_session():
+    return AsyncMock(no_autoflush=nullcontext())
 
 
 @pytest.fixture
@@ -21,11 +27,9 @@ def mock_daily_mission(test_user_id):
 
 
 @pytest.mark.asyncio
-async def test_get_today_missions(client, mock_user, test_user_id):
+async def test_get_today_missions(client, mock_user, test_user_id, mock_session):
     """Test GET /api/v1/missions/today returns daily missions."""
     from app.main import app
-
-    mock_session = AsyncMock()
 
     # First execute: select existing missions - return empty (will generate)
     mock_existing_result = MagicMock()
@@ -88,7 +92,7 @@ async def test_get_today_missions(client, mock_user, test_user_id):
 
 @pytest.mark.asyncio
 @patch("app.routers.missions.check_and_grant_achievements")
-async def test_claim_mission_success(mock_achievements, client, mock_user, mock_daily_mission, test_user_id):
+async def test_claim_mission_success(mock_achievements, client, mock_user, mock_daily_mission, mock_session):
     """Test POST /api/v1/missions/claim successfully claims a completed mission reward."""
     from app.main import app
 
@@ -96,7 +100,6 @@ async def test_claim_mission_success(mock_achievements, client, mock_user, mock_
     mock_daily_mission.reward_claimed = False
     mock_achievements.return_value = []
 
-    mock_session = AsyncMock()
     mock_session.get = AsyncMock(return_value=mock_daily_mission)
     mock_session.commit = AsyncMock()
 
@@ -118,14 +121,13 @@ async def test_claim_mission_success(mock_achievements, client, mock_user, mock_
 
 
 @pytest.mark.asyncio
-async def test_claim_mission_already_claimed(client, mock_user, mock_daily_mission, test_user_id):
+async def test_claim_mission_already_claimed(client, mock_user, mock_daily_mission, mock_session):
     """Test POST /api/v1/missions/claim returns 400 for already claimed mission."""
     from app.main import app
 
     mock_daily_mission.is_completed = True
     mock_daily_mission.reward_claimed = True
 
-    mock_session = AsyncMock()
     mock_session.get = AsyncMock(return_value=mock_daily_mission)
 
     async def override_get_db():
@@ -142,14 +144,13 @@ async def test_claim_mission_already_claimed(client, mock_user, mock_daily_missi
 
 
 @pytest.mark.asyncio
-async def test_claim_mission_not_completed(client, mock_user, mock_daily_mission, test_user_id):
+async def test_claim_mission_not_completed(client, mock_user, mock_daily_mission, mock_session):
     """Test POST /api/v1/missions/claim returns 400 for incomplete mission."""
     from app.main import app
 
     mock_daily_mission.is_completed = False
     mock_daily_mission.reward_claimed = False
 
-    mock_session = AsyncMock()
     mock_session.get = AsyncMock(return_value=mock_daily_mission)
 
     async def override_get_db():

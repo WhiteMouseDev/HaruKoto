@@ -68,7 +68,8 @@ void main() {
         'scoreTotal': 1,
         'results': [],
         'status': 'COMPLETED',
-        'srsItemsRegistered': 2
+        'srsItemsRegistered': 2,
+        'xpEarned': 120,
       }
     };
   });
@@ -79,8 +80,11 @@ void main() {
       () async {
     final receipt = await repository.submitLessonIdempotent('lesson', draft);
     expect(receipt.submissionId, draft.submissionId);
-    await repository.fetchLessonSubmission(
+    expect(receipt.result.xpEarned, 120);
+    final replay = await repository.fetchLessonSubmission(
         'lesson', draft.submissionId, draft.owner);
+    expect(replay?.result.xpEarned, 120);
+    expect(replay?.result.isReviewReward, isFalse);
     expect(adapter.requests.map((r) => r.path), [
       '/lessons/lesson/submissions',
       '/lessons/lesson/submissions/${draft.submissionId}'
@@ -92,6 +96,31 @@ void main() {
       expect(request.extra[RequestMetadata.skipAuthRefresh], isTrue);
       expect(request.extra[RequestMetadata.skipNetworkRetry], isTrue);
     }
+  });
+
+  test('older receipts without an XP value remain readable', () async {
+    final body = adapter.body as Map<String, dynamic>;
+    (body['result'] as Map<String, dynamic>).remove('xpEarned');
+    final receipt = await repository.fetchLessonSubmission(
+        'lesson', draft.submissionId, draft.owner);
+    expect(receipt?.result.xpEarned, 0);
+    expect(receipt?.result.isReviewReward, isFalse);
+  });
+
+  test('POST and receipt recovery preserve the awarded review XP', () async {
+    final body = adapter.body as Map<String, dynamic>;
+    final result = body['result'] as Map<String, dynamic>;
+    result['xpEarned'] = 20;
+    result['isReviewReward'] = true;
+
+    final submitted = await repository.submitLessonIdempotent('lesson', draft);
+    final recovered = await repository.fetchLessonSubmission(
+        'lesson', draft.submissionId, draft.owner);
+
+    expect(submitted.result.xpEarned, 20);
+    expect(submitted.result.isReviewReward, isTrue);
+    expect(recovered?.result.xpEarned, 20);
+    expect(recovered?.result.isReviewReward, isTrue);
   });
 
   for (final status in [403, 404, 405, 409, 503]) {

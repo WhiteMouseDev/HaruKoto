@@ -7,13 +7,17 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.lesson import Lesson, LessonItemLink, UserLessonProgress
 from app.models.user import User
 from app.schemas.lesson import AnswerSubmission
+from app.services.gamification import calculate_level
 from app.services.srs import AnswerResult, process_answer, register_items_from_lesson
+from app.services.study_day_recording import lock_study_user
+from app.utils.constants import REWARDS
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +64,11 @@ class LessonSubmitResult:
     results: list[LessonQuestionResult]
     status: str
     srs_items_registered: int
+    xp_earned: int
 
 
 async def lock_lesson_user(db: AsyncSession, user_id: UUID) -> None:
-    """Serialize first progress/SRS creation and all lesson submit protocols.
+    """Serialize lesson start with submits that lock the same user through lock_study_user.
 
     NO KEY UPDATE is compatible with FK KEY SHARE locks. Do not replace this
     with FOR UPDATE, which can deadlock against in-flight lesson child inserts.
@@ -228,13 +233,22 @@ async def submit_lesson_attempt(
     answers: list[AnswerSubmission],
 ) -> LessonSubmitResult:
     try:
-        await lock_lesson_user(db, user.id)
+        try:
+            await lock_study_user(db, user)
+        except InvalidRequestError as exc:
+            raise LessonServiceError(status_code=403, detail="학습 계정을 확인할 수 없습니다") from exc
         result = await apply_lesson_attempt(db, user, lesson_id=lesson_id, answers=answers)
         await db.commit()
         return result
     except Exception:
         await db.rollback()
         raise
+
+
+def award_lesson_xp(user: User, amount: int) -> None:
+    # DailyProgress.xp_earned also feeds the existing daily quiz goal.
+    user.experience_points += amount
+    user.level = calculate_level(user.experience_points)["level"]
 
 
 async def apply_lesson_attempt(
@@ -244,7 +258,7 @@ async def apply_lesson_attempt(
     lesson_id: UUID,
     answers: list[AnswerSubmission],
 ) -> LessonSubmitResult:
-    """Apply the existing grading/SRS policy, without owning the transaction."""
+    """Grade and reward a lesson attempt inside the caller's locked transaction."""
     result = await db.execute(select(Lesson).where(Lesson.id == lesson_id).options(selectinload(Lesson.item_links)))
     lesson = result.scalar_one_or_none()
     if lesson is None:
@@ -343,6 +357,7 @@ async def apply_lesson_attempt(
         )
     )
     progress = progress_result.scalar_one_or_none()
+    first_completion = progress is None or progress.status != "COMPLETED"
     now = datetime.now(UTC)
 
     if progress is None:
@@ -367,10 +382,15 @@ async def apply_lesson_attempt(
         if has_srs_items and progress.srs_registered_at is None:
             progress.srs_registered_at = now
 
+    xp_earned = REWARDS.LESSON_FIRST_COMPLETION_XP if first_completion else 0
+    if xp_earned:
+        award_lesson_xp(user, xp_earned)
+
     return LessonSubmitResult(
         score_correct=correct_count,
         score_total=total,
         results=results,
         status=progress.status,
         srs_items_registered=srs_items_registered,
+        xp_earned=xp_earned,
     )

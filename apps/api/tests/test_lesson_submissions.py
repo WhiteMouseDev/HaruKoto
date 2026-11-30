@@ -86,6 +86,35 @@ async def test_owner_mismatch_precedes_all_db_reads_or_writes(mock_user):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("old_xp", [None, 120])
+async def test_receipt_created_before_review_xp_keeps_original_reward(mock_user, old_xp):
+    lesson_id, submission_id = uuid4(), uuid4()
+    response = _response(submission_id)
+    response_body = response.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    assert "xpEarned" not in response_body["result"]
+    assert "isReviewReward" not in response_body["result"]
+    if old_xp is not None:
+        response_body["result"]["xpEarned"] = old_xp
+    db = AsyncMock()
+    db.get.return_value = LessonSubmission(
+        lesson_id=lesson_id,
+        submission_id=submission_id,
+        fingerprint_version=1,
+        response_schema_version=1,
+        response_body=response_body,
+        processed_at=response.processed_at,
+    )
+
+    result = await get_lesson_submission(db, mock_user, lesson_id=lesson_id, submission_id=submission_id, expected_user_id=mock_user.id)
+
+    assert result.result.xp_earned == (old_xp or 0)
+    assert result.result.is_review_reward is False
+    assert mock_user.experience_points == 0
+    db.commit.assert_not_awaited()
+    db.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("corruption", ["schema_version", "fingerprint_version", "body", "identity", "timestamp"])
 async def test_corrupt_or_unknown_receipts_fail_closed(mock_user, corruption):
     lesson_id, submission_id = uuid4(), uuid4()
@@ -124,11 +153,15 @@ async def test_new_route_camel_envelope_and_query_alias_are_exact(client, mock_u
     lesson_id = uuid4()
     request = _request(mock_user.id)
     expected = _response(request["submissionId"])
+    expected.result.xp_earned = 20
+    expected.result.is_review_reward = True
     with patch("app.routers.lesson_submissions.submit_lesson_once", new=AsyncMock(return_value=expected)) as submit:
         response = await client.post(f"/api/v1/lessons/{lesson_id}/submissions", json=request)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     assert response.json() == expected.model_dump(mode="json", by_alias=True)
+    assert response.json()["result"]["xpEarned"] == 20
+    assert response.json()["result"]["isReviewReward"] is True
     assert submit.await_args.kwargs["request"].expected_user_id == mock_user.id
     with patch("app.routers.lesson_submissions.get_lesson_submission", new=AsyncMock(return_value=expected)) as get:
         response = await client.get(
@@ -136,6 +169,8 @@ async def test_new_route_camel_envelope_and_query_alias_are_exact(client, mock_u
         )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
+    assert response.json()["result"]["xpEarned"] == 20
+    assert response.json()["result"]["isReviewReward"] is True
     assert get.await_args.kwargs["expected_user_id"] == mock_user.id
 
 

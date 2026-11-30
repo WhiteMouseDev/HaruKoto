@@ -619,7 +619,10 @@ async def test_submit_lesson(mock_process_answer, mock_register_items, client, m
         ],
         "status": "COMPLETED",
         "srsItemsRegistered": 1,
+        "xpEarned": 120,
+        "isReviewReward": False,
     }
+    assert (mock_user.experience_points, mock_user.level) == (120, 2)
     assert progress.srs_registered_at is not None
 
 

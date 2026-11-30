@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
-import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
+import '../../../../core/theme/text_theme.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_result_feedback.dart';
 
@@ -46,113 +47,87 @@ class LessonResultQuestionCard extends StatelessWidget {
     final reviewDate = lessonResultReviewDate(result.nextReviewAt);
     final stateLabel = _stateLabel(result.stateAfter);
     final isSentence = matchingQuestion?.type == 'SENTENCE_REORDER';
-    final answerSurface = brightness == Brightness.light
-        ? AppColors.sakuraTrack
-        : AppColors.primary.withValues(alpha: 0.12);
+    final light = brightness == Brightness.light;
+    final foreground =
+        light ? AppColors.redesignForeground : theme.colorScheme.onSurface;
+    final muted = light
+        ? AppColors.redesignMutedForeground
+        : theme.colorScheme.onSurfaceVariant;
+    final bodyStyle = HaruTypography.krBody3.copyWith(color: foreground);
+    final detailStyle = bodyStyle.copyWith(
+      color: muted,
+      fontFamilyFallback: const [redesignJapaneseFontFamily],
+    );
+    final labelStyle = bodyStyle.copyWith(fontWeight: FontWeight.w600);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSizes.sm),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSizes.gap),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  result.isCorrect
-                      ? LucideIcons.checkCircle2
-                      : LucideIcons.xCircle,
-                  color: result.isCorrect
-                      ? AppColors.success(brightness)
-                      : AppColors.error(brightness),
-                  size: AppSizes.iconMd,
-                ),
-                const SizedBox(width: AppSizes.sm),
-                Expanded(
-                  child: Text(
-                    '${result.order > 0 ? '문제 ${result.order} · ' : ''}'
-                    '${result.isCorrect ? '정답이에요' : '다시 확인해요'}',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSizes.sm),
-            Text(
-              prompt == null || prompt.isEmpty
-                  ? '이 문항의 원문을 확인할 수 없어요.'
-                  : prompt,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSizes.sm),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSizes.sm),
-              decoration: BoxDecoration(
-                color: answerSurface,
-                borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                result.isCorrect
+                    ? LucideIcons.checkCircle2
+                    : LucideIcons.xCircle,
+                color: result.isCorrect
+                    ? AppColors.success(brightness)
+                    : AppColors.error(brightness),
+                size: 16,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isSentence ? '완성 문장' : '정답',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: AppSizes.xs),
-                  Text(
-                    answer ?? '정답 정보를 확인할 수 없어요.',
-                    style: answer == null
-                        ? theme.textTheme.bodySmall
-                        : theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSizes.sm),
-            Text(
-              '해설',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppSizes.xs),
-            Text(
-              explanation == null || explanation.isEmpty
-                  ? '이 문항에는 별도 해설이 없어요.'
-                  : explanation,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (stateLabel != null || reviewDate != null) ...[
-              const SizedBox(height: AppSizes.sm),
-              Divider(color: theme.colorScheme.outlineVariant),
-              if (stateLabel != null)
-                Text(
-                  '제출 당시 상태: $stateLabel',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${result.order > 0 ? '문제 ${result.order} · ' : ''}'
+                  '${result.isCorrect ? '정답이에요' : '다시 확인해요'}',
+                  style: labelStyle,
                 ),
-              if (reviewDate != null) ...[
-                const SizedBox(height: AppSizes.xs),
-                Text(
-                  '제출 당시 복습 예정: $reviewDate',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+              ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            prompt == null || prompt.isEmpty ? '이 문항의 원문을 확인할 수 없어요.' : prompt,
+            style: bodyStyle.copyWith(
+              fontFamilyFallback: const [redesignJapaneseFontFamily],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 2,
+            children: [
+              Text(isSentence ? '완성 문장' : '정답', style: labelStyle),
+              Text(
+                answer ?? '정답 정보를 확인할 수 없어요.',
+                style: answer == null
+                    ? detailStyle
+                    : labelStyle.copyWith(
+                        fontFamily:
+                            isSentence ? redesignJapaneseFontFamily : null,
+                        fontFamilyFallback: const [redesignJapaneseFontFamily],
+                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('해설', style: labelStyle),
+          Text(
+            explanation == null || explanation.isEmpty
+                ? '이 문항에는 별도 해설이 없어요.'
+                : explanation,
+            style: detailStyle,
+          ),
+          if (stateLabel != null || reviewDate != null) ...[
+            const SizedBox(height: 8),
+            if (stateLabel != null)
+              Text('제출 당시 상태: $stateLabel', style: detailStyle),
+            if (reviewDate != null)
+              Text('제출 당시 복습 예정: $reviewDate', style: detailStyle),
           ],
-        ),
+        ],
       ),
     );
   }
