@@ -7,6 +7,7 @@ import 'wordbook_loading_list.dart';
 
 class WordbookContent extends StatelessWidget {
   final bool loading;
+  final bool hasResult;
   final String? error;
   final List<WordbookEntryModel> entries;
   final int totalPages;
@@ -17,7 +18,7 @@ class WordbookContent extends StatelessWidget {
   final VoidCallback onAddFirst;
   final String? expandedEntryId;
   final ValueChanged<String> onOpen;
-  final Widget Function(String id) buildDetail;
+  final Widget Function(WordbookEntryModel entry) buildDetail;
   final Future<void> Function(String) onDelete;
   final VoidCallback onPagePrev;
   final VoidCallback onPageNext;
@@ -25,6 +26,7 @@ class WordbookContent extends StatelessWidget {
   const WordbookContent({
     super.key,
     required this.loading,
+    required this.hasResult,
     required this.error,
     required this.entries,
     required this.totalPages,
@@ -43,15 +45,14 @@ class WordbookContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (loading && (expandedEntryId == null || entries.isEmpty)) {
-      return const WordbookLoadingList();
-    }
-
-    if (error case final message?) {
-      return WordbookErrorState(
-        onRetry: onRetry,
-        message: message,
-      );
+    if (!hasResult) {
+      if (loading) return const WordbookLoadingList();
+      if (error case final message?) {
+        return WordbookErrorState(
+          onRetry: onRetry,
+          message: message,
+        );
+      }
     }
 
     if (entries.isEmpty) {

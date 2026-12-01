@@ -15,13 +15,13 @@ import 'wordbook_entry_dialog.dart';
 class WordbookEntryDetail extends ConsumerStatefulWidget {
   const WordbookEntryDetail({
     super.key,
-    required this.entryId,
+    required this.entry,
     required this.owner,
     required this.onUpdated,
     required this.onDeleted,
   });
 
-  final String entryId;
+  final WordbookEntryModel entry;
   final String owner;
   final VoidCallback onUpdated;
   final VoidCallback onDeleted;
@@ -33,6 +33,7 @@ class WordbookEntryDetail extends ConsumerStatefulWidget {
 
 class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
   late Future<WordbookEntryModel> _detail;
+  final _exampleScroll = ScrollController();
   bool _working = false;
   String? _deleteError;
 
@@ -45,9 +46,17 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
     _detail = _fetch();
   }
 
+  @override
+  void dispose() {
+    _exampleScroll.dispose();
+    super.dispose();
+  }
+
   Future<WordbookEntryModel> _fetch() async {
     if (!_isCurrent) throw const ApiException(message: '계정이 변경되었어요.');
-    return ref.read(studyRepositoryProvider).fetchWordbookEntry(widget.entryId);
+    return ref
+        .read(studyRepositoryProvider)
+        .fetchWordbookEntry(widget.entry.id);
   }
 
   void _reload() {
@@ -71,7 +80,7 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
         onSave: (fields) {
           if (!_isCurrent) throw const ApiException(message: '계정이 변경되었어요.');
           return ref.read(studyRepositoryProvider).updateWordbookEntry(
-                widget.entryId,
+                widget.entry.id,
                 word: fields.word,
                 reading: fields.reading,
                 meaningKo: fields.meaningKo,
@@ -116,7 +125,7 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
         ),
       );
       if (confirmed != true || !_isCurrent) return;
-      await ref.read(studyRepositoryProvider).deleteWord(widget.entryId);
+      await ref.read(studyRepositoryProvider).deleteWord(widget.entry.id);
       onDeleted();
     } catch (_) {
       if (_isCurrent) {
@@ -135,68 +144,68 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
     return FutureBuilder<WordbookEntryModel>(
       future: _detail,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return Padding(
-            padding: const EdgeInsets.only(top: AppSizes.sm),
-            child: Semantics(
-              label: '단어를 불러오는 중',
-              liveRegion: true,
-              child: const AppSkeletonBlock(
-                width: double.infinity,
-                height: 72,
-                radius: AppSizes.radiusSm,
-              ),
+        final loading = snapshot.connectionState != ConnectionState.done;
+        final entry = loading ? null : snapshot.data;
+        final bodyTextSize = MediaQuery.textScalerOf(context).scale(
+          HaruTypography.krBody3.fontSize!,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The list already supplies the note. Only the linked example
+            // needs a network-dependent slot; long examples scroll in place.
+            SizedBox(
+              height: bodyTextSize * 6 + AppSizes.gap,
+              child: _exampleContent(context, snapshot),
             ),
-          );
-        }
-        if (snapshot.data case final entry?) return _content(context, entry);
-        final apiError = switch (snapshot.error) {
-          final ApiException exception => exception,
-          final DioException exception =>
-            ApiException.fromDioException(exception),
-          _ => null,
-        };
-        final missing = apiError?.statusCode == 404;
-        return Padding(
-          padding: const EdgeInsets.only(top: AppSizes.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  missing ? '저장된 단어를 찾을 수 없어요.' : '단어를 불러올 수 없어요.',
-                  style: HaruTypography.krBody3,
-                ),
-              ),
-              if (!missing)
-                TextButton(
-                  onPressed: _reload,
-                  child: const Text('다시 시도하기'),
-                ),
-            ],
-          ),
+            if (widget.entry.note?.trim() case final note? when note.isNotEmpty)
+              _note(context, note),
+            Visibility(
+              visible: entry != null,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: _actions(context, entry ?? widget.entry),
+            ),
+          ],
         );
       },
     );
   }
 
-  Widget _content(BuildContext context, WordbookEntryModel entry) {
+  Widget _exampleContent(
+    BuildContext context,
+    AsyncSnapshot<WordbookEntryModel> snapshot,
+  ) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: Semantics(
+          label: '단어를 불러오는 중',
+          liveRegion: true,
+          child: const AppSkeletonBlock(
+            width: double.infinity,
+            height: 72,
+            radius: AppSizes.radiusSm,
+          ),
+        ),
+      );
+    }
+
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
     final colors = theme.colorScheme;
     final foreground = light ? AppColors.redesignForeground : colors.onSurface;
     final secondary =
         light ? AppColors.redesignMutedForeground : colors.onSurfaceVariant;
-    final outline = light ? AppColors.redesignOutline : colors.outline;
-    final example = entry.exampleSentence?.trim() ?? '';
-    final translation = entry.exampleTranslation?.trim() ?? '';
-    final note = entry.note?.trim() ?? '';
-    const minimumSize = Size(64, 32);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (example.isNotEmpty) ...[
+    final Widget content;
+    if (snapshot.data case final entry?) {
+      final example = entry.exampleSentence?.trim() ?? '';
+      if (example.isEmpty) return const SizedBox.shrink();
+      final translation = entry.exampleTranslation?.trim() ?? '';
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Text('예문',
               style: HaruTypography.krBody3
                   .copyWith(color: foreground, fontWeight: FontWeight.w600)),
@@ -206,31 +215,82 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
           if (translation.isNotEmpty)
             Text(translation,
                 style: HaruTypography.krBody3.copyWith(color: secondary)),
-          const SizedBox(height: AppSizes.sm),
         ],
-        if (note.isNotEmpty)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: light
-                  ? AppColors.redesignSurface
-                  : colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSizes.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('메모',
-                      style: HaruTypography.krBody3.copyWith(
-                          color: foreground, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: AppSizes.xs),
-                  Text(note,
-                      style: HaruTypography.krBody3.copyWith(color: secondary)),
-                ],
-              ),
+      );
+    } else {
+      final apiError = switch (snapshot.error) {
+        final ApiException exception => exception,
+        final DioException exception =>
+          ApiException.fromDioException(exception),
+        _ => null,
+      };
+      final missing = apiError?.statusCode == 404;
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              missing ? '저장된 단어를 찾을 수 없어요.' : '단어를 불러올 수 없어요.',
+              style: HaruTypography.krBody3,
             ),
           ),
+          if (!missing)
+            TextButton(onPressed: _reload, child: const Text('다시 시도하기')),
+        ],
+      );
+    }
+    return Scrollbar(
+      controller: _exampleScroll,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _exampleScroll,
+        primary: false,
+        child: content,
+      ),
+    );
+  }
+
+  Widget _note(BuildContext context, String note) {
+    final colors = Theme.of(context).colorScheme;
+    final light = colors.brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: light ? AppColors.redesignSurface : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSizes.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('메모',
+                style: HaruTypography.krBody3.copyWith(
+                    color:
+                        light ? AppColors.redesignForeground : colors.onSurface,
+                    fontWeight: FontWeight.w600)),
+            const SizedBox(height: AppSizes.xs),
+            Text(note,
+                style: HaruTypography.krBody3.copyWith(
+                  color: light
+                      ? AppColors.redesignMutedForeground
+                      : colors.onSurfaceVariant,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context, WordbookEntryModel entry) {
+    final colors = Theme.of(context).colorScheme;
+    final light = colors.brightness == Brightness.light;
+    final foreground = light ? AppColors.redesignForeground : colors.onSurface;
+    final outline = light ? AppColors.redesignOutline : colors.outline;
+    const minimumSize = Size(64, 32);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (_deleteError case final message?)
           Semantics(
             liveRegion: true,

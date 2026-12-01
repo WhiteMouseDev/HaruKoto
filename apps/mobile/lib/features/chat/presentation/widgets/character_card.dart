@@ -8,6 +8,11 @@ import '../../../../core/constants/character_assets.dart';
 import '../../data/models/character_model.dart';
 
 class CharacterCardWidget extends StatelessWidget {
+  static const double _avatarSize = 56;
+  static const double _borderWidth = 1;
+  static const double minimumHeight =
+      _avatarSize + 2 * (AppSizes.md + _borderWidth);
+
   final CharacterListItem character;
   final int callCount;
   final bool isFavorite;
@@ -37,8 +42,8 @@ class CharacterCardWidget extends StatelessWidget {
       return ClipOval(
         child: Image.asset(
           localPath,
-          width: 56,
-          height: 56,
+          width: _avatarSize,
+          height: _avatarSize,
           fit: BoxFit.cover,
         ),
       );
@@ -47,8 +52,8 @@ class CharacterCardWidget extends StatelessWidget {
       return ClipOval(
         child: CachedNetworkImage(
           imageUrl: character.avatarUrl!,
-          width: 56,
-          height: 56,
+          width: _avatarSize,
+          height: _avatarSize,
           fit: BoxFit.cover,
           errorWidget: (_, __, ___) => Text(
             character.avatarEmoji,
@@ -87,6 +92,7 @@ class CharacterCardWidget extends StatelessWidget {
               color: colorScheme.surface,
               borderRadius: BorderRadius.circular(AppSizes.cardRadius),
               border: Border.all(
+                width: _borderWidth,
                 color: colorScheme.outline.withValues(alpha: 0.1),
               ),
               boxShadow: [
@@ -101,8 +107,8 @@ class CharacterCardWidget extends StatelessWidget {
               children: [
                 // Avatar
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: _avatarSize,
+                  height: _avatarSize,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
