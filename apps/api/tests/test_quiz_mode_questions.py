@@ -52,10 +52,20 @@ async def test_load_sentence_arrange_questions_builds_payloads():
         explanation="기본 문장 배열",
     )
     db = AsyncMock()
+    pool = MagicMock()
+    pool.all.return_value = [
+        ("", ["から"]),
+        ("は", ["は"]),
+        ("生", ["せい", "なま"]),
+        (" 学校 ", ["がっこう"]),
+        ("病院", ["びょういん"]),
+        ("店", ["みせ"]),
+        ("電話", ["でんわ"]),
+    ]
     db.execute = AsyncMock(
         side_effect=[
             _scalars_result([item]),
-            _scalars_result(["", " ", "は", "生", "学校", " 学校 ", "病院", "店", "電話"]),
+            pool,
         ]
     )
 

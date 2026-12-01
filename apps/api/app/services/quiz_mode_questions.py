@@ -59,8 +59,9 @@ async def load_sentence_arrange_questions(
         return []
 
     word = func.btrim(Vocabulary.word)
+    reading = func.btrim(Vocabulary.reading)
     pool = await db.execute(
-        select(word)
+        select(word, func.array_agg(reading.distinct()))
         .where(
             Vocabulary.jlpt_level == jlpt_level,
             Vocabulary.review_status == ReviewStatus.APPROVED,
@@ -71,7 +72,7 @@ async def load_sentence_arrange_questions(
         .order_by(func.random())
         .limit(50)
     )
-    distractor_candidates = list(pool.scalars().all())
+    distractor_candidates = [(candidate_word, readings) for candidate_word, readings in pool.all()]
     return [build_sentence_arrange_question(item, distractor_candidates) for item in items]
 
 
