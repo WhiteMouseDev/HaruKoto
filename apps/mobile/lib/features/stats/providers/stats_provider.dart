@@ -23,6 +23,8 @@ final statsHistoryProvider =
     ref.watch(studyDateProvider);
     return ref.watch(statsRepositoryProvider).fetchHistory(year);
   },
+  // The annual calendar already provides an explicit retry in place.
+  retry: (_, __) => null,
 );
 
 final statsMonthHistoryProvider = FutureProvider.autoDispose

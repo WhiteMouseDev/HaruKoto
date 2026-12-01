@@ -1,7 +1,13 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../shared/widgets/app_error_retry.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../data/models/notification_model.dart';
 import '../providers/notification_provider.dart';
 
@@ -13,50 +19,88 @@ class NotificationPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final notificationsAsync = ref.watch(notificationsProvider);
 
+    final accountId = ref.watch(currentAccountIdProvider);
+
+    bool isCurrentAccount() =>
+        context.mounted &&
+        accountId != null &&
+        accountId == ref.read(currentAccountReaderProvider)();
+
+    Future<void> markRead([String? id]) async {
+      if (!isCurrentAccount()) return;
+      final repository = ref.read(notificationRepositoryProvider);
+      try {
+        if (id == null) {
+          await repository.markAllAsRead();
+        } else {
+          await repository.markAsRead(id);
+        }
+      } on Exception catch (error) {
+        if (context.mounted && isCurrentAccount()) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_notificationErrorMessage(error))),
+          );
+        }
+        return;
+      }
+      if (isCurrentAccount()) ref.invalidate(notificationsProvider);
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('알림'),
         actions: [
-          notificationsAsync.whenOrNull(
-                data: (data) => data.unreadCount > 0
-                    ? IconButton(
-                        onPressed: () async {
-                          await ref
-                              .read(notificationRepositoryProvider)
-                              .markAllAsRead();
-                          ref.invalidate(notificationsProvider);
-                        },
-                        icon: const Icon(LucideIcons.checkCheck, size: 20),
-                        tooltip: '모두 읽음',
-                      )
-                    : null,
+          if (notificationsAsync.whenOrNull(
+                data: (data) => data.unreadCount > 0,
               ) ??
-              const SizedBox.shrink(),
+              false)
+            IconButton(
+              onPressed: markRead,
+              icon: const Icon(LucideIcons.checkCheck, size: 20),
+              tooltip: '모두 읽음',
+            ),
         ],
       ),
       body: notificationsAsync.when(
-        loading: () => _buildSkeleton(theme),
-        error: (_, __) => _buildEmpty(theme),
+        skipLoadingOnRefresh:
+            notificationsAsync.hasValue && !notificationsAsync.hasError,
+        loading: () => Semantics(
+          label: '알림을 불러오는 중',
+          liveRegion: true,
+          child: ExcludeSemantics(
+            child: ListView.separated(
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 5,
+              separatorBuilder: _buildDivider,
+              itemBuilder: (_, index) => _NotificationRow(
+                key: ValueKey('notification-placeholder-$index'),
+              ),
+            ),
+          ),
+        ),
+        error: (error, _) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: AppErrorRetry(
+            message: '알림을 불러오지 못했어요',
+            submessage: _notificationErrorMessage(error),
+            onRetry: () => ref.invalidate(notificationsProvider),
+          ),
+        ),
         data: (data) {
-          if (data.notifications.isEmpty) {
-            return _buildEmpty(theme);
-          }
+          if (data.notifications.isEmpty) return _buildEmpty(theme);
           return ListView.separated(
             padding: EdgeInsets.zero,
             itemCount: data.notifications.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
+            separatorBuilder: _buildDivider,
             itemBuilder: (context, index) {
               final notification = data.notifications[index];
-              return _NotificationTile(
+              return _NotificationRow(
+                key: ValueKey('notification-row-${notification.id}'),
                 notification: notification,
-                onTap: () async {
-                  if (!notification.isRead) {
-                    await ref
-                        .read(notificationRepositoryProvider)
-                        .markAsRead(notification.id);
-                    ref.invalidate(notificationsProvider);
-                  }
-                },
+                onTap: notification.isRead
+                    ? null
+                    : () => markRead(notification.id),
               );
             },
           );
@@ -65,26 +109,8 @@ class NotificationPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildSkeleton(ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: List.generate(
-          5,
-          (_) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              height: 72,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  static Widget _buildDivider(BuildContext context, int index) =>
+      const Divider(height: 1);
 
   Widget _buildEmpty(ThemeData theme) {
     return Center(
@@ -109,92 +135,114 @@ class NotificationPage extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
-  final NotificationModel notification;
-  final VoidCallback onTap;
+String _notificationErrorMessage(Object error) => switch (error) {
+      final ApiException exception => exception.userMessage,
+      final DioException exception =>
+        ApiException.fromDioException(exception).userMessage,
+      _ => const ApiException(message: '잠시 후 다시 시도해 주세요.').userMessage,
+    };
 
-  const _NotificationTile({
-    required this.notification,
-    required this.onTap,
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({
+    super.key,
+    this.notification,
+    this.onTap,
   });
+
+  final NotificationModel? notification;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final notification = this.notification;
+    final unread = notification != null && !notification.isRead;
 
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (notification == null)
+            const AppSkeletonBlock(width: 36, height: 36, radius: 10)
+          else
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: _iconBgColor(theme, notification.type),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Center(
+                child: Text(
+                  _emojiForType(notification),
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ),
+            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _NotificationTextSlot(
+                  text: notification?.title,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  placeholderWidth: 132,
+                ),
+                const SizedBox(height: 2),
+                _NotificationTextSlot(
+                  text: notification?.body,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurface.withValues(alpha: 0.6),
+                  ),
+                  maxLines: 2,
+                  placeholderWidth: 176,
+                ),
+                const SizedBox(height: 4),
+                _NotificationTextSlot(
+                  text: notification == null
+                      ? null
+                      : _formatRelativeTime(notification.createdAt),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurface.withValues(alpha: 0.4),
+                  ),
+                  placeholderWidth: 52,
+                ),
+              ],
+            ),
+          ),
+          // Reserve the dot space so marking an item read cannot rewrap it.
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 8),
+            child: SizedBox(
+              width: 8,
+              height: 8,
+              child: unread
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (notification == null) return row;
     return InkWell(
       onTap: onTap,
-      child: Opacity(
-        opacity: notification.isRead ? 0.6 : 1.0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: _iconBgColor(theme),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(
-                  child: Text(
-                    _emojiForType,
-                    style: const TextStyle(fontSize: 18),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      notification.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      notification.body,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _formatRelativeTime(notification.createdAt),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!notification.isRead)
-                Container(
-                  margin: const EdgeInsets.only(top: 6, left: 8),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      child: Opacity(opacity: unread ? 1.0 : 0.6, child: row),
     );
   }
 
-  String get _emojiForType {
+  static String _emojiForType(NotificationModel notification) {
     if (notification.emoji != null && notification.emoji!.isNotEmpty) {
       return notification.emoji!;
     }
@@ -210,8 +258,8 @@ class _NotificationTile extends StatelessWidget {
     }
   }
 
-  Color _iconBgColor(ThemeData theme) {
-    switch (notification.type) {
+  static Color _iconBgColor(ThemeData theme, String type) {
+    switch (type) {
       case 'level_up':
         return AppColors.notifLevelUp;
       case 'streak':
@@ -232,5 +280,55 @@ class _NotificationTile extends StatelessWidget {
     if (diff.inHours < 24) return '${diff.inHours}시간 전';
     if (diff.inDays < 7) return '${diff.inDays}일 전';
     return '${dateTime.month}월 ${dateTime.day}일';
+  }
+}
+
+/// Reserves the same text metrics in loaded and placeholder rows, including
+/// the two body lines a notification can use after loading.
+class _NotificationTextSlot extends StatelessWidget {
+  const _NotificationTextSlot({
+    required this.text,
+    required this.style,
+    required this.placeholderWidth,
+    this.maxLines,
+  });
+
+  final String? text;
+  final TextStyle? style;
+  final double placeholderWidth;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = this.text;
+    return Stack(
+      alignment: AlignmentDirectional.topStart,
+      children: [
+        ExcludeSemantics(
+          child: Opacity(
+            opacity: 0,
+            child: Text(
+              maxLines == 2 ? '가\n가' : '가',
+              style: style,
+              maxLines: maxLines,
+            ),
+          ),
+        ),
+        if (text != null)
+          Text(
+            text,
+            style: style,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          )
+        else
+          Positioned.fill(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppSkeletonBlock(width: placeholderWidth, height: 8),
+            ),
+          ),
+      ],
+    );
   }
 }

@@ -7,7 +7,6 @@ import '../../../core/constants/sizes.dart';
 import '../../../core/providers/study_clock_provider.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/theme/text_theme.dart';
-import '../../../shared/widgets/app_error_retry.dart';
 import '../../../shared/widgets/app_segmented_tabs.dart';
 import '../../home/providers/home_provider.dart';
 import '../providers/stats_provider.dart';
@@ -96,17 +95,20 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     final dashboard = owner == null ? null : ref.watch(dashboardProvider);
     final history =
         owner == null ? null : ref.watch(statsHistoryProvider(year));
-    if (dashboard != null && !dashboard.isLoading && dashboard.hasError) {
-      return AppErrorRetry(onRetry: () => ref.invalidate(dashboardProvider));
-    }
-    final dashboardLoading = dashboard?.isLoading ?? true;
+    final dashboardFailed = dashboard != null &&
+        dashboard.hasError &&
+        (!dashboard.isLoading || dashboard.retrying);
+    final dashboardLoading = !dashboardFailed && (dashboard?.isLoading ?? true);
     final historyLoading = history?.isLoading ?? true;
-    final snapshot = dashboardLoading ? null : dashboard?.value;
+    final snapshot =
+        dashboardLoading || dashboardFailed ? null : dashboard?.value;
     return _scroll(PeriodTab(
       key: ValueKey(owner),
       today: snapshot?.today,
       questionStats: snapshot?.weeklyQuestionStats,
       isDashboardLoading: dashboardLoading,
+      onRetryDashboard:
+          dashboardFailed ? () => ref.invalidate(dashboardProvider) : null,
       historyRecords: history != null && !history.isLoading && !history.hasError
           ? history.requireValue
           : [],
