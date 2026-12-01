@@ -108,18 +108,28 @@ class ConversationJourneyEpisodeNumber extends StatelessWidget {
 }
 
 class ConversationJourneyEpisodeMeta extends StatelessWidget {
-  const ConversationJourneyEpisodeMeta({
+  ConversationJourneyEpisodeMeta({
     super.key,
-    required this.episode,
-    required this.scenario,
+    required ConversationJourneyEpisode episode,
+    required ScenarioModel? scenario,
     required this.isPracticed,
     this.showRecommendation = false,
     this.highlightPracticed = false,
     this.alignment = WrapAlignment.start,
-  });
+  })  : _difficulty = scenarioDifficultyLabel(scenario?.difficulty ?? ''),
+        _estimatedMinutes =
+            episode.estimatedMinutesWithFallback(scenario?.estimatedMinutes);
 
-  final ConversationJourneyEpisode episode;
-  final ScenarioModel? scenario;
+  const ConversationJourneyEpisodeMeta.hubPlaceholder({super.key})
+      : _difficulty = '초급',
+        _estimatedMinutes = 3,
+        isPracticed = false,
+        showRecommendation = false,
+        highlightPracticed = false,
+        alignment = WrapAlignment.end;
+
+  final String _difficulty;
+  final int _estimatedMinutes;
   final bool isPracticed;
   final bool showRecommendation;
   final bool highlightPracticed;
@@ -136,14 +146,11 @@ class ConversationJourneyEpisodeMeta extends StatelessWidget {
     final practicedStyle = highlightPracticed
         ? labelStyle.copyWith(color: light ? AppColors.brandPink : accent)
         : labelStyle;
-    final difficulty = scenarioDifficultyLabel(scenario?.difficulty ?? '');
     final labels = [
-      if (difficulty.isNotEmpty) (difficulty, labelStyle),
+      if (_difficulty.isNotEmpty) (_difficulty, labelStyle),
       if (isPracticed) ('연습함', practicedStyle) else ('연습 전', labelStyle),
       if (showRecommendation) ('다음 추천', labelStyle.copyWith(color: accent)),
     ];
-    final estimatedMinutes =
-        episode.estimatedMinutesWithFallback(scenario?.estimatedMinutes);
     final separator = ExcludeSemantics(
       child: Padding(
         padding: const EdgeInsets.only(right: AppSizes.xs),
@@ -179,7 +186,7 @@ class ConversationJourneyEpisodeMeta extends StatelessWidget {
             ),
             const SizedBox(width: AppSizes.xs),
             Flexible(
-              child: Text('약 $estimatedMinutes분', style: labelStyle),
+              child: Text('약 $_estimatedMinutes분', style: labelStyle),
             ),
           ],
         ),
