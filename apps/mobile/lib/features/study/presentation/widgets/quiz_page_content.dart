@@ -22,6 +22,7 @@ class QuizPageContent extends ConsumerWidget {
     required this.onComplete,
     required this.onSubmitSpecialAnswer,
     this.onRetryLoad,
+    this.bottomNavigationBar,
     this.exitLabel = '학습으로 돌아가기',
   });
 
@@ -35,6 +36,7 @@ class QuizPageContent extends ConsumerWidget {
   final ValueChanged<String> onAnswer;
   final QuizSpecialAnswerHandler onSubmitSpecialAnswer;
   final VoidCallback? onRetryLoad;
+  final Widget? bottomNavigationBar;
   final String exitLabel;
   static const _specialModeBuilder = QuizSpecialModeBuilder();
 
@@ -126,6 +128,7 @@ class QuizPageContent extends ConsumerWidget {
           count: session.headerCount,
           redesignedHeader: session.resolvedMode == 'arrange',
           onBack: onBackRequested,
+          bottomNavigationBar: bottomNavigationBar,
           child: specialModeChild,
         ),
       );

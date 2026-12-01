@@ -12,6 +12,7 @@ import '../../../core/theme/text_theme.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
+import '../../../shared/widgets/main_shell.dart';
 import '../../home/data/models/dashboard_model.dart';
 import '../../home/providers/home_provider.dart';
 import '../../study/presentation/quiz_launch.dart';
@@ -191,9 +192,11 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                           ),
                           // The saved list can resolve empty, so let it change
                           // size after the fixed navigation tiles.
-                          const SavedQuizSection(
+                          SavedQuizSection(
                             redesigned: true,
-                            padding: EdgeInsets.only(top: 20),
+                            padding: const EdgeInsets.only(top: 20),
+                            onSelectPracticeTab:
+                                MainShell.tabSelectorOf(context),
                           ),
                         ],
                       ),
@@ -211,6 +214,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   Future<void> _startSelectedQuiz(String? owner, String jlptLevel) async {
     if (_openingQuiz || !_isCurrent(owner)) return;
     final category = _selectedCategory;
+    final onSelectPracticeTab = MainShell.tabSelectorOf(context);
     setState(() => _openingQuiz = true);
     try {
       if (category.usesFreeQuizSheet) {
@@ -238,6 +242,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           jlptLevel: selection.level,
           count: _quizQuestionCount,
           mode: selection.mode == 'normal' ? null : selection.mode,
+          onSelectPracticeTab: onSelectPracticeTab,
         );
       } else {
         await openQuizPageForSession(
@@ -246,6 +251,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           jlptLevel: jlptLevel,
           count: _quizQuestionCount,
           mode: category.defaultMode,
+          onSelectPracticeTab: onSelectPracticeTab,
         );
       }
     } finally {

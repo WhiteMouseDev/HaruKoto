@@ -12,6 +12,10 @@ class MainShell extends ConsumerStatefulWidget {
 
   const MainShell({super.key, required this.navigationShell});
 
+  /// Capture the shell action before opening a route on the root Navigator.
+  static ValueChanged<int>? tabSelectorOf(BuildContext context) =>
+      context.findAncestorStateOfType<_MainShellState>()?._selectTab;
+
   @override
   ConsumerState<MainShell> createState() => _MainShellState();
 }
@@ -36,6 +40,16 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.read(studyActivityRefreshProvider).refresh();
   }
 
+  void _selectTab(int index) {
+    if (!mounted) return;
+    if (index == 0) _refreshActivity();
+    final navigationShell = widget.navigationShell;
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refreshActivity();
@@ -54,13 +68,7 @@ class _MainShellState extends ConsumerState<MainShell>
       ),
       bottomNavigationBar: BottomNav(
         currentIndex: navigationShell.currentIndex,
-        onTap: (index) {
-          if (index == 0) _refreshActivity();
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
+        onTap: _selectTab,
       ),
       extendBody: true,
     );
