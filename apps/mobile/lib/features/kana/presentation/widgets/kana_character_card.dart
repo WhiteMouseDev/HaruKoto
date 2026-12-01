@@ -5,14 +5,18 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
 import '../../data/models/kana_character_model.dart';
 
+enum KanaCounterpartStatus { loading, empty, failed }
+
 class KanaCharacterCard extends StatelessWidget {
   final KanaCharacterModel character;
   final KanaCharacterModel? correspondingCharacter;
+  final KanaCounterpartStatus counterpartStatus;
 
   const KanaCharacterCard({
     super.key,
     required this.character,
     this.correspondingCharacter,
+    this.counterpartStatus = KanaCounterpartStatus.empty,
   });
 
   String get _statusLabel {
@@ -123,62 +127,7 @@ class KanaCharacterCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSizes.md),
 
-            // Corresponding kana
-            if (correspondingCharacter != null)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      correspondingCharacter!.character,
-                      style: const TextStyle(fontSize: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '대응 ${correspondingCharacter!.kanaType == 'HIRAGANA' ? '히라가나' : '가타카나'}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Text(
-                          correspondingCharacter!.romaji,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              )
-            else
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    LucideIcons.bookOpen,
-                    size: 16,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '대응 ${character.kanaType == 'HIRAGANA' ? '가타카나' : '히라가나'}: ${character.romaji}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
+            _buildCounterpart(context, theme),
             const SizedBox(height: AppSizes.md),
 
             // Example word
@@ -252,6 +201,97 @@ class KanaCharacterCard extends StatelessWidget {
             const SizedBox(height: AppSizes.sm),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildCounterpart(BuildContext context, ThemeData theme) {
+    final counterpart = correspondingCharacter;
+    final otherScript = character.kanaType == 'HIRAGANA' ? '가타카나' : '히라가나';
+    final detail = counterpart?.romaji ??
+        switch (counterpartStatus) {
+          KanaCounterpartStatus.loading => '불러오는 중',
+          KanaCounterpartStatus.empty => '대응 문자 없음',
+          KanaCounterpartStatus.failed => '불러오기 실패',
+        };
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+    final subtitleStyle =
+        (theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11)).copyWith(
+      color: muted,
+      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+    );
+    // Reserve the longest status line so the centered panel doesn't resize.
+    final statusPainter = TextPainter(
+      text: TextSpan(text: '대응 문자 없음', style: subtitleStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final statusWidth = statusPainter.width;
+    statusPainter.dispose();
+    const glyphStyle = TextStyle(fontSize: 24);
+
+    return Container(
+      key: const ValueKey('kana-counterpart-slot'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              // Size the glyph area even when there is no counterpart to show.
+              ExcludeSemantics(
+                child: Opacity(
+                  opacity: 0,
+                  child: Text(character.character, style: glyphStyle),
+                ),
+              ),
+              Positioned.fill(
+                child: Center(
+                  child: counterpart == null
+                      ? Icon(LucideIcons.bookOpen, size: 16, color: muted)
+                      : Text(counterpart.character, style: glyphStyle),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '대응 $otherScript',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: statusWidth),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      detail,
+                      style: subtitleStyle,
+                      strutStyle: StrutStyle.fromTextStyle(
+                        subtitleStyle,
+                        forceStrutHeight: true,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

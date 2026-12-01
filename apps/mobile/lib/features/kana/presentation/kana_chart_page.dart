@@ -152,14 +152,21 @@ class _KanaChartPageState extends ConsumerState<KanaChartPage> {
       ),
       builder: (context) => Consumer(
         builder: (context, ref, child) {
-          final other = ref.watch(kanaBasicCharactersProvider(otherType)).value;
-          final counterpart = other
+          final other = ref.watch(kanaBasicCharactersProvider(otherType));
+          final counterpart = other.value
               ?.where((kana) => kana.romaji == character.romaji)
               .firstOrNull;
+          final failed = other.hasError && (!other.isLoading || other.retrying);
           return SingleChildScrollView(
             child: KanaCharacterCard(
+              key: const ValueKey('kana-character-detail-card'),
               character: character,
               correspondingCharacter: counterpart,
+              counterpartStatus: failed
+                  ? KanaCounterpartStatus.failed
+                  : other.isLoading
+                      ? KanaCounterpartStatus.loading
+                      : KanaCounterpartStatus.empty,
             ),
           );
         },

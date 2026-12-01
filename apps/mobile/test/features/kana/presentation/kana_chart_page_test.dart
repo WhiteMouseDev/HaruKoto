@@ -92,6 +92,73 @@ void main() {
     expect(find.text('다시 시도'), findsNothing);
   });
 
+  for (final (size, scale) in [
+    (const Size(375, 812), TextScaler.noScaling),
+    (const Size(320, 640), const TextScaler.linear(2)),
+  ]) {
+    for (final status in ['loaded', 'empty', 'failed']) {
+      testWidgets('counterpart $status keeps the detail at ${size.width}dp',
+          (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final semantics = tester.ensureSemantics();
+        try {
+          final katakana = Completer<List<KanaCharacterModel>>();
+          await _pumpChart(
+            tester,
+            load: (type) async => type == 'KATAKANA'
+                ? await katakana.future
+                : _characters('HIRAGANA'),
+            textScaler: scale,
+            boldText: size.width == 320,
+          );
+          await tester.tap(find.bySemanticsLabel('か, 카, 미학습, 문자 상세'));
+          await tester.pumpAndSettle();
+
+          final card = find.byKey(const ValueKey('kana-character-detail-card'));
+          final counterpartSlot =
+              find.byKey(const ValueKey('kana-counterpart-slot'));
+          final title = find.text('문자 상세');
+          final cardTop = tester.getTopLeft(card).dy;
+          final titleTop = tester.getTopLeft(title).dy;
+          final slotRect = tester.getRect(counterpartSlot);
+          expect(find.text('불러오는 중'), findsOneWidget);
+
+          switch (status) {
+            case 'loaded':
+              katakana.complete(_characters('KATAKANA'));
+            case 'empty':
+              katakana.complete(const []);
+            case 'failed':
+              katakana.completeError(StateError('Offline'));
+          }
+          await tester.pumpAndSettle();
+
+          expect(tester.getTopLeft(card).dy, cardTop);
+          expect(tester.getTopLeft(title).dy, titleTop);
+          expect(tester.getRect(counterpartSlot), slotRect);
+          expect(find.text('불러오는 중'), findsNothing);
+          expect(find.text('대응 가타카나'), findsOneWidget);
+          expect(
+            find.text(switch (status) {
+              'loaded' => 'カ',
+              'empty' => '대응 문자 없음',
+              _ => '불러오기 실패',
+            }),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TtsPlayButton>(find.byType(TtsPlayButton)).text,
+            'か',
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
+  }
+
   testWidgets('matches the 375dp chart geometry and text styles',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(375, 812));
