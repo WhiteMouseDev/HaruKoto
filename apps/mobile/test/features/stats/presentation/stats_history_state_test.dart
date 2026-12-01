@@ -19,9 +19,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   testWidgets('period keeps the redesigned sections while totals load',
       (tester) async {
+    _usePhoneWidth(tester);
     final pendingDashboard = Completer<DashboardModel>();
     final container = await _pump(tester,
-        history: (_) async => [], pendingDashboard: pendingDashboard.future);
+        history: (_) async => [],
+        dashboardRequest: () => pendingDashboard.future);
     expect(find.text('기간별'), findsOneWidget);
     expect(find.text('학습별'), findsOneWidget);
     expect(find.text('JLPT진도'), findsOneWidget);
@@ -33,12 +35,59 @@ void main() {
     expect(chart.days.every((day) => day.total == null), isTrue);
     expect(find.text('0문제', findRichText: true), findsNothing);
     expect(find.text('문제풀이 집계를 확인할 수 없어요'), findsNothing);
+    final heatmap = find.byType(HeatmapWidget);
+    final initialTop = tester.getTopLeft(heatmap).dy;
 
     pendingDashboard.complete(DashboardModel.fromJson({}));
     await tester.pumpAndSettle();
     expect(tester.widget<StatsBarChart>(find.byType(StatsBarChart)).isLoading,
         isFalse);
     expect(find.text('문제풀이 집계를 확인할 수 없어요'), findsOneWidget);
+    expect(tester.getTopLeft(heatmap).dy, closeTo(initialTop, 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('dashboard failure keeps annual history in place and can retry',
+      (tester) async {
+    _usePhoneWidth(tester, width: 320);
+    final first = Completer<DashboardModel>();
+    final retry = Completer<DashboardModel>();
+    var attempts = 0;
+    final container = await _pump(
+      tester,
+      textScale: 2,
+      dashboardRequest: () => ++attempts == 1 ? first.future : retry.future,
+      history: (_) async => [
+        StatsHistoryRecord.fromJson({'date': '2026-01-03', 'hasStudied': true}),
+      ],
+    );
+    final heatmap = find.byType(HeatmapWidget);
+    final initialTop = tester.getTopLeft(heatmap).dy;
+    first.completeError(StateError('Offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('문제풀이를 불러오지 못했어요'), findsOneWidget);
+    expect(find.text('총 1일 · 목표 달성 0일'), findsOneWidget);
+    expect(tester.getTopLeft(heatmap).dy, closeTo(initialTop, 1));
+
+    await tester.tap(find.text('문제풀이 다시 시도'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(tester.getTopLeft(heatmap).dy, closeTo(initialTop, 1));
+
+    retry.complete(DashboardModel.fromJson({
+      'today': {
+        'categoryGoals': {
+          'date': '2026-10-29',
+          'vocabulary': {'target': 10, 'answeredCount': 3},
+          'grammar': {'target': 10, 'answeredCount': 2},
+          'sentence': {'target': 10, 'answeredCount': 1},
+        },
+      },
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text('10월 29일 (목) · 6문제'), findsOneWidget);
+    expect(tester.getTopLeft(heatmap).dy, closeTo(initialTop, 1));
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
   });
@@ -155,7 +204,8 @@ Future<ProviderContainer> _pump(
   DateTime? now,
   required Future<List<StatsHistoryRecord>> Function(int) history,
   Map<String, dynamic> dashboard = const {},
-  Future<DashboardModel>? pendingDashboard,
+  Future<DashboardModel> Function()? dashboardRequest,
+  double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({'user_jlpt_level': 'N5'});
   final prefs = await SharedPreferences.getInstance();
@@ -166,11 +216,28 @@ Future<ProviderContainer> _pump(
     studyClockProvider
         .overrideWithValue(() => now ?? DateTime.utc(2026, 10, 29, 3)),
     dashboardProvider.overrideWith((ref) =>
-        pendingDashboard ?? Future.value(DashboardModel.fromJson(dashboard))),
+        dashboardRequest?.call() ??
+        Future.value(DashboardModel.fromJson(dashboard))),
     statsHistoryProvider.overrideWith((ref, year) => history(year)),
   ]);
   await tester.pumpWidget(UncontrolledProviderScope(
-      container: container, child: const MaterialApp(home: StatsPage())));
+    container: container,
+    child: MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: const StatsPage(),
+    ),
+  ));
   await tester.pumpAndSettle();
   return container;
+}
+
+void _usePhoneWidth(WidgetTester tester, {double width = 375}) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, 1200);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
 }

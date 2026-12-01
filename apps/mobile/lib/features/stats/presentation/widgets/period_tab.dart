@@ -17,6 +17,7 @@ class PeriodTab extends ConsumerStatefulWidget {
     required this.today,
     this.questionStats,
     this.isDashboardLoading = false,
+    this.onRetryDashboard,
     required this.historyRecords,
     required this.heatmapYear,
     required this.onHeatmapYearChange,
@@ -27,6 +28,7 @@ class PeriodTab extends ConsumerStatefulWidget {
 
   final TodayStats? today;
   final bool isDashboardLoading;
+  final VoidCallback? onRetryDashboard;
   final List<WeeklyQuestionStatEntry>? questionStats;
   final List<StatsHistoryRecord> historyRecords;
   final int heatmapYear;
@@ -91,14 +93,19 @@ class _PeriodTabState extends ConsumerState<PeriodTab> {
             HapticService().selection();
             setState(() => _selectedDate = date);
           },
-          emptyMessage: week.days.any((day) => day.total != null)
-              ? null
-              : '문제풀이 집계를 확인할 수 없어요',
+          emptyMessage: switch (widget.onRetryDashboard) {
+            final _? => '문제풀이를 불러오지 못했어요',
+            null when week.days.every((day) => day.total == null) =>
+              '문제풀이 집계를 확인할 수 없어요',
+            _ => null,
+          },
+          onRetry: widget.onRetryDashboard,
         ),
-        if (widget.isDashboardLoading || selectedDay != null) ...[
-          const SizedBox(height: 8),
-          _DayQuestions(day: selectedDay),
-        ],
+        const SizedBox(height: 8),
+        _DayQuestions(
+          day: selectedDay ?? week.today,
+          isLoading: widget.isDashboardLoading,
+        ),
         const SizedBox(height: 40),
         Text('연간 학습 히트맵', style: titleStyle),
         const SizedBox(height: 12),
@@ -313,9 +320,10 @@ class _QuestionMetric extends StatelessWidget {
 }
 
 class _DayQuestions extends StatelessWidget {
-  const _DayQuestions({required this.day});
+  const _DayQuestions({required this.day, required this.isLoading});
 
-  final StatsBarDay? day;
+  final StatsBarDay day;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -326,11 +334,17 @@ class _DayQuestions extends StatelessWidget {
     final muted = isLight
         ? AppColors.redesignMutedForeground
         : theme.colorScheme.onSurfaceVariant;
-    final day = this.day;
-    final textScale = MediaQuery.textScalerOf(context);
+    final count = day.total;
+    final enlargedText = MediaQuery.textScalerOf(context).scale(14) > 14;
+    final title = '${day.date.month}월 ${day.date.day}일 (${day.label})'
+        '${count == null ? '' : ' · $count문제'}';
+    final counts = day.counts;
+    final detail = counts == null
+        ? '문제풀이 집계 확인 필요'
+        : '단어 ${counts.vocabulary} · 문법 ${counts.grammar} · 문장배열 ${counts.sentences}';
     return Semantics(
       liveRegion: true,
-      label: day == null ? '선택 날짜의 문제풀이를 불러오는 중' : null,
+      label: isLoading ? '선택 날짜의 문제풀이를 불러오는 중' : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
@@ -342,34 +356,47 @@ class _DayQuestions extends StatelessWidget {
         ),
         child: Column(
           children: [
-            if (day == null) ...[
-              SizedBox(
-                height: textScale.scale(14) * 1.4,
-                child: const Center(
-                    child: AppSkeletonBlock(width: 100, height: 12)),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: textScale.scale(12) * 1.4,
-                child: const Center(
-                    child: AppSkeletonBlock(width: 142, height: 10)),
-              ),
-            ] else ...[
-              Text(
-                '${day.date.month}월 ${day.date.day}일 (${day.label}) · ${day.total}문제',
-                textAlign: TextAlign.center,
-                style: _periodText(14, foreground, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '단어 ${day.counts!.vocabulary} · 문법 ${day.counts!.grammar} · 문장배열 ${day.counts!.sentences}',
-                textAlign: TextAlign.center,
-                style: _periodText(12, muted),
-              ),
-            ],
+            _line(
+              title,
+              style: _periodText(14, foreground, weight: FontWeight.w600),
+              reserve: enlargedText ? '12월 31일 (일) · 999문제' : 'M',
+              placeholder: const AppSkeletonBlock(width: 100, height: 12),
+            ),
+            const SizedBox(height: 4),
+            _line(
+              detail,
+              style: _periodText(12, muted),
+              reserve: enlargedText ? '단어 999 · 문법 999 · 문장배열 999' : 'M',
+              placeholder: const AppSkeletonBlock(width: 142, height: 10),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _line(
+    String value, {
+    required TextStyle style,
+    required String reserve,
+    required Widget placeholder,
+  }) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // Measure wrapping with the same text style before the totals arrive.
+        Visibility(
+          visible: false,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: Text(reserve, style: style, textAlign: TextAlign.center),
+        ),
+        if (isLoading)
+          placeholder
+        else
+          Text(value, style: style, textAlign: TextAlign.center),
+      ],
     );
   }
 }

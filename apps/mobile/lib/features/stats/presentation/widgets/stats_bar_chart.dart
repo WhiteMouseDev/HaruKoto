@@ -38,6 +38,7 @@ class StatsBarChart extends StatelessWidget {
     this.today,
     this.onDateSelected,
     this.emptyMessage,
+    this.onRetry,
     this.isLoading = false,
   });
 
@@ -47,6 +48,7 @@ class StatsBarChart extends StatelessWidget {
   final DateTime? today;
   final ValueChanged<DateTime>? onDateSelected;
   final String? emptyMessage;
+  final VoidCallback? onRetry;
   final bool isLoading;
 
   @override
@@ -119,11 +121,22 @@ class StatsBarChart extends StatelessWidget {
                     right: 0,
                     height: plotHeight,
                     child: IgnorePointer(
+                      ignoring: onRetry == null,
                       child: Center(
-                        child: Text(
-                          emptyMessage!,
-                          textAlign: TextAlign.center,
-                          style: _labelStyle(muted, size: 13),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              emptyMessage!,
+                              textAlign: TextAlign.center,
+                              style: _labelStyle(muted, size: 13),
+                            ),
+                            if (onRetry != null)
+                              TextButton(
+                                onPressed: onRetry,
+                                child: const Text('문제풀이 다시 시도'),
+                              ),
+                          ],
                         ),
                       ),
                     ),
