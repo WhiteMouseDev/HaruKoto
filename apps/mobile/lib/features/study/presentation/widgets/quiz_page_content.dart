@@ -110,6 +110,7 @@ class QuizPageContent extends ConsumerWidget {
     final specialModeChild = _specialModeBuilder.build(
       resolvedMode: session.resolvedMode ?? '',
       questions: session.unansweredQuestions,
+      sessionId: session.sessionId,
       initialAnsweredCount: session.currentIndex,
       totalQuestions: session.questions.length,
       quizType: session.effectiveQuizType(quizType),

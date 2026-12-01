@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from app.schemas.quiz import QuizOption
+from app.utils.constants import QUIZ_CONFIG
 
 OptionPayload = dict[str, str]
 QuestionPayload = dict[str, Any]
@@ -134,17 +136,24 @@ def build_cloze_question(item: ClozeQuestionSource) -> QuestionPayload:
     }
 
 
-def build_sentence_arrange_question(item: SentenceArrangeQuestionSource) -> QuestionPayload:
-    return {
+def build_sentence_arrange_question(item: SentenceArrangeQuestionSource, distractor_candidates: Sequence[str] = ()) -> QuestionPayload:
+    tokens = [token["text"] if isinstance(token, dict) else token for token in (item.tokens or [])]
+    canonical_words = {token.strip() for token in tokens if isinstance(token, str)}
+    unique_words = dict.fromkeys(candidate.strip() for candidate in distractor_candidates)
+    distractors = [word for word in unique_words if word and word not in canonical_words and word not in item.japanese_sentence]
+    payload: QuestionPayload = {
         "id": str(item.id),
         "type": "SENTENCE_ARRANGE",
         "question": item.korean_sentence,
         "japaneseSentence": item.japanese_sentence,
-        "tokens": [token["text"] if isinstance(token, dict) else token for token in (item.tokens or [])],
+        "tokens": tokens,
         "explanation": item.explanation,
         "correctOptionId": "",
         "options": [],
     }
+    if distractors:
+        payload["distractors"] = random.sample(distractors, min(QUIZ_CONFIG.WRONG_OPTIONS_COUNT, len(distractors)))
+    return payload
 
 
 def _build_option_payload(option_id: str, text: str) -> OptionPayload:

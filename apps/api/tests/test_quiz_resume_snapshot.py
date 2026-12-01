@@ -68,14 +68,25 @@ def test_matching_resume_keeps_both_sides_original_ids_and_snapshot_immutable(ca
 
 
 @pytest.mark.parametrize("stored", [False, True], ids=["legacy", "metadata"])
-def test_arrange_resume_keeps_tokens_and_original_japanese_without_content_lookup(stored):
+@pytest.mark.parametrize("bank", [None, ["相談", "病院", "電話"]], ids=["no-bank", "decoys"])
+def test_arrange_resume_keeps_tokens_and_original_japanese_without_content_lookup(stored, bank):
     questions = arrange_questions()
+    if bank is not None:
+        questions[0]["distractors"] = bank
     raw = {"mode": "arrange", "questions": questions} if stored else questions
     original = deepcopy(raw)
     result = decode_quiz_resume_snapshot(raw, total_questions=3, quiz_type="SENTENCE_ARRANGE")
     assert result.status == "available" and result.mode == "arrange"
     assert result.questions == questions and raw == original
     assert result.matching_pairs is None
+
+
+@pytest.mark.parametrize("bank", ["相談", ["私"], ["相談", "相談"], [" "], ["電話 "], ["1", "2", "3", "4"]])
+def test_arrange_resume_rejects_invalid_distractor_banks(bank):
+    questions = arrange_questions(1)
+    questions[0]["distractors"] = bank
+    result = decode_quiz_resume_snapshot(questions, total_questions=1, quiz_type="SENTENCE_ARRANGE")
+    assert result.status == "invalid_snapshot"
 
 
 def test_legacy_sentence_matching_is_unavailable_instead_of_fabricating_missing_japanese():

@@ -19,6 +19,7 @@ class QuizSpecialModeBuilder {
   Widget? build({
     required String resolvedMode,
     required List<QuizQuestionModel> questions,
+    String? sessionId,
     int initialAnsweredCount = 0,
     int? totalQuestions,
     required String quizType,
@@ -52,7 +53,9 @@ class QuizSpecialModeBuilder {
           onComplete: onComplete,
         ),
       'arrange' => SentenceArrangeQuiz(
+          key: ValueKey(sessionId),
           questions: questions,
+          sessionId: sessionId,
           initialAnsweredCount: initialAnsweredCount,
           totalQuestions: totalQuestions,
           onAnswer: (questionId, isCorrect) {

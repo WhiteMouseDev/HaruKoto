@@ -4191,6 +4191,8 @@ export interface components {
             correctOptionId?: string | null;
             /** Tokens */
             tokens?: string[] | null;
+            /** Distractors */
+            distractors?: string[] | null;
             /** Japanesesentence */
             japaneseSentence?: string | null;
             /** Explanation */

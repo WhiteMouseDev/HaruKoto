@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from app.models.enums import JlptLevel, QuizType
 from app.schemas.common import CamelModel
 
@@ -63,6 +65,7 @@ class QuizQuestion(CamelModel):
     correct_option_id: str | None = None
     # Sentence arrange fields
     tokens: list[str] | None = None
+    distractors: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     japanese_sentence: str | None = None
     explanation: str | None = None
 
