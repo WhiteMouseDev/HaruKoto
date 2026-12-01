@@ -42,10 +42,10 @@ final profileDetailProvider =
   });
 });
 
-final achievementsProvider =
-    FutureProvider.autoDispose<List<AchievementItem>>((ref) {
-  return ref.watch(myRepositoryProvider).fetchAchievements();
-});
+final achievementsProvider = FutureProvider.autoDispose<List<AchievementItem>>(
+  (ref) => ref.watch(myRepositoryProvider).fetchAchievements(),
+  retry: (_, __) => null,
+);
 
 final subscriptionStatusProvider =
     FutureProvider.autoDispose<SubscriptionStatus>((ref) {

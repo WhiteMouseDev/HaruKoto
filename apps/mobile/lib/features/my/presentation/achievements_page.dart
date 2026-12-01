@@ -89,13 +89,14 @@ class _AchievementsContent extends StatelessWidget {
         for (var start = 0; start < badgeCount; start += 3) ...[
           if (start != 0) const SizedBox(height: 20),
           Row(
+            key: ValueKey('achievement-row-${start ~/ 3}'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (var column = 0; column < 3; column++) ...[
                 if (column != 0) const SizedBox(width: 10),
                 Expanded(
                   child: loading
-                      ? const _BadgePlaceholder()
+                      ? const _AchievementTile()
                       : start + column < items.length
                           ? _AchievementTile(item: items[start + column])
                           : const SizedBox.shrink(),
@@ -126,8 +127,10 @@ class _AchievementSummary extends StatelessWidget {
         : theme.colorScheme.onSurfaceVariant;
     final earned = this.earned;
     final total = this.total;
+    final ready = earned != null && total != null;
 
     return DecoratedBox(
+      key: const ValueKey('achievement-summary'),
       decoration: BoxDecoration(
         color: light
             ? AppColors.redesignSurface
@@ -138,7 +141,9 @@ class _AchievementSummary extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
         child: Column(
           children: [
-            if (earned != null && total != null) ...[
+            if (!ready)
+              const _LoadingMark(width: 23.45, height: 30)
+            else
               Image.asset(
                 _medalAsset,
                 width: 23.45,
@@ -146,25 +151,21 @@ class _AchievementSummary extends StatelessWidget {
                 fit: BoxFit.contain,
                 excludeFromSemantics: true,
               ),
-              const SizedBox(height: 6),
-              Text(
-                '$earned개 달성',
-                textAlign: TextAlign.center,
-                style: _achievementText(16, foreground, FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '$earned / $total',
-                semanticsLabel: '전체 $total개 중 $earned개',
-                style: _achievementText(12, muted),
-              ),
-            ] else ...[
-              const _LoadingMark(width: 23.45, height: 30),
-              const SizedBox(height: 8),
-              const _LoadingMark(width: 56, height: 18),
-              const SizedBox(height: 6),
-              const _LoadingMark(width: 34, height: 13),
-            ],
+            const SizedBox(height: 6),
+            _AchievementTextSlot(
+              text: ready ? '$earned개 달성' : null,
+              reserve: '00개 달성',
+              style: _achievementText(16, foreground, FontWeight.w600),
+              placeholderWidth: 56,
+            ),
+            const SizedBox(height: 4),
+            _AchievementTextSlot(
+              text: ready ? '$earned / $total' : null,
+              semanticsLabel: ready ? '전체 $total개 중 $earned개' : null,
+              reserve: '00 / 00',
+              style: _achievementText(12, muted),
+              placeholderWidth: 34,
+            ),
           ],
         ),
       ),
@@ -173,9 +174,9 @@ class _AchievementSummary extends StatelessWidget {
 }
 
 class _AchievementTile extends StatelessWidget {
-  const _AchievementTile({required this.item});
+  const _AchievementTile({this.item});
 
-  final AchievementItem item;
+  final AchievementItem? item;
 
   @override
   Widget build(BuildContext context) {
@@ -186,41 +187,53 @@ class _AchievementTile extends StatelessWidget {
     final muted = light
         ? AppColors.redesignMutedForeground
         : theme.colorScheme.onSurfaceVariant;
-    final date =
-        item.achieved ? DateTime.tryParse(item.achievedAt ?? '') : null;
+    final item = this.item;
+    final achieved = item?.achieved ?? false;
+    final date = achieved ? DateTime.tryParse(item?.achievedAt ?? '') : null;
     final dateLabel = date == null ? null : _formatDate(date);
-    final status = item.achieved ? '달성' : '미달성';
+    final status = achieved ? '달성' : '미달성';
 
     return Semantics(
       container: true,
       excludeSemantics: true,
-      label: [item.title, status, if (dateLabel != null) dateLabel].join(', '),
+      label: item == null
+          ? null
+          : [item.title, status, if (dateLabel != null) dateLabel].join(', '),
       child: Column(
         children: [
           _BadgeCircle(
-            child: item.achieved
-                ? _UnlockedBadge(item: item)
-                : Image.asset(
-                    _medalAsset,
-                    width: 24,
-                    height: 31,
-                    fit: BoxFit.contain,
-                    color: light ? const Color(0xFFA5A5AF) : muted,
-                    excludeFromSemantics: true,
-                  ),
+            child: item == null
+                ? null
+                : achieved
+                    ? _UnlockedBadge(item: item)
+                    : Image.asset(
+                        _medalAsset,
+                        width: 24,
+                        height: 31,
+                        fit: BoxFit.contain,
+                        color: light ? const Color(0xFFA5A5AF) : muted,
+                        excludeFromSemantics: true,
+                      ),
           ),
           const SizedBox(height: 8),
-          Text(
-            item.title,
-            textAlign: TextAlign.center,
-            style: _achievementText(12, item.achieved ? foreground : muted,
-                item.achieved ? FontWeight.w600 : FontWeight.w400),
+          _AchievementTextSlot(
+            text: item?.title,
+            // Reserve a wrapped label in both locked and unlocked rows.
+            reserve: '연속 학습\n도전과제 달성',
+            style: _achievementText(
+              12,
+              achieved ? foreground : muted,
+              FontWeight.w600,
+            ),
+            textWeight: achieved ? FontWeight.w600 : FontWeight.w400,
+            placeholderWidth: 60,
           ),
           const SizedBox(height: 3),
-          Text(
-            dateLabel ?? '-',
-            textAlign: TextAlign.center,
+          _AchievementTextSlot(
+            text: item == null ? null : dateLabel ?? '-',
+            reserve: '0000.00.00',
             style: _achievementText(10, muted),
+            placeholderWidth: 44,
           ),
         ],
       ),
@@ -322,16 +335,51 @@ class _UnlockedBadge extends StatelessWidget {
   }
 }
 
-class _BadgePlaceholder extends StatelessWidget {
-  const _BadgePlaceholder();
+class _AchievementTextSlot extends StatelessWidget {
+  const _AchievementTextSlot({
+    required this.text,
+    required this.reserve,
+    required this.style,
+    required this.placeholderWidth,
+    this.semanticsLabel,
+    this.textWeight,
+  });
+
+  final String? text;
+  final String reserve;
+  final TextStyle style;
+  final double placeholderWidth;
+  final String? semanticsLabel;
+  final FontWeight? textWeight;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Stack(
+      alignment: Alignment.topCenter,
       children: [
-        _BadgeCircle(),
-        SizedBox(height: 9),
-        _LoadingMark(width: 60, height: 11),
+        ExcludeSemantics(
+          child: Opacity(
+            opacity: 0,
+            child: Text(reserve, textAlign: TextAlign.center, style: style),
+          ),
+        ),
+        if (text case final label?)
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            semanticsLabel: semanticsLabel,
+            style: style.copyWith(fontWeight: textWeight),
+          )
+        else
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: _LoadingMark(width: placeholderWidth, height: 8),
+              ),
+            ),
+          ),
       ],
     );
   }

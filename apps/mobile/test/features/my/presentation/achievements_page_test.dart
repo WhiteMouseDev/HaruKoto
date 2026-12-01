@@ -22,6 +22,47 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  for (final (width, textScale) in [(375.0, 1.0), (320.0, 2.0)]) {
+    testWidgets(
+        'badge rows reserve titles and dates before data at $width / $textScale',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 812));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final pending = Completer<List<AchievementItem>>();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          achievementsProvider.overrideWith((ref) => pending.future),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: const AchievementsPage(),
+        ),
+      ));
+
+      const summary = ValueKey('achievement-summary');
+      const firstRow = ValueKey('achievement-row-0');
+      const secondRow = ValueKey('achievement-row-1');
+      final summaryBefore = tester.getRect(find.byKey(summary));
+      final firstBefore = tester.getRect(find.byKey(firstRow));
+      final secondBefore = tester.getTopLeft(find.byKey(secondRow));
+      expect(find.text('2026.11.24'), findsNothing);
+
+      pending.complete(_catalog);
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.byKey(summary)), summaryBefore);
+      expect(tester.getRect(find.byKey(firstRow)), firstBefore);
+      expect(tester.getTopLeft(find.byKey(secondRow)), secondBefore);
+      expect(find.text('2026.11.24'), findsOneWidget);
+      expect(find.text('-'), findsNWidgets(3));
+    });
+  }
+
   testWidgets('catalog drives three columns, counts and achievement dates',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 740));
@@ -67,11 +108,12 @@ void main() {
   testWidgets('loading and failure offer no fake badges and retry works',
       (tester) async {
     final initial = Completer<List<AchievementItem>>();
+    final retry = Completer<List<AchievementItem>>();
     var requests = 0;
-    final scope = ProviderContainer(retry: (_, __) => null, overrides: [
+    final scope = ProviderContainer(overrides: [
       achievementsProvider.overrideWith((ref) {
         requests++;
-        return requests == 1 ? initial.future : Future.value([]);
+        return requests == 1 ? initial.future : retry.future;
       }),
     ]);
     final semantics = tester.ensureSemantics();
@@ -80,17 +122,28 @@ void main() {
         container: scope,
         child: const MaterialApp(home: AchievementsPage()),
       ));
+      final appBar = tester.getRect(find.byType(AppBar));
+      final row =
+          tester.getRect(find.byKey(const ValueKey('achievement-row-1')));
       expect(find.bySemanticsLabel('도전과제를 불러오는 중'), findsOneWidget);
       expect(find.text('0개 달성'), findsNothing);
 
-      initial.completeError(StateError('read failed'));
+      initial.completeError(Exception('read failed'));
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(requests, 1);
+      expect(tester.getRect(find.byType(AppBar)), appBar);
       expect(find.text('도전과제를 불러올 수 없습니다'), findsOneWidget);
       expect(find.text('아직 표시할 도전과제가 없어요.'), findsNothing);
 
       await tester.tap(find.text('다시 시도'));
       await tester.pumpAndSettle();
       expect(requests, 2);
+      expect(
+          tester.getRect(find.byKey(const ValueKey('achievement-row-1'))), row);
+      retry.complete([]);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(AppBar)), appBar);
       expect(find.text('아직 표시할 도전과제가 없어요.'), findsOneWidget);
       expect(find.text('도전과제를 불러올 수 없습니다'), findsNothing);
     } finally {
