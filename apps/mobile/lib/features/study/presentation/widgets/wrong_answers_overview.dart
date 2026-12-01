@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/word_entry_model.dart';
 import 'wrong_answers_summary_card.dart';
 
@@ -10,10 +11,12 @@ class WrongAnswersOverview extends StatelessWidget {
   const WrongAnswersOverview({
     super.key,
     required this.summary,
+    required this.showReview,
     required this.onStartReview,
   });
 
   final WrongAnswersSummary? summary;
+  final bool showReview;
   final VoidCallback? onStartReview;
 
   @override
@@ -68,7 +71,7 @@ class WrongAnswersOverview extends StatelessWidget {
             ),
           ),
         ),
-        if (snapshot != null && snapshot.remaining > 0) ...[
+        if (showReview) ...[
           const SizedBox(height: 9),
           SizedBox(
             width: double.infinity,
@@ -79,27 +82,16 @@ class WrongAnswersOverview extends StatelessWidget {
                 width: 16,
                 height: 16,
                 colorFilter: ColorFilter.mode(
-                  light ? Colors.white : colors.onPrimary,
+                  onStartReview == null
+                      ? colors.onSurfaceVariant
+                      : light
+                          ? Colors.white
+                          : colors.onPrimary,
                   BlendMode.srcIn,
                 ),
               ),
               label: const Text('오답 복습 퀴즈 시작'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 42),
-                visualDensity: VisualDensity.standard,
-                tapTargetSize: MaterialTapTargetSize.padded,
-                shape: const StadiumBorder(),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                backgroundColor: light ? AppColors.sakura : colors.primary,
-                foregroundColor: light ? Colors.white : colors.onPrimary,
-                textStyle: const TextStyle(
-                  fontFamily: redesignFontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
-                ),
-              ),
+              style: HaruButtonStyles.primary(context),
             ),
           ),
         ],

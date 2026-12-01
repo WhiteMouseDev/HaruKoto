@@ -4,6 +4,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/mission_model.dart';
 
 class DailyMissionsCard extends StatelessWidget {
@@ -11,10 +12,12 @@ class DailyMissionsCard extends StatelessWidget {
     super.key,
     required this.missions,
     this.isLoading = false,
+    this.onRetry,
   });
 
   final List<MissionModel> missions;
   final bool isLoading;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -40,20 +43,8 @@ class DailyMissionsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          if (isLoading)
-            Semantics(
-              label: '오늘의 미션을 불러오는 중',
-              container: true,
-              child: const Row(
-                children: [
-                  Expanded(child: _MissionPlaceholder()),
-                  SizedBox(width: 8),
-                  Expanded(child: _MissionPlaceholder()),
-                  SizedBox(width: 8),
-                  Expanded(child: _MissionPlaceholder()),
-                ],
-              ),
-            ),
+          if (ordered.isEmpty)
+            _MissionEmptyState(isLoading: isLoading, onRetry: onRetry),
           for (var i = 0; i < ordered.length; i += 3) ...[
             if (i != 0) const SizedBox(height: 8),
             IntrinsicHeight(
@@ -78,36 +69,129 @@ class DailyMissionsCard extends StatelessWidget {
   }
 }
 
-class _MissionPlaceholder extends StatelessWidget {
-  const _MissionPlaceholder();
+class _MissionEmptyState extends StatelessWidget {
+  const _MissionEmptyState({required this.isLoading, required this.onRetry});
+
+  final bool isLoading;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scale = MediaQuery.textScalerOf(context);
+    const placeholderRow = Row(
+      children: [
+        Expanded(child: _MissionPlaceholder(label: '정답 달성')),
+        SizedBox(width: 8),
+        Expanded(child: _MissionPlaceholder(label: '가나 학습')),
+        SizedBox(width: 8),
+        Expanded(child: _MissionPlaceholder(label: '퀴즈 풀이')),
+      ],
+    );
+
+    if (isLoading) {
+      return Semantics(
+        label: '오늘의 미션을 불러오는 중',
+        container: true,
+        child: placeholderRow,
+      );
+    }
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        const ExcludeSemantics(
+            child: Opacity(opacity: 0, child: placeholderRow)),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _missionBorder(theme)),
+            ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSizes.gap),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      onRetry == null ? '오늘 진행할 미션이 없어요' : '오늘의 미션을 불러오지 못했어요',
+                      textAlign: TextAlign.center,
+                      style: _missionLabelStyle(theme),
+                    ),
+                    if (onRetry != null)
+                      TextButton(
+                        onPressed: onRetry,
+                        style: TextButton.styleFrom(
+                          splashFactory: NoSplash.splashFactory,
+                        ).copyWith(
+                          overlayColor: HaruButtonStyles.pressOverlay(
+                            theme.colorScheme.primary,
+                          ),
+                        ),
+                        child: const Text('다시 확인'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MissionPlaceholder extends StatelessWidget {
+  const _MissionPlaceholder({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       constraints: const BoxConstraints(minHeight: 143),
-      padding: const EdgeInsets.fromLTRB(6, 12, 6, 11),
+      padding: const EdgeInsets.fromLTRB(6, 12, 6, 9),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: theme.brightness == Brightness.light
-              ? AppColors.redesignOutline
-              : theme.colorScheme.outline,
-        ),
+        border: Border.all(color: _missionBorder(theme)),
       ),
       child: Column(
         children: [
           const AppSkeletonBlock(width: 64, height: 64, radius: 32),
           const SizedBox(height: 8),
-          SizedBox(
-            height: scale.scale(14) * 1.4,
-            child: const Center(child: AppSkeletonBlock(width: 48, height: 11)),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              ExcludeSemantics(
+                child: Opacity(
+                  opacity: 0,
+                  child: Text(
+                    label,
+                    style: _missionLabelStyle(theme),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const AppSkeletonBlock(width: 48, height: 11),
+            ],
           ),
           const SizedBox(height: 4),
-          SizedBox(
-            height: scale.scale(16) * 1.4,
-            child: const Center(child: AppSkeletonBlock(width: 32, height: 13)),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              ExcludeSemantics(
+                child: Opacity(
+                  opacity: 0,
+                  child: Text(
+                    '0 / 10',
+                    style: _missionStatusStyle(theme),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const AppSkeletonBlock(width: 32, height: 13),
+            ],
           ),
         ],
       ),
@@ -122,6 +206,28 @@ Color _missionForeground(ThemeData theme) =>
     theme.brightness == Brightness.light
         ? const Color(0xFF111111)
         : theme.colorScheme.onSurface;
+
+Color _missionBorder(ThemeData theme) => theme.brightness == Brightness.light
+    ? const Color(0xFFE5E5EC)
+    : theme.colorScheme.outline;
+
+TextStyle? _missionLabelStyle(ThemeData theme) =>
+    theme.textTheme.bodyMedium?.copyWith(
+      fontFamily: 'Pretendard',
+      fontSize: 14,
+      height: 1.5,
+      fontWeight: FontWeight.w400,
+      letterSpacing: -0.35,
+      color: _missionForeground(theme),
+    );
+
+TextStyle? _missionStatusStyle(ThemeData theme) =>
+    _missionLabelStyle(theme)?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      height: 1.4,
+      letterSpacing: -0.4,
+    );
 
 class _MissionTile extends StatelessWidget {
   const _MissionTile({required this.mission});
@@ -143,20 +249,8 @@ class _MissionTile extends StatelessWidget {
       'chat' => 'AI 회화',
       _ => mission.label,
     };
-    final textStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontFamily: 'Pretendard',
-      fontSize: 14,
-      height: 1.5,
-      fontWeight: FontWeight.w400,
-      letterSpacing: -0.35,
-      color: _missionForeground(theme),
-    );
-    final statusStyle = textStyle?.copyWith(
-      fontSize: 16,
-      fontWeight: FontWeight.w600,
-      height: 1.4,
-      letterSpacing: -0.4,
-    );
+    final textStyle = _missionLabelStyle(theme);
+    final statusStyle = _missionStatusStyle(theme);
     final pink = isLight ? AppColors.brandPink : AppColors.primaryContainer;
     final muted =
         isLight ? const Color(0xFF999999) : theme.colorScheme.onSurfaceVariant;
@@ -172,10 +266,7 @@ class _MissionTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color:
-                  isLight ? const Color(0xFFE5E5EC) : theme.colorScheme.outline,
-            ),
+            border: Border.all(color: _missionBorder(theme)),
           ),
           child: Column(
             children: [

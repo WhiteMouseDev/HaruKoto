@@ -177,12 +177,12 @@ void main() {
       }
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('학습 준비 중'), findsOneWidget);
 
       pending.complete(_preview());
       await tester.pumpAndSettle();
       expect(find.text('오늘의 문법'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('학습 준비 중'), findsNothing);
     });
   }
 

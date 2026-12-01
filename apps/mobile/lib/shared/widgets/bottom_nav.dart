@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
 import '../../core/services/haptic_service.dart';
 import '../../core/theme/text_theme.dart';
+import 'haru_button_styles.dart';
 
 class BottomNav extends StatelessWidget {
   const BottomNav({
@@ -54,6 +55,9 @@ class BottomNav extends StatelessWidget {
                     onTap: () => _select(index),
                     child: InkWell(
                       onTap: () => _select(index),
+                      borderRadius: BorderRadius.circular(10),
+                      splashFactory: NoSplash.splashFactory,
+                      overlayColor: HaruButtonStyles.pressOverlay(active),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 56),
                         child: Padding(

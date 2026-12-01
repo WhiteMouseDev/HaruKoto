@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
+import 'home_header.dart';
 
 class HomeStreakSkeleton extends StatelessWidget {
   const HomeStreakSkeleton({super.key});
@@ -39,8 +40,7 @@ class HomeStreakSkeleton extends StatelessWidget {
       container: true,
       child: Padding(
         padding: AppSizes.pageHorizontalEdge,
-        child: Container(
-          padding: const EdgeInsets.all(5),
+        child: DecoratedBox(
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(12),
@@ -49,36 +49,39 @@ class HomeStreakSkeleton extends StatelessWidget {
                   light ? AppColors.redesignControl : theme.colorScheme.outline,
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth <
-                  countWidth +
-                      AppSizes.gap +
-                      7 * (labelSize + 8) +
-                      AppSizes.iconSm) {
-                return Column(
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth <
+                    countWidth +
+                        AppSizes.gap +
+                        7 * (labelSize + 8) +
+                        AppSizes.iconSm) {
+                  return Column(
+                    children: [
+                      Row(children: [
+                        Flexible(child: count),
+                        const Spacer(),
+                        arrow
+                      ]),
+                      const SizedBox(height: AppSizes.xs),
+                      week,
+                    ],
+                  );
+                }
+                return Row(
                   children: [
-                    Row(children: [
-                      Flexible(child: count),
-                      const Spacer(),
-                      arrow
-                    ]),
-                    const SizedBox(height: AppSizes.xs),
-                    week,
+                    count,
+                    const SizedBox(width: AppSizes.gap),
+                    Expanded(child: week),
+                    const SizedBox(width: 4),
+                    arrow,
+                    const SizedBox(width: 5),
                   ],
                 );
-              }
-              return Row(
-                children: [
-                  count,
-                  const SizedBox(width: AppSizes.gap),
-                  Expanded(child: week),
-                  const SizedBox(width: 4),
-                  arrow,
-                  const SizedBox(width: 5),
-                ],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),
@@ -92,31 +95,40 @@ class HomeGreetingSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    return Padding(
-      padding: AppSizes.pageHorizontalEdge,
-      child: Semantics(
-        label: '인사말을 불러오는 중',
-        container: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: scaler.scale(18) * 1.4,
-              child: const Center(
-                widthFactor: 1,
-                child: AppSkeletonBlock(width: 86, height: 14),
+    return Semantics(
+      label: '인사말을 불러오는 중',
+      container: true,
+      child: Stack(
+        children: [
+          const ExcludeSemantics(
+            child: Opacity(opacity: 0, child: HomeHeader(nickname: '학습자')),
+          ),
+          Positioned.fill(
+            child: Padding(
+              padding: AppSizes.pageHorizontalEdge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: scaler.scale(18) * 1.4,
+                    child: const Center(
+                      widthFactor: 1,
+                      child: AppSkeletonBlock(width: 86, height: 14),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    height: scaler.scale(24) * 1.4,
+                    child: const Center(
+                      widthFactor: 1,
+                      child: AppSkeletonBlock(width: 200, height: 21),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 5),
-            SizedBox(
-              height: scaler.scale(24) * 1.4,
-              child: const Center(
-                widthFactor: 1,
-                child: AppSkeletonBlock(width: 200, height: 21),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

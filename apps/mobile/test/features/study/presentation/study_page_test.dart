@@ -371,6 +371,8 @@ Future<void> _pumpStudyPage(
     grammarNew: 0,
   ),
 }) async {
+  await tester.binding.setSurfaceSize(const Size(375, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   SharedPreferences.setMockInitialValues({'user_jlpt_level': jlptLevel});
   final prefs = await SharedPreferences.getInstance();
 

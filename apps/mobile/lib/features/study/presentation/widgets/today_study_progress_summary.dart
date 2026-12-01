@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
+import '../../../../shared/widgets/app_skeleton.dart';
 import '../../data/models/smart_preview_model.dart';
 
 class TodayStudyProgressSummary extends StatelessWidget {
-  final OverallProgress progress;
+  final OverallProgress? progress;
+  final bool isLoading;
   final String jlptLevel;
   final String category;
 
@@ -15,6 +17,7 @@ class TodayStudyProgressSummary extends StatelessWidget {
     required this.progress,
     required this.jlptLevel,
     required this.category,
+    this.isLoading = false,
   });
 
   @override
@@ -26,6 +29,12 @@ class TodayStudyProgressSummary extends StatelessWidget {
       fontSize: 12,
       letterSpacing: -0.3,
     );
+    final countStyle = rowStyle.copyWith(
+      fontWeight: FontWeight.w500,
+      color:
+          isLight ? AppColors.redesignForeground : theme.colorScheme.onSurface,
+    );
+    final data = progress;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSizes.gap,
@@ -52,15 +61,18 @@ class TodayStudyProgressSummary extends StatelessWidget {
                   : theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          Text(
-            '${progress.studied} / ${progress.total}개',
-            style: rowStyle.copyWith(
-              fontWeight: FontWeight.w500,
-              color: isLight
-                  ? AppColors.redesignForeground
-                  : theme.colorScheme.onSurface,
+          if (isLoading)
+            Semantics(
+              label: '학습 현황을 불러오는 중',
+              child: const AppSkeletonBlock(width: 52, height: 12),
+            )
+          else
+            Text(
+              data != null && data.total > 0
+                  ? '${data.studied} / ${data.total}개'
+                  : '—',
+              style: countStyle,
             ),
-          ),
         ],
       ),
     );

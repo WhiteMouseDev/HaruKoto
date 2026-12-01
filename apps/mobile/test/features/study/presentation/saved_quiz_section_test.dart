@@ -108,6 +108,39 @@ void main() {
     expect(find.text('새로 시작하기'), findsNothing);
   });
 
+  testWidgets('a still-visible card cannot resume after an account switch',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final saved = _session('account-a-quiz', 'N4');
+    final repository = _ResumeRepository(saved);
+    var account = 'A';
+    final container = ProviderContainer(
+      overrides: [
+        currentAccountIdProvider.overrideWith((ref) => account),
+        currentAccountReaderProvider.overrideWithValue(() => account),
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        studyRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(
+        home: Scaffold(body: SavedQuizSection(redesigned: true)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final oldAction = tester.widget<FilledButton>(find.byType(FilledButton));
+    account = 'B';
+    container.invalidate(currentAccountIdProvider);
+    oldAction.onPressed!();
+    await tester.pumpAndSettle();
+    expect(repository.resumedSessionIds, isEmpty);
+    expect(find.byType(QuizPage), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('empty representative still exposes the global list',
       (tester) async {
     await _pump(tester, []);

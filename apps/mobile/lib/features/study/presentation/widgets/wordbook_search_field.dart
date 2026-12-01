@@ -9,30 +9,34 @@ import '../../../../core/theme/text_theme.dart';
 class WordbookSearchField extends StatelessWidget {
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool enabled;
   final bool _wrongAnswers;
 
   const WordbookSearchField({
     super.key,
     required this.controller,
     required this.onChanged,
-  }) : _wrongAnswers = false;
+  })  : enabled = true,
+        _wrongAnswers = false;
 
   const WordbookSearchField.wrongAnswers({
     super.key,
     required this.controller,
     required this.onChanged,
+    this.enabled = true,
   }) : _wrongAnswers = true;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final light = colors.brightness == Brightness.light;
+    final foreground = light ? AppColors.redesignForeground : colors.onSurface;
     final searchStyle = TextStyle(
       fontFamily: redesignFontFamily,
       fontSize: 14,
       height: 1.5,
       letterSpacing: 0,
-      color: light ? AppColors.redesignForeground : colors.onSurface,
+      color: enabled ? foreground : colors.onSurfaceVariant,
     );
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(_wrongAnswers ? 4 : 8),
@@ -44,7 +48,8 @@ class WordbookSearchField extends StatelessWidget {
     return Padding(
       padding: _wrongAnswers ? EdgeInsets.zero : AppSizes.pageHorizontalEdge,
       child: TextField(
-        controller: controller,
+        enabled: enabled,
+        controller: enabled ? controller : null,
         onChanged: onChanged,
         style: _wrongAnswers ? searchStyle : null,
         maxLength: _wrongAnswers ? 100 : null,
@@ -85,6 +90,7 @@ class WordbookSearchField extends StatelessWidget {
           filled: false,
           border: border,
           enabledBorder: border,
+          disabledBorder: border,
           focusedBorder: border.copyWith(
             borderSide: BorderSide(color: colors.primary, width: 2),
           ),

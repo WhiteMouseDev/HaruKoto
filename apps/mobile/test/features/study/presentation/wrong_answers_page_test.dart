@@ -4,13 +4,115 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/theme/app_theme.dart';
 import 'package:harukoto_mobile/features/study/data/models/word_entry_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/wrong_answers_page.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
+import 'package:harukoto_mobile/features/study/providers/wrong_answers_provider.dart';
 
 void main() {
+  testWidgets('the loading header reserves review, filter and sort positions',
+      (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gate = Completer<void>();
+    await _pumpPage(tester, _WrongAnswersRepository(readGate: gate));
+
+    final search = find.byType(TextField);
+    final sort = find.text('많이 틀린 순');
+    final review = find.widgetWithText(FilledButton, '오답 복습 퀴즈 시작');
+    final positions = [search, sort, review].map(tester.getTopLeft).toList();
+    expect(tester.widget<TextField>(search).enabled, isFalse);
+    expect(tester.widget<FilledButton>(review).onPressed, isNull);
+    expect(find.text('食べる'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(search).enabled, isTrue);
+    expect(tester.widget<FilledButton>(review).onPressed, isNotNull);
+    expect([search, sort, review].map(tester.getTopLeft), positions);
+    expect(find.text('食べる'), findsOneWidget);
+  });
+
+  testWidgets('same-query refresh retains rows and changed filters hide them',
+      (tester) async {
+    final repository = _WrongAnswersRepository();
+    await _pumpPage(tester, repository);
+    final row = find.text('食べる');
+    final initialPosition = tester.getTopLeft(row);
+
+    final gate = repository.readGate = Completer<void>();
+    final refresh = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(repository.sorts, ['most-wrong', 'most-wrong']);
+    expect(tester.getTopLeft(row), initialPosition);
+    gate.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(tester.getTopLeft(row), initialPosition);
+    expect(find.text('오답노트를 갱신하지 못했어요.'), findsOneWidget);
+
+    final filterGate = repository.readGate = Completer<void>();
+    await tester.tap(find.widgetWithText(ChoiceChip, '학습중'));
+    await tester.pump();
+    expect(row, findsNothing);
+    expect(repository.filters.last.$2, WrongAnswerStatus.learning);
+    filterGate.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row), initialPosition);
+  });
+
+  testWidgets('an account switch clears current results and ignores late reads',
+      (tester) async {
+    var owner = 'first';
+    final first = _WrongAnswersRepository();
+    final secondGate = Completer<void>();
+    final second =
+        _WrongAnswersRepository(entries: const [], readGate: secondGate);
+    final container = ProviderContainer(
+      overrides: [
+        currentAccountIdProvider.overrideWith((ref) => owner),
+        currentAccountReaderProvider.overrideWithValue(() => owner),
+        studyRepositoryProvider.overrideWith(
+          (ref) =>
+              ref.watch(currentAccountIdProvider) == 'first' ? first : second,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(theme: AppTheme.light, home: const WrongAnswersPage()),
+    ));
+    await tester.pumpAndSettle();
+    final row = find.text('食べる');
+    expect(row, findsOneWidget);
+    final gate = first.readGate = Completer<void>();
+    final firstRefresh =
+        container.read(wrongAnswersProvider.notifier).refresh();
+    owner = 'second';
+    container.invalidate(currentAccountIdProvider);
+    await tester.pump();
+    expect(row, findsNothing);
+
+    gate.complete();
+    await firstRefresh;
+    await tester.pump();
+    expect(row, findsNothing);
+    expect(second.sorts, ['most-wrong']);
+    secondGate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('오답노트 내역이 없어요.'), findsOneWidget);
+  });
+
   testWidgets('wrong answer list sorts, expands and saves through real actions',
       (tester) async {
     final repository = _WrongAnswersRepository();
@@ -144,6 +246,8 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        currentAccountIdProvider.overrideWithValue('owner'),
+        currentAccountReaderProvider.overrideWithValue(() => 'owner'),
         studyRepositoryProvider.overrideWithValue(
           _WrongAnswersRepository(entries: const []),
         ),
@@ -215,7 +319,11 @@ Future<void> _pumpPage(
   double textScale = 1,
 }) async {
   await tester.pumpWidget(ProviderScope(
-    overrides: [studyRepositoryProvider.overrideWithValue(repository)],
+    overrides: [
+      currentAccountIdProvider.overrideWithValue('owner'),
+      currentAccountReaderProvider.overrideWithValue(() => 'owner'),
+      studyRepositoryProvider.overrideWithValue(repository),
+    ],
     child: MaterialApp(
       theme: textScale == 1 ? AppTheme.light : AppTheme.dark,
       builder: (context, child) => MediaQuery(
@@ -240,7 +348,7 @@ class _WrongAnswersRepository extends Fake implements StudyRepository {
 
   final List<WrongEntryModel> entries;
   final bool failFirst;
-  final Completer<void>? readGate;
+  Completer<void>? readGate;
   final bool supportsFilters;
   final saveGate = Completer<void>();
   final sorts = <String>[];

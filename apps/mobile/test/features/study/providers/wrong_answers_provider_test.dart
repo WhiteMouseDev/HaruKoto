@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/word_entry_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
@@ -242,6 +243,8 @@ void main() {
 ProviderContainer _buildContainer(_FakeStudyRepository repository) {
   return ProviderContainer(
     overrides: [
+      currentAccountIdProvider.overrideWithValue('owner'),
+      currentAccountReaderProvider.overrideWithValue(() => 'owner'),
       studyRepositoryProvider.overrideWith((ref) => repository),
     ],
   );

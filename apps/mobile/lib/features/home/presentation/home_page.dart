@@ -11,13 +11,13 @@ import '../../study/providers/quiz_progress_refresh_provider.dart';
 import '../../study/providers/lesson_activity_sync_provider.dart';
 import '../../study/presentation/widgets/lesson_activity_pending_banner.dart';
 import '../../../shared/widgets/app_error_retry.dart';
+import '../data/models/dashboard_model.dart';
 import 'widgets/home_skeleton.dart';
 import '../providers/home_provider.dart';
 import '../providers/study_activity_refresh_provider.dart';
 import 'widgets/daily_missions_card.dart';
 import 'widgets/home_header.dart';
 import 'widgets/kana_cta_card.dart';
-// import 'widgets/phone_call_cta.dart'; // 주석 처리 — 추후 다시 활성화 가능
 import 'widgets/quick_start_card.dart';
 import 'widgets/streak_daily_card.dart';
 import 'widgets/shortcut_grid.dart';
@@ -30,52 +30,9 @@ class HomePage extends ConsumerStatefulWidget {
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends ConsumerState<HomePage>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _staggerController;
-  bool _hasAnimated = false;
-  bool _animationScheduled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _staggerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
-  }
-
-  @override
-  void dispose() {
-    _staggerController.dispose();
-    super.dispose();
-  }
-
-  Widget _staggered(int index, Widget child) {
-    final animate = !_hasAnimated &&
-        _animationScheduled &&
-        !MediaQuery.disableAnimationsOf(context);
-    final start = (index * 0.12).clamp(0.0, 0.7);
-    final end = (start + 0.4).clamp(0.0, 1.0);
-
-    return AnimatedBuilder(
-      animation: _staggerController,
-      child: child,
-      builder: (context, child) {
-        final t = animate
-            ? Interval(start, end, curve: Curves.easeOutCubic)
-                .transform(_staggerController.value)
-            : 1.0;
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - t)),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
+class _HomePageState extends ConsumerState<HomePage> {
+  String? _kanaOwner;
+  KanaProgressData? _kanaProgress;
 
   void _refresh() {
     ref.read(quizProgressRefreshProvider).refresh();
@@ -104,7 +61,11 @@ class _HomePageState extends ConsumerState<HomePage>
         profileAsync.hasValue ||
         missionsAsync.hasValue;
 
-    if (hasAnyError && !hasAnyValue) {
+    if (hasAnyError &&
+        !hasAnyValue &&
+        (!dashboardAsync.isLoading || dashboardAsync.hasError) &&
+        (!profileAsync.isLoading || profileAsync.hasError) &&
+        (!missionsAsync.isLoading || missionsAsync.hasError)) {
       return Scaffold(
         body: SafeArea(
           child: Column(children: [
@@ -122,20 +83,20 @@ class _HomePageState extends ConsumerState<HomePage>
             ? dashboardAsync.value
             : null;
     final dashboardLoading = dashboardAsync.isLoading;
-    final profile = profileAsync.hasValue ? profileAsync.value : null;
-    final missions = missionsAsync.hasValue ? missionsAsync.value : null;
+    final profile =
+        accountCurrent && !profileAsync.isReloading ? profileAsync.value : null;
+    final missions = accountCurrent && !missionsAsync.isReloading
+        ? missionsAsync.value
+        : null;
 
-    // Trigger stagger animation on first data load
-    if (dashboard != null && !_hasAnimated && !_animationScheduled) {
-      _animationScheduled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_hasAnimated) {
-          _staggerController.forward().then((_) {
-            if (mounted) setState(() => _hasAnimated = true);
-          });
-        }
-      });
+    // The Kana total is not tied to the daily goal/date. Keep it while the
+    // same account refreshes, but never take position or data from an old user.
+    final kanaOwner = accountCurrent ? owner : null;
+    if (_kanaOwner != kanaOwner) {
+      _kanaOwner = kanaOwner;
+      _kanaProgress = null;
     }
+    if (dashboard != null) _kanaProgress = dashboard.kanaProgress;
 
     final topInset = MediaQuery.paddingOf(context).top;
     final minimumTopInset =
@@ -155,19 +116,16 @@ class _HomePageState extends ConsumerState<HomePage>
               const HomeTitleBar(),
               const LessonActivityPendingBanner(),
               const SizedBox(height: AppSizes.sm),
-              if (dashboard != null) ...[
-                _staggered(
-                  0,
-                  StreakDailyCard(
-                    streak: dashboard.streak,
-                    today: dashboard.today,
-                    weeklyStats: dashboard.weeklyStats,
-                    dailyGoal: preferences.dailyGoalConfirmed
-                        ? preferences.dailyGoal
-                        : 0,
-                  ),
-                ),
-              ] else if (dashboardLoading)
+              if (dashboard != null)
+                StreakDailyCard(
+                  streak: dashboard.streak,
+                  today: dashboard.today,
+                  weeklyStats: dashboard.weeklyStats,
+                  dailyGoal: preferences.dailyGoalConfirmed
+                      ? preferences.dailyGoal
+                      : 0,
+                )
+              else if (dashboardLoading)
                 const HomeStreakSkeleton()
               else
                 Padding(
@@ -189,48 +147,43 @@ class _HomePageState extends ConsumerState<HomePage>
               if (profile == null && profileAsync.isLoading)
                 const HomeGreetingSkeleton()
               else
-                _staggered(1, HomeHeader(nickname: profile?.nickname ?? '학습자')),
+                HomeHeader(nickname: profile?.nickname ?? '학습자'),
               const SizedBox(height: 11),
-              if (preferences.showKana &&
-                  dashboard?.kanaProgress != null &&
-                  !dashboard!.kanaProgress!.completed) ...[
-                _staggered(
-                    2, KanaCtaCard(kanaProgress: dashboard.kanaProgress!)),
+              if (accountCurrent && preferences.showKana) ...[
+                KanaCtaCard(
+                  kanaProgress: _kanaProgress,
+                  isLoading: dashboardLoading && _kanaProgress == null,
+                ),
                 const SizedBox(height: AppSizes.md),
               ],
-              _staggered(
-                3,
-                QuickStartCard(
-                  today: dashboard?.today,
-                  isLoading: dashboardLoading,
-                  dailyGoal: preferences.dailyGoal,
-                  dailyGoalKnown:
-                      accountCurrent && preferences.dailyGoalConfirmed,
-                  jlptLevel: preferences.jlptLevel,
-                  showSavedQuiz: false,
-                ),
+              QuickStartCard(
+                today: dashboard?.today,
+                isLoading: dashboardLoading,
+                dailyGoal: preferences.dailyGoal,
+                dailyGoalKnown:
+                    accountCurrent && preferences.dailyGoalConfirmed,
+                jlptLevel: preferences.jlptLevel,
+                showSavedQuiz: false,
               ),
               const SizedBox(height: AppSizes.xl),
-              if (missions != null && missions.isNotEmpty) ...[
-                _staggered(4, DailyMissionsCard(missions: missions)),
-                const SizedBox(height: 40),
-              ] else if (missions == null && missionsAsync.isLoading) ...[
-                const DailyMissionsCard(missions: [], isLoading: true),
-                const SizedBox(height: 40),
-              ],
-              _staggered(
-                5,
-                WeeklyChart(
-                  key: ValueKey(owner),
-                  weeklyStats: dashboard?.weeklyStats ?? const [],
-                  questionStats: dashboard?.weeklyQuestionStats,
-                  studyDate: studyDate,
-                  isLoading: dashboardLoading,
-                  hasError: dashboardAsync.hasError,
-                ),
+              DailyMissionsCard(
+                missions: missions ?? const [],
+                isLoading: missions == null && missionsAsync.isLoading,
+                onRetry: missionsAsync.hasError
+                    ? () => ref.invalidate(missionsProvider)
+                    : null,
+              ),
+              const SizedBox(height: 40),
+              WeeklyChart(
+                key: ValueKey(owner),
+                weeklyStats: dashboard?.weeklyStats ?? const [],
+                questionStats: dashboard?.weeklyQuestionStats,
+                studyDate: studyDate,
+                isLoading: dashboardLoading,
+                hasError: dashboardAsync.hasError,
               ),
               const SizedBox(height: 33),
-              _staggered(6, const ShortcutGrid()),
+              const ShortcutGrid(),
               const SavedQuizSection(
                 compact: true,
                 padding: EdgeInsets.fromLTRB(20, 32, 20, 0),

@@ -11,11 +11,27 @@ abstract final class HaruButtonStyles {
   static const compactHitInset =
       (kMinInteractiveDimension - _compactHeight) / 2;
 
+  static WidgetStateProperty<Color?> pressOverlay(Color ink) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return Colors.transparent;
+        if (states.contains(WidgetState.pressed)) {
+          return ink.withValues(alpha: 0.10);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return ink.withValues(alpha: 0.14);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return ink.withValues(alpha: 0.05);
+        }
+        return Colors.transparent;
+      });
+
   static ButtonStyle primary(
     BuildContext context, {
     HaruButtonSize size = HaruButtonSize.compact,
   }) {
-    final light = Theme.of(context).brightness == Brightness.light;
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
     final compact = size == HaruButtonSize.compact;
     final verticalPadding = compact ? AppSizes.sm : AppSizes.gap;
 
@@ -38,6 +54,11 @@ abstract final class HaruButtonStyles {
       textStyle: compact
           ? HaruTypography.krCompactButton
           : HaruTypography.krRegularButton,
+    ).copyWith(
+      splashFactory: NoSplash.splashFactory,
+      overlayColor: pressOverlay(
+        light ? AppColors.sakuraOn : theme.colorScheme.onPrimary,
+      ),
     );
   }
 
@@ -66,6 +87,9 @@ abstract final class HaruButtonStyles {
       padding: const EdgeInsets.fromLTRB(12, 5, 12, 7),
       textStyle: HaruTypography.krPillTab,
       shape: const StadiumBorder(),
+    ).copyWith(
+      splashFactory: NoSplash.splashFactory,
+      overlayColor: pressOverlay(selected ? selectedLabel : unselectedLabel),
     );
   }
 }

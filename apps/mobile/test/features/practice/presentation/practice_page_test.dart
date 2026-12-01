@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/constants/colors.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
+import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/core/theme/haru_typography.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
@@ -123,6 +124,8 @@ void main() {
 
     testWidgets('keeps saved quizzes accessible across category changes',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await _pumpPracticePage(
         tester,
         incomplete: const IncompleteSessionModel(
@@ -146,6 +149,105 @@ void main() {
 
       expect(find.text('문법 퀴즈 풀기'), findsOneWidget);
       expect(find.text('3/10문제 저장됨'), findsOneWidget);
+    });
+
+    for (final hasSavedQuiz in [false, true]) {
+      testWidgets(
+          'saved lookup leaves the quiz records in place: $hasSavedQuiz',
+          (tester) async {
+        await tester.binding.setSurfaceSize(const Size(375, 812));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var saved = Completer<IncompleteSessionModel?>();
+        await _pumpPracticePage(tester, loadSaved: () => saved.future);
+        expect(find.bySemanticsLabel('저장된 퀴즈 확인 중'), findsOneWidget);
+        final history = find.text('퀴즈 기록');
+        final link = find.text('학습한 단어');
+        final initial = tester.getTopLeft(history);
+        final initialLink = tester.getTopLeft(link);
+        const session = IncompleteSessionModel(
+          id: 'session-1',
+          quizType: 'GRAMMAR',
+          jlptLevel: 'N5',
+          totalQuestions: 10,
+          answeredCount: 3,
+          correctCount: 2,
+          startedAt: '2026-05-11T00:00:00Z',
+        );
+        saved.complete(hasSavedQuiz ? session : null);
+        await tester.pumpAndSettle();
+
+        final card = find.byKey(const ValueKey('saved-quiz-session-1'));
+        expect(card, hasSavedQuiz ? findsOneWidget : findsNothing);
+        expect(tester.getTopLeft(history), initial);
+        expect(tester.getTopLeft(link), initialLink);
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(PracticePage)),
+        );
+        saved = Completer<IncompleteSessionModel?>();
+        container.invalidate(savedQuizListProvider);
+        await tester.pump();
+        await tester.pump();
+        expect(card, hasSavedQuiz ? findsOneWidget : findsNothing);
+        expect(find.bySemanticsLabel('저장된 퀴즈 확인 중'), findsNothing);
+        expect(tester.getTopLeft(history), initial);
+        expect(tester.getTopLeft(link), initialLink);
+        saved.complete(hasSavedQuiz ? session : null);
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('refresh retains metrics for the same account and Korean day',
+        (tester) async {
+      var signedIn = 'first';
+      var now = DateTime.utc(2026, 11, 30, 14);
+      Future<DashboardModel> response =
+          Future.value(_dashboard(total: 10, correct: 8));
+      await _pumpPracticePage(
+        tester,
+        loadDashboard: () => response,
+        studyClock: () => now,
+        signedIn: () => signedIn,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticePage)),
+      );
+      expect(find.text('10개'), findsOneWidget);
+
+      final refresh = Completer<DashboardModel>();
+      response = refresh.future;
+      container.invalidate(dashboardProvider);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('10개'), findsOneWidget);
+      expect(find.bySemanticsLabel('오늘의 기록 불러오는 중'), findsNothing);
+      refresh.complete(_dashboard(total: 12, correct: 9));
+      await tester.pumpAndSettle();
+      expect(find.text('12개'), findsOneWidget);
+
+      final newDate = Completer<DashboardModel>();
+      response = newDate.future;
+      now = DateTime.utc(2026, 11, 30, 15);
+      container.read(studyDateProvider.notifier).refresh();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('12개'), findsNothing);
+      expect(find.bySemanticsLabel('오늘의 기록 불러오는 중'), findsOneWidget);
+      newDate.complete(_dashboard(total: 6, correct: 4));
+      await tester.pumpAndSettle();
+      expect(find.text('6개'), findsOneWidget);
+
+      final newAccount = Completer<DashboardModel>();
+      response = newAccount.future;
+      signedIn = 'second';
+      container.invalidate(currentAccountIdProvider);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('6개'), findsNothing);
+      expect(find.bySemanticsLabel('오늘의 기록 불러오는 중'), findsOneWidget);
+      newAccount.complete(_dashboard(total: 20, correct: 19));
+      await tester.pumpAndSettle();
+      expect(find.text('20개'), findsOneWidget);
     });
 
     testWidgets('today counts all completed quizzes across category changes',
@@ -253,6 +355,9 @@ Future<void> _pumpPracticePage(
   String? initialCategory,
   IncompleteSessionModel? incomplete,
   Future<DashboardModel> Function()? loadDashboard,
+  Future<IncompleteSessionModel?> Function()? loadSaved,
+  DateTime Function()? studyClock,
+  String Function()? signedIn,
   StudyRepository? repository,
   Brightness brightness = Brightness.light,
   double textScale = 1,
@@ -264,15 +369,24 @@ Future<void> _pumpPracticePage(
     ProviderScope(
       retry: (count, error) => null,
       overrides: [
-        currentAccountIdProvider.overrideWithValue('test-account'),
-        currentAccountReaderProvider.overrideWithValue(() => 'test-account'),
+        currentAccountIdProvider.overrideWith((ref) {
+          return signedIn?.call() ?? 'test-account';
+        }),
+        currentAccountReaderProvider
+            .overrideWithValue(signedIn ?? () => 'test-account'),
         sharedPreferencesProvider.overrideWith((ref) => prefs),
-        dashboardProvider.overrideWith(
-          (ref) => loadDashboard?.call() ?? Future.value(_dashboard()),
-        ),
+        if (studyClock != null)
+          studyClockProvider.overrideWithValue(studyClock),
+        dashboardProvider.overrideWith((ref) {
+          ref.watch(currentAccountIdProvider);
+          ref.watch(studyDateProvider);
+          return loadDashboard?.call() ?? Future.value(_dashboard());
+        }),
         if (repository != null)
           studyRepositoryProvider.overrideWithValue(repository),
-        savedQuizListProvider.overrideWith(() => _SavedList(incomplete)),
+        savedQuizListProvider.overrideWith(
+          () => _SavedList(incomplete, loadSaved),
+        ),
         quizStatsProvider((level: 'N5', type: 'VOCABULARY')).overrideWith(
           (ref) => Future.value(_stats()),
         ),
@@ -297,13 +411,18 @@ Future<void> _pumpPracticePage(
 }
 
 class _SavedList extends SavedQuizList {
-  _SavedList(this.session);
+  _SavedList(this.session, this.loadSaved);
   final IncompleteSessionModel? session;
+  final Future<IncompleteSessionModel?> Function()? loadSaved;
   @override
-  Future<SavedQuizListState> build() async => SavedQuizListState(
-        accountId: 'test-account',
-        sessions: session == null ? [] : [SavedQuizModel.fromLegacy(session!)],
-      );
+  Future<SavedQuizListState> build() async {
+    final account = ref.watch(currentAccountIdProvider);
+    final saved = loadSaved == null ? session : await loadSaved!();
+    return SavedQuizListState(
+      accountId: account,
+      sessions: saved == null ? [] : [SavedQuizModel.fromLegacy(saved)],
+    );
+  }
 }
 
 StudyStatsModel _stats() {

@@ -11,6 +11,7 @@ import '../../../core/theme/haru_typography.dart';
 import '../../../core/theme/text_theme.dart';
 import '../../../shared/widgets/app_sheet_handle.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../../../shared/widgets/haru_button_styles.dart';
 import '../../home/data/models/dashboard_model.dart';
 import '../../home/providers/home_provider.dart';
 import '../../my/providers/settings_sync_provider.dart';
@@ -63,21 +64,26 @@ class _StudyPageState extends ConsumerState<StudyPage> {
 
     // Watch chapters for inline lesson list
     final chaptersAsync = ref.watch(chaptersProvider(jlptLevel));
-    final chaptersLoading = !accountCurrent || chaptersAsync.isLoading;
-    // Refreshes retain old data/errors. Display only the current successful
-    // read so a pending/error state cannot expose a stale lesson action.
-    final chapterList = !chaptersLoading && !chaptersAsync.hasError
+    final retainChapters = mapEnabled && chaptersAsync.isRefreshing;
+    final chapterList = accountCurrent &&
+            !chaptersAsync.hasError &&
+            (!chaptersAsync.isLoading || retainChapters)
         ? chaptersAsync.value
         : null;
+    final chaptersLoading =
+        chapterList == null && (!accountCurrent || chaptersAsync.isLoading);
     final recommendedLesson = chapterList == null
         ? null
         : findRecommendedLesson(chapterList.chapters);
-    final savedLessons = chapterList == null
+    final savedLessons = !mapEnabled && chapterList == null
         ? null
         : SliverToBoxAdapter(
             child: SavedLessonSection(
               jlptLevel: jlptLevel,
               recommendedLesson: recommendedLesson,
+              recommendationLoading: chaptersLoading,
+              recommendationError: accountCurrent ? chaptersAsync.error : null,
+              onRetryRecommendation: () => _retryLessons(owner, jlptLevel),
               compact: true,
               redesigned: mapEnabled,
             ),
@@ -105,6 +111,18 @@ class _StudyPageState extends ConsumerState<StudyPage> {
             ref.invalidate(dashboardProvider);
             ref.invalidate(reviewSummaryProvider(jlptLevel));
             ref.invalidate(chaptersProvider(jlptLevel));
+            // The cards stay in place while the pull-to-refresh indicator
+            // represents the two independent reads.
+            await Future.wait<void>([
+              ref.read(reviewSummaryProvider(jlptLevel).future).then<void>(
+                    (_) {},
+                    onError: (Object _, StackTrace __) {},
+                  ),
+              ref.read(chaptersProvider(jlptLevel).future).then<void>(
+                    (_) {},
+                    onError: (Object _, StackTrace __) {},
+                  ),
+            ]);
           },
           child: CustomScrollView(
             slivers: [
@@ -168,7 +186,7 @@ class _StudyPageState extends ConsumerState<StudyPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: StudyReviewSection(
-                    key: ValueKey('review-section-$jlptLevel'),
+                    key: ValueKey((owner, jlptLevel)),
                     jlptLevel: jlptLevel,
                     mapEnabled: mapEnabled,
                     redesigned: mapEnabled,
@@ -228,13 +246,17 @@ class _StudyPageState extends ConsumerState<StudyPage> {
                             : const LessonReadStatus(loading: true),
                       )
                     : chaptersAsync.hasError
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: LessonReadStatus(
-                              error: chaptersAsync.error,
-                              onRetry: () => _retryLessons(owner, jlptLevel),
-                            ),
-                          )
+                        ? (mapEnabled
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: LessonReadStatus(
+                                  error: chaptersAsync.error,
+                                  onRetry: () =>
+                                      _retryLessons(owner, jlptLevel),
+                                ),
+                              ))
                         : chapterList!.chapters.isEmpty
                             ? Padding(
                                 padding:
@@ -581,6 +603,9 @@ class _JlptLevelChip extends StatelessWidget {
             fontWeight: mapEnabled ? FontWeight.w500 : FontWeight.w600,
             letterSpacing: mapEnabled ? -0.35 : null,
           ),
+        ).copyWith(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: HaruButtonStyles.pressOverlay(foreground),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -657,6 +682,8 @@ class _JlptLevelChip extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
+                        splashFactory: NoSplash.splashFactory,
+                        overlayColor: HaruButtonStyles.pressOverlay(accent),
                         onTap: () => Navigator.pop(ctx, l),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
