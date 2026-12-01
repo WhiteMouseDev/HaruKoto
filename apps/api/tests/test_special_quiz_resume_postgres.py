@@ -334,22 +334,28 @@ async def test_special_start_partial_resume_keeps_snapshot_saved_right_and_wrong
 async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(wrong_review_sessions):
     sessions = wrong_review_sessions
     user_id, _ = await seed(sessions, "SENTENCE")
-    approved = {"医者", "安心", "相談"}
+    approved = {"いしゃ", "あんしん", "そうだん"}
     entries = [
-        ("医者", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
-        ("安心", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
-        ("相談", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
-        ("相談", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),  # Alternate reading of the same word.
-        ("私", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),  # Present in every canonical answer.
-        ("学校", JlptLevel.N4, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
-        ("魚", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.NEEDS_REVIEW),
-        ("鳥", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.REJECTED),
-        ("食べる", JlptLevel.N5, PartOfSpeech.VERB, ReviewStatus.APPROVED),
+        ("医者", "いしゃ", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("安心", "あんしん", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("相談", "そうだん", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("相談", "ソウダン", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("生物", "せいぶつ", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("生物", "なまもの", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("私", "わたし", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("渡し", "ワタシ", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("学校", "がっこう", JlptLevel.N4, PartOfSpeech.NOUN, ReviewStatus.APPROVED),
+        ("魚", "さかな", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.NEEDS_REVIEW),
+        ("鳥", "とり", JlptLevel.N5, PartOfSpeech.NOUN, ReviewStatus.REJECTED),
+        ("食べる", "たべる", JlptLevel.N5, PartOfSpeech.VERB, ReviewStatus.APPROVED),
     ]
     async with sessions() as db:
+        await db.execute(
+            update(SentenceArrangeQuestion).values(japanese_sentence="私は学生です。", tokens=["わたし", "は", "がくせい", "です"])
+        )
         db.add_all(
-            Vocabulary(word=word, reading=f"かな{index}", jlpt_level=level, part_of_speech=part, review_status=status, meaning_ko="뜻")
-            for index, (word, level, part, status) in enumerate(entries)
+            Vocabulary(word=word, reading=reading, jlpt_level=level, part_of_speech=part, review_status=status, meaning_ko="뜻")
+            for word, reading, level, part, status in entries
         )
         await db.commit()
     async with api(sessions, user_id) as client:

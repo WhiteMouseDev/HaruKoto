@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 
+import pytest
+
 from app.services import quiz_question_builder
 from app.services.quiz_question_builder import (
     build_cloze_question,
@@ -118,3 +120,57 @@ def test_build_sentence_arrange_question_keeps_api_payload_shape():
         "correctOptionId": "",
         "options": [],
     }
+
+
+def test_sentence_arrange_keeps_hiragana_tiles_without_duplicate_or_ambiguous_readings():
+    item = SimpleNamespace(
+        id=uuid.uuid4(),
+        korean_sentence="우산을 가지고 학교에 갑니다.",
+        japanese_sentence="傘を持って校舎へ行きます。",
+        tokens=["かさ", "を", "もって", "がっこうへ", "いきます"],
+        explanation="어순",
+    )
+
+    question = build_sentence_arrange_question(
+        item,
+        [
+            ("笠", ["ｶｻ"]),  # Reading collides with an exact canonical tile after normalization.
+            ("学校", ["がっこう"]),  # Reading is inside a longer canonical tile.
+            ("手紙", ["テガミ"]),
+            ("手文", ["てがみ"]),  # A second headword cannot reintroduce the same displayed tile.
+            ("財布", ["サイフ", "さいふ"]),
+            ("生物", ["せいぶつ", "なまもの"]),
+            ("机", ["desk"]),
+            ("ホテル", ["ホテル"]),
+            ("切手", ["きって"]),
+        ],
+    )
+
+    assert question["tokens"] == item.tokens
+    assert set(question["distractors"]) == {"てがみ", "さいふ", "きって"}
+
+
+@pytest.mark.parametrize(
+    ("tokens", "sentence", "expected"),
+    [
+        (["ｺｰﾋｰ", "を", "のみます"], "コーヒーをのみます。", {"ケーキ", "ぎゅうにゅう"}),
+        (["コーヒー"], "コーヒー。", {"ケーキ"}),
+    ],
+    ids=["mixed-kana", "katakana-only"],
+)
+def test_sentence_arrange_keeps_natural_katakana_when_canonical_tiles_use_it(tokens, sentence, expected):
+    item = SimpleNamespace(
+        id=uuid.uuid4(),
+        korean_sentence="커피를 마십니다.",
+        japanese_sentence=sentence,
+        tokens=tokens,
+        explanation="어순",
+    )
+
+    question = build_sentence_arrange_question(
+        item,
+        [("珈琲", ["こーひー"]), ("ケーキ", ["けーき"]), ("牛乳", ["ぎゅうにゅう"])],
+    )
+
+    assert question["tokens"] == item.tokens
+    assert set(question["distractors"]) == expected
