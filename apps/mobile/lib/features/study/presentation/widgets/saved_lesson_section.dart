@@ -8,10 +8,13 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/providers/user_preferences_provider.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/app_sheet_handle.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../domain/lesson_recommendation.dart';
 import '../../domain/saved_lesson_entry.dart';
 import '../../providers/saved_lesson_entry_provider.dart';
+import '../../providers/study_provider.dart';
 import 'lesson_continue_banner.dart';
+import 'lesson_read_status.dart';
 
 /// Displays the current level's local checkpoints and server recommendation.
 class SavedLessonSection extends ConsumerStatefulWidget {
@@ -19,10 +22,16 @@ class SavedLessonSection extends ConsumerStatefulWidget {
       {super.key,
       required this.jlptLevel,
       this.recommendedLesson,
+      this.recommendationLoading = false,
+      this.recommendationError,
+      this.onRetryRecommendation,
       this.compact = false,
       this.redesigned = false});
   final String jlptLevel;
   final RecommendedLessonTarget? recommendedLesson;
+  final bool recommendationLoading;
+  final Object? recommendationError;
+  final VoidCallback? onRetryRecommendation;
   final bool compact;
   final bool redesigned;
 
@@ -39,10 +48,85 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
     final owner = ref.watch(currentAccountIdProvider);
     final entries = ref.watch(savedLessonEntriesProvider(jlptLevel));
     ref.watch(userPreferencesProvider);
+    if (widget.redesigned) {
+      final recommendationRefreshing = ref.watch(
+          chaptersProvider(jlptLevel).select((chapters) => chapters.isLoading));
+      final data = entries.value;
+      final currentData = owner != null &&
+              _scopeCurrent(owner) &&
+              data != null &&
+              data.accountId == owner &&
+              data.jlptLevel == jlptLevel &&
+              data.entries.every((entry) =>
+                  entry.accountId == owner && entry.jlptLevel == jlptLevel)
+          ? data
+          : null;
+      final target = _recommendation;
+      final readFailed = entries.hasError ||
+          (currentData?.failedLessonIds.isNotEmpty ?? false);
+      void retryEntries() {
+        if (owner == null ||
+            !mounted ||
+            !_scopeCurrent(owner) ||
+            ref.read(savedLessonEntriesProvider(jlptLevel)).isLoading) {
+          return;
+        }
+        for (final id in currentData?.failedLessonIds ?? const <String>[]) {
+          ref.invalidate(
+              savedLessonLookupProvider((accountId: owner, lessonId: id)));
+        }
+        ref.invalidate(savedLessonEntriesProvider(jlptLevel));
+      }
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (target != null && owner != null && _scopeCurrent(owner))
+              LessonContinueBanner(
+                target: target,
+                redesigned: true,
+                enabled: !recommendationRefreshing,
+                onTap: () => _openRecommended(context, owner, target),
+              )
+            else
+              LessonRecommendationPlaceholder(
+                loading: widget.recommendationLoading,
+                failure: widget.recommendationError == null
+                    ? null
+                    : LessonReadStatus(
+                        error: widget.recommendationError,
+                        onRetry: widget.onRetryRecommendation,
+                      ),
+              ),
+            const SizedBox(height: 8),
+            _SavedLessonExpansion(
+              key: PageStorageKey((owner, jlptLevel)),
+              entries: currentData?.entries ?? const [],
+              showStatus: readFailed || (currentData?.entries.isEmpty ?? true),
+              retry: readFailed ? retryEntries : null,
+              status: readFailed
+                  ? _retry(context, retryEntries)
+                  : currentData == null && entries.isLoading
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text('저장된 레슨을 확인하는 중이에요.'),
+                        )
+                      : const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text('이 기기에 저장된 레슨이 없어요.'),
+                        ),
+              onOpen: (entry) => _open(context, ref, entry),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (owner == null || !_scopeCurrent(owner)) return const SizedBox.shrink();
-    Widget? unavailable({VoidCallback? retry}) => widget.redesigned
-        ? (retry == null ? null : _retry(context, retry))
-        : _fallback(context, owner, retry: retry);
+    Widget unavailable({VoidCallback? retry}) =>
+        _fallback(context, owner, retry: retry);
 
     final saved = entries.when<Widget?>(
       skipLoadingOnRefresh: false,
@@ -70,22 +154,6 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
         if (data.entries.isEmpty) {
           return unavailable(
               retry: data.failedLessonIds.isEmpty ? null : retry);
-        }
-        if (widget.redesigned) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _SavedLessonExpansion(
-                key: PageStorageKey((owner, jlptLevel)),
-                entries: data.entries,
-                onOpen: (entry) => _open(context, ref, entry),
-              ),
-              if (data.failedLessonIds.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _retry(context, retry),
-              ],
-            ],
-          );
         }
         final theme = Theme.of(context);
         return Padding(
@@ -121,26 +189,7 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
         );
       },
     );
-    if (!widget.redesigned) return saved ?? const SizedBox.shrink();
-
-    final target = _recommendation;
-    if (target == null && saved == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (target != null)
-            LessonContinueBanner(
-              target: target,
-              redesigned: true,
-              onTap: () => _openRecommended(context, owner, target),
-            ),
-          if (target != null && saved != null) const SizedBox(height: 8),
-          if (saved != null) saved,
-        ],
-      ),
-    );
+    return saved ?? const SizedBox.shrink();
   }
 
   RecommendedLessonTarget? get _recommendation {
@@ -197,6 +246,14 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
         !_scopeCurrent(owner) ||
         target.chapter.jlptLevel != jlptLevel) {
       return;
+    }
+    if (widget.redesigned) {
+      final catalogue = ref.read(chaptersProvider(jlptLevel));
+      if (catalogue.isLoading ||
+          catalogue.hasError ||
+          _recommendation?.lesson.id != target.lesson.id) {
+        return;
+      }
     }
     _opening = true;
     try {
@@ -263,10 +320,16 @@ class _SavedLessonExpansion extends StatelessWidget {
   const _SavedLessonExpansion({
     super.key,
     required this.entries,
+    required this.showStatus,
+    this.retry,
+    required this.status,
     required this.onOpen,
   });
 
   final List<SavedLessonEntry> entries;
+  final bool showStatus;
+  final VoidCallback? retry;
+  final Widget status;
   final ValueChanged<SavedLessonEntry> onOpen;
 
   @override
@@ -286,6 +349,23 @@ class _SavedLessonExpansion extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       side: border,
     );
+
+    if (retry != null && entries.isEmpty) {
+      return OutlinedButton(
+        onPressed: retry,
+        style: OutlinedButton.styleFrom(
+          shape: shape,
+          side: border,
+          backgroundColor: surface,
+          foregroundColor: foreground,
+          minimumSize: const Size(0, 48),
+        ).copyWith(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: HaruButtonStyles.pressOverlay(foreground),
+        ),
+        child: const Text('저장 위치 다시 확인'),
+      );
+    }
 
     final tile = ExpansionTile(
       minTileHeight: 48,
@@ -308,6 +388,7 @@ class _SavedLessonExpansion extends StatelessWidget {
         ),
       ),
       children: [
+        if (showStatus) status,
         for (final entry in entries) ...[
           Divider(height: 1, color: border.color),
           Padding(
@@ -357,6 +438,9 @@ class _SavedLessonExpansion extends StatelessWidget {
                       height: 1.4,
                       letterSpacing: -0.3,
                     ),
+                  ).copyWith(
+                    splashFactory: NoSplash.splashFactory,
+                    overlayColor: HaruButtonStyles.pressOverlay(foreground),
                   ),
                   onPressed: () => onOpen(entry),
                   icon: const Icon(LucideIcons.chevronRight, size: 14),

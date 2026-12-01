@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
 import '../../core/constants/sizes.dart';
 import '../../core/theme/text_theme.dart';
+import 'haru_button_styles.dart';
 
 class AppSegmentedTabs extends StatelessWidget {
   const AppSegmentedTabs({
@@ -77,7 +78,12 @@ class AppSegmentedTabs extends StatelessWidget {
   Widget _tab(ThemeData theme, BorderRadius radius, int index) {
     final colors = theme.colorScheme;
     final selected = index == selectedIndex;
-    final label = Text(labels[index], textAlign: TextAlign.center);
+    final foreground = compact && theme.brightness == Brightness.light
+        ? AppColors.redesignForeground
+        : selected
+            ? colors.onSurface
+            : colors.onSurfaceVariant;
+    final overlay = HaruButtonStyles.pressOverlay(foreground);
     return TextButton(
       key: tabKeys?[index],
       onPressed: () => onChanged(index),
@@ -89,11 +95,7 @@ class AppSegmentedTabs extends StatelessWidget {
         backgroundColor: selected && !compact
             ? colors.surfaceContainerLowest
             : Colors.transparent,
-        foregroundColor: compact && theme.brightness == Brightness.light
-            ? AppColors.redesignForeground
-            : selected
-                ? colors.onSurface
-                : colors.onSurfaceVariant,
+        foregroundColor: foreground,
         textStyle: compact
             ? TextStyle(
                 fontFamily: redesignFontFamily,
@@ -106,21 +108,32 @@ class AppSegmentedTabs extends StatelessWidget {
                 fontWeight: labelFontWeight ??
                     (selected ? FontWeight.w700 : FontWeight.w500),
               ),
+      ).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: compact
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : overlay,
+        foregroundBuilder: compact
+            ? (context, states, child) => Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: Color.alphaBlend(
+                      overlay.resolve(states) ?? Colors.transparent,
+                      selected
+                          ? colors.surfaceContainerLowest
+                          : Colors.transparent,
+                    ),
+                  ),
+                  child: child,
+                )
+            : null,
       ),
       child: Semantics(
         selected: selected,
         inMutuallyExclusiveGroup: true,
-        child: compact
-            ? Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: selected ? colors.surfaceContainerLowest : null,
-                ),
-                child: label,
-              )
-            : label,
+        child: Text(labels[index], textAlign: TextAlign.center),
       ),
     );
   }

@@ -13,6 +13,7 @@ import 'package:harukoto_mobile/features/home/data/models/user_profile_model.dar
 import 'package:harukoto_mobile/features/home/presentation/home_page.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/home_header.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/home_skeleton.dart';
+import 'package:harukoto_mobile/features/home/presentation/widgets/quick_start_card.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/streak_daily_card.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/notifications/data/models/notification_model.dart';
@@ -191,6 +192,87 @@ void main() {
               .selectedIndex,
           1);
     });
+
+    for (final hasMissions in [true, false]) {
+      testWidgets('keeps Kana and the chart stable with missions: $hasMissions',
+          (tester) async {
+        await tester.binding.setSurfaceSize(const Size(375, 1500));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        SharedPreferences.setMockInitialValues({'user_show_kana': true});
+        final prefs = await SharedPreferences.getInstance();
+        final dashboard = Completer<DashboardModel>();
+        final refresh = Completer<DashboardModel>();
+        final missions = Completer<List<MissionModel>>();
+        var dashboardRequests = 0;
+        final container = ProviderContainer(overrides: [
+          currentAccountIdProvider.overrideWithValue('test-account'),
+          currentAccountReaderProvider.overrideWithValue(() => 'test-account'),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          dashboardProvider.overrideWith(
+            (ref) =>
+                dashboardRequests++ == 0 ? dashboard.future : refresh.future,
+          ),
+          profileProvider.overrideWith((ref) async => const UserProfileModel(
+                nickname: '하루코토',
+                dailyGoal: 10,
+                showKana: true,
+                jlptLevel: 'N5',
+              )),
+          missionsProvider.overrideWith((ref) => missions.future),
+        ]);
+        try {
+          await tester.pumpWidget(UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: HomePage()),
+          ));
+          await tester.pumpAndSettle();
+          final quickStart = find.byType(QuickStartCard);
+          final chart = find.text('주간 학습');
+          final initialTop = tester.getTopLeft(quickStart).dy;
+          expect(find.text('가나 문자 학습'), findsOneWidget);
+
+          final ready = DashboardModel.fromJson({
+            'kanaProgress': {
+              'hiragana': {'learned': 1, 'total': 46},
+              'katakana': {'learned': 0, 'total': 46},
+            },
+          });
+          dashboard.complete(ready);
+          await tester.pumpAndSettle();
+          expect(find.text('1/92 학습 완료'), findsOneWidget);
+          expect(tester.getTopLeft(quickStart).dy, closeTo(initialTop, 1));
+
+          final beforeMissions = tester.getTopLeft(chart).dy;
+          missions.complete(hasMissions
+              ? [
+                  for (final type in ['correct', 'kana', 'quiz'])
+                    MissionModel.fromJson({
+                      'missionType': type,
+                      'currentCount': 2,
+                      'targetCount': 10,
+                    }),
+                ]
+              : []);
+          await tester.pumpAndSettle();
+          expect(tester.getTopLeft(chart).dy, closeTo(beforeMissions, 1));
+          if (!hasMissions) {
+            expect(find.text('오늘 진행할 미션이 없어요'), findsOneWidget);
+          }
+
+          container.invalidate(dashboardProvider);
+          await tester.pump();
+          expect(find.text('1/92 학습 완료'), findsOneWidget);
+          expect(tester.getTopLeft(quickStart).dy, closeTo(initialTop, 1));
+          refresh.complete(ready);
+          await tester.pumpAndSettle();
+          expect(tester.getTopLeft(quickStart).dy, closeTo(initialTop, 1));
+          expect(tester.getTopLeft(chart).dy, closeTo(beforeMissions, 1));
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          container.dispose();
+        }
+      });
+    }
 
     testWidgets('shows error state when providers fail with no data',
         (tester) async {

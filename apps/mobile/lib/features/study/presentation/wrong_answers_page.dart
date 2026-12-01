@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/theme/text_theme.dart';
@@ -27,10 +28,14 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(ref.read(wrongAnswersProvider.notifier).refresh());
+    ref.listenManual(currentAccountIdProvider, (_, owner) {
+      _search.clear();
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      // Account-dependent providers may still be invalidating in this callback.
+      scheduleMicrotask(() => _refreshFor(owner));
     });
+    final owner = ref.read(currentAccountIdProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshFor(owner));
   }
 
   @override
@@ -41,13 +46,26 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
   }
 
   Future<void> _saveToWordbook(WrongEntryModel entry) async {
+    final owner = ref.read(currentAccountReaderProvider)();
     final saved =
         await ref.read(wrongAnswersProvider.notifier).saveToWordbook(entry);
-    if (!mounted || saved) return;
+    if (!mounted ||
+        saved ||
+        ref.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('단어장에 저장하지 못했습니다')),
     );
+  }
+
+  void _refreshFor(String? owner) {
+    if (mounted &&
+        owner != null &&
+        ref.read(currentAccountReaderProvider)() == owner) {
+      unawaited(ref.read(wrongAnswersProvider.notifier).refresh());
+    }
   }
 
   void _fromTop(Future<void> Function() action) {
@@ -57,7 +75,12 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
   }
 
   void _startReviewQuiz(WrongAnswersSummary summary) {
-    if (summary.remaining <= 0) return;
+    final owner = ref.read(currentAccountIdProvider);
+    if (summary.remaining <= 0 ||
+        owner == null ||
+        ref.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
     final level = ref.read(userPreferencesProvider).jlptLevel;
     openQuizPageForSession(
       context,
@@ -83,7 +106,11 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
     final foreground = theme.brightness == Brightness.light
         ? AppColors.redesignForeground
         : theme.colorScheme.onSurface;
-    final wrongAnswers = ref.watch(wrongAnswersProvider);
+    final owner = ref.watch(currentAccountIdProvider);
+    final isCurrent =
+        owner != null && ref.watch(currentAccountReaderProvider)() == owner;
+    final snapshot = ref.watch(wrongAnswersProvider);
+    final wrongAnswers = isCurrent ? snapshot : const WrongAnswersState();
     final controller = ref.read(wrongAnswersProvider.notifier);
     ref.listen(
       wrongAnswersProvider.select((state) => state.supportsSearchAndStatus),
@@ -91,6 +118,18 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
         if (previous == true && !supported) _search.clear();
       },
     );
+    ref.listen(wrongAnswersProvider, (_, state) {
+      if (state.error == null || !state.hasResult) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('오답노트를 갱신하지 못했어요.'),
+          action: SnackBarAction(
+            label: '다시 시도',
+            onPressed: () => unawaited(controller.refresh()),
+          ),
+        ),
+      );
+    });
 
     return Scaffold(
       appBar: AppBar(

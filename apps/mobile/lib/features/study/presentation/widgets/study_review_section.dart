@@ -12,6 +12,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_skeleton.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/review_summary_model.dart';
 import '../../providers/lesson_pilot_telemetry_provider.dart';
@@ -72,6 +73,10 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
         widget.jlptLevel != level) {
       return;
     }
+    final current = ref.read(reviewSummaryProvider(level));
+    if (current.isLoading || current.hasError || current.value != summary) {
+      return;
+    }
     setState(() => _opening = true);
     try {
       ref.read(lessonPilotTelemetryProvider).trackReviewCtaClicked(
@@ -108,9 +113,29 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
     final level = widget.jlptLevel;
     final owner = ref.watch(currentAccountIdProvider);
     final review = ref.watch(reviewSummaryProvider(widget.jlptLevel));
-    // Retained AsyncValue data/errors belong to the previous read while a new
-    // request is pending. Never let them launch a quiz or imply zero due items.
-    if (!_isCurrent(owner) || review.isLoading) {
+    final retained =
+        widget.redesigned && review.isRefreshing && review.hasValue;
+    if (!_isCurrent(owner) || (review.isLoading && !retained)) {
+      if (widget.redesigned) {
+        return Semantics(
+          label: '복습 현황 불러오는 중',
+          child: ExcludeSemantics(
+            child: _panel(
+                context,
+                const [
+                  AppSkeletonBlock(width: 128, height: 20),
+                  SizedBox(height: 8),
+                  AppSkeletonBlock(width: 205, height: 13),
+                  SizedBox(height: 17),
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppSkeletonBlock(height: 42, radius: 24),
+                  ),
+                ],
+                loading: true),
+          ),
+        );
+      }
       return _panel(context, const [
         Text('복습 현황을 불러오고 있어요.'),
         SizedBox(height: 12),
@@ -155,6 +180,24 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
     final hasBoth = summary.wordDue > 0 && summary.grammarDue > 0;
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
+    final actions = [
+      if (summary.wordDue > 0)
+        _categoryButton(context,
+            owner: owner,
+            summary: summary,
+            label: '단어',
+            quizType: 'VOCABULARY',
+            due: summary.wordDue,
+            refreshing: review.isLoading),
+      if (summary.grammarDue > 0)
+        _categoryButton(context,
+            owner: owner,
+            summary: summary,
+            label: '문법',
+            quizType: 'GRAMMAR',
+            due: summary.grammarDue,
+            refreshing: review.isLoading),
+    ];
     return _panel(
         context,
         [
@@ -172,9 +215,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             Transform.translate(
               offset: const Offset(0, 1),
               child: Text(
-                hasBoth
-                    ? '단어와 문법을 골라 한 번에 최대 10개씩 복습해요.'
-                    : '학습한 내용을 복습하고, 실력을 키워봐요!',
+                hasBoth ? '복습할 유형을 골라보세요.' : '학습한 내용을 복습하고, 실력을 키워봐요!',
                 style: HaruTypography.krBody3.copyWith(
                   color: light
                       ? _secondaryText
@@ -195,21 +236,26 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             const Text('단어와 문법을 골라 한 번에 최대 10개씩 복습해요.'),
             const SizedBox(height: 16),
           ],
-          if (summary.wordDue > 0)
-            _categoryButton(context,
-                owner: owner,
-                summary: summary,
-                label: '단어',
-                quizType: 'VOCABULARY',
-                due: summary.wordDue),
-          if (hasBoth) SizedBox(height: widget.redesigned ? 8 : 10),
-          if (summary.grammarDue > 0)
-            _categoryButton(context,
-                owner: owner,
-                summary: summary,
-                label: '문법',
-                quizType: 'GRAMMAR',
-                due: summary.grammarDue),
+          if (widget.redesigned && hasBoth)
+            LayoutBuilder(builder: (context, constraints) {
+              if (constraints.maxWidth >= 286 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 16) {
+                return Row(children: [
+                  Expanded(child: actions.first),
+                  const SizedBox(width: 8),
+                  Expanded(child: actions.last),
+                ]);
+              }
+              return Column(children: [
+                actions.first,
+                const SizedBox(height: 8),
+                actions.last,
+              ]);
+            })
+          else ...[
+            actions.first,
+            if (hasBoth) ...[const SizedBox(height: 10), actions.last],
+          ],
         ],
         breakdown: widget.redesigned ? breakdown : null);
   }
@@ -223,19 +269,21 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
       required ReviewSummaryModel summary,
       required String label,
       required String quizType,
-      required int due}) {
+      required int due,
+      required bool refreshing}) {
     final batch = math.min(due, 10);
     final level = widget.jlptLevel;
     final brightness = Theme.of(context).brightness;
-    final buttonLabel =
-        widget.redesigned && (summary.wordDue <= 0 || summary.grammarDue <= 0)
-            ? '복습 시작'
-            : '$label 최대 $batch개 복습';
+    final buttonLabel = widget.redesigned
+        ? summary.wordDue > 0 && summary.grammarDue > 0
+            ? '$label 복습'
+            : '복습 시작'
+        : '$label 최대 $batch개 복습';
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
         key: ValueKey('review-category-$quizType'),
-        onPressed: _opening
+        onPressed: _opening || refreshing
             ? null
             : () => unawaited(_openReview(
                 owner: owner,
@@ -263,7 +311,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
   }
 
   Widget _panel(BuildContext context, List<Widget> children,
-      {String? breakdown}) {
+      {String? breakdown, bool loading = false}) {
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
     final header = widget.redesigned
@@ -275,6 +323,8 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             children: [
               Image.asset('assets/icons/figma-study-review.png',
                   width: 40, height: 40, excludeFromSemantics: true),
+              if (loading)
+                const AppSkeletonBlock(width: 128, height: 27, radius: 20),
               if (breakdown != null)
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -345,6 +395,15 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             ),
             child: content,
           );
-    return Semantics(container: true, liveRegion: true, child: panel);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: widget.redesigned
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 191),
+              child: panel,
+            )
+          : panel,
+    );
   }
 }

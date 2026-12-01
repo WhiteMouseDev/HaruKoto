@@ -17,7 +17,6 @@ import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_sheet.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_start_button.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
-import 'package:harukoto_mobile/shared/widgets/app_error_retry.dart';
 import 'package:harukoto_mobile/shared/widgets/app_sheet_handle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -73,6 +72,43 @@ void main() {
     });
   }
 
+  testWidgets('word preview keeps sheet bounds through loading and retry',
+      (tester) async {
+    final initial = Completer<SmartPreviewModel>();
+    final scenario = _Scenario()..nextResponse = initial.future;
+    final container = await _pumpSheet(
+      tester,
+      scenario,
+      viewport: const Size(375, 812),
+    );
+    try {
+      final sheet = find.byType(TodayStudySheet);
+      final bounds = tester.getRect(sheet);
+      expect(find.text('학습 준비 중'), findsOneWidget);
+      expect(_start(tester).onStart, isNull);
+
+      initial.completeError(StateError('preview unavailable'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheet), bounds);
+      expect(find.text('다시 시도'), findsOneWidget);
+
+      final response = Completer<SmartPreviewModel>();
+      scenario.nextResponse = response.future;
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheet), bounds);
+      expect(_start(tester).onStart, isNull);
+
+      response.complete(_preview(goal: 20));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheet), bounds);
+      expect(_start(tester).onStart, isNotNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+    }
+  });
+
   testWidgets('small sheet scrolls to the live grammar recommendation',
       (tester) async {
     final scenario = _Scenario()
@@ -122,8 +158,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(scenario.previewCalls, 2);
-      expect(find.byType(TodayStudyStartButton), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('학습 준비 중'), findsOneWidget);
+      expect(_start(tester).onStart, isNull);
+      expect(_start(tester).totalCount, 12);
       refreshed.complete(_preview(goal: 30, completed: 8));
       await tester.pumpAndSettle();
       expect(_start(tester).totalCount, 22);
@@ -179,13 +216,15 @@ void main() {
       scenario.now = DateTime.utc(2026, 10, 30, 15);
       container.read(studyDateProvider.notifier).refresh();
       await tester.pump();
-      expect(find.byType(TodayStudyStartButton), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('학습 준비 중'), findsOneWidget);
+      expect(_start(tester).onStart, isNull);
+      expect(_start(tester).totalCount, 0);
       nextDay
           .completeError(StateError('synthetic unavailable new-day preview'));
       await tester.pumpAndSettle();
-      expect(find.byType(TodayStudyStartButton), findsNothing);
-      expect(find.byType(AppErrorRetry), findsOneWidget);
+      expect(find.text('학습 정보를 불러오지 못했어요'), findsOneWidget);
+      expect(find.text('다시 시도'), findsOneWidget);
+      expect(_start(tester).totalCount, 0);
       scenario.nextResponse = Future.value(_preview(goal: 20, completed: 0));
       await tester.tap(find.text('다시 시도'));
       await tester.pumpAndSettle();
@@ -264,7 +303,9 @@ void main() {
       expect(scenario.savedCategories, [DailyGoalCategory.grammar]);
       expect(container.read(userPreferencesProvider).dailyGoal, 20);
       expect(scenario.previewCalls, 2);
-      expect(find.byType(TodayStudyStartButton), findsNothing);
+      expect(find.text('학습 준비 중'), findsOneWidget);
+      expect(_start(tester).onStart, isNull);
+      expect(_start(tester).totalCount, 7);
       refreshed.complete(_preview(goal: 30));
       await tester.pumpAndSettle();
       expect(find.text('하루 목표 30개'), findsOneWidget);
@@ -284,8 +325,9 @@ void main() {
       scenario.account = 'account-b';
       container.invalidate(currentAccountIdProvider);
       await tester.pumpAndSettle();
-      expect(find.byType(TodayStudyStartButton), findsNothing);
-      expect(find.byType(AppErrorRetry), findsOneWidget);
+      expect(find.text('계정이 변경되어 다시 열어주세요'), findsOneWidget);
+      expect(find.text('닫기'), findsOneWidget);
+      expect(_start(tester).totalCount, 0);
     } finally {
       await tester.pumpWidget(const SizedBox());
       container.dispose();
@@ -336,7 +378,10 @@ Future<ProviderContainer> _pumpSheet(
         child: child!,
       ),
       home: Scaffold(
-        body: TodayStudySheet(jlptLevel: 'N5', category: category),
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: TodayStudySheet(jlptLevel: 'N5', category: category),
+        ),
       ),
     ),
   ));

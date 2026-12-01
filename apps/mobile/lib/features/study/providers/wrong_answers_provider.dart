@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../../core/auth/current_account_provider.dart';
 import '../data/models/word_entry_model.dart';
 import 'study_provider.dart';
 
 class WrongAnswersState {
   const WrongAnswersState({
     this.loading = true,
+    this.hasResult = false,
     this.entries = const [],
     this.summary,
     this.total = 0,
@@ -26,6 +28,7 @@ class WrongAnswersState {
   static const _unchanged = Object();
 
   final bool loading;
+  final bool hasResult;
   final List<WrongEntryModel> entries;
   final WrongAnswersSummary? summary;
   final int total;
@@ -44,6 +47,7 @@ class WrongAnswersState {
 
   WrongAnswersState copyWith({
     bool? loading,
+    bool? hasResult,
     List<WrongEntryModel>? entries,
     Object? summary = _unchanged,
     int? total,
@@ -59,6 +63,7 @@ class WrongAnswersState {
   }) {
     return WrongAnswersState(
       loading: loading ?? this.loading,
+      hasResult: hasResult ?? this.hasResult,
       entries: entries ?? this.entries,
       summary: identical(summary, _unchanged)
           ? this.summary
@@ -78,6 +83,14 @@ class WrongAnswersState {
       savedWords: savedWords ?? this.savedWords,
     );
   }
+
+  WrongAnswersState withoutResults() => copyWith(
+        hasResult: false,
+        entries: const [],
+        total: 0,
+        totalPages: 1,
+        expandedId: null,
+      );
 }
 
 class WrongAnswersController extends Notifier<WrongAnswersState> {
@@ -85,9 +98,11 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
 
   int _requestSerial = 0;
   Timer? _searchTimer;
+  String? _owner;
 
   @override
   WrongAnswersState build() {
+    _owner = ref.watch(currentAccountIdProvider);
     ref.onDispose(() {
       _searchTimer?.cancel();
       _requestSerial++;
@@ -98,6 +113,8 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
   Future<void> refresh() => _load(state);
 
   Future<void> _load(WrongAnswersState next) async {
+    final owner = _owner;
+    if (!_isCurrentAccount(owner)) return;
     _searchTimer?.cancel();
     _searchTimer = null;
     final requestId = ++_requestSerial;
@@ -110,9 +127,10 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
             search: next.search,
             status: next.status,
           );
-      if (!_isCurrent(requestId)) return;
+      if (!_isCurrent(requestId, owner)) return;
       state = state.copyWith(
         loading: false,
+        hasResult: true,
         entries: data.entries,
         summary: data.summary,
         total: data.total,
@@ -122,7 +140,7 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
         status: data.supportsSearchAndStatus ? null : WrongAnswerStatus.all,
       );
     } catch (error, stackTrace) {
-      if (!_isCurrent(requestId)) return;
+      if (!_isCurrent(requestId, owner)) return;
       unawaited(Sentry.captureException(error, stackTrace: stackTrace));
       state = state.copyWith(
         loading: false,
@@ -131,10 +149,21 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
     }
   }
 
-  bool _isCurrent(int requestId) => ref.mounted && requestId == _requestSerial;
+  bool _isCurrentAccount(String? owner) =>
+      ref.mounted &&
+      owner != null &&
+      owner == _owner &&
+      ref.read(currentAccountReaderProvider)() == owner;
+
+  bool _isCurrent(int requestId, String? owner) =>
+      requestId == _requestSerial && _isCurrentAccount(owner);
 
   void changeSearch(String search) {
-    if (!state.supportsSearchAndStatus || state.search == search) return;
+    if (!_isCurrentAccount(_owner) ||
+        !state.supportsSearchAndStatus ||
+        state.search == search) {
+      return;
+    }
     if (state.search.trim() == search.trim()) {
       state = state.copyWith(search: search);
       return;
@@ -142,62 +171,53 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
     _searchTimer?.cancel();
     _requestSerial++;
     _searchTimer = Timer(_searchDebounce, () => unawaited(refresh()));
-    state = state.copyWith(
-      search: search,
-      page: 1,
-      expandedId: null,
-      loading: true,
-      error: null,
-    );
+    state = state.withoutResults().copyWith(
+          search: search,
+          page: 1,
+          loading: true,
+          error: null,
+        );
   }
 
   Future<void> changeStatus(WrongAnswerStatus status) async {
     if (!state.supportsSearchAndStatus || state.status == status) return;
-    await _load(state.copyWith(status: status, page: 1, expandedId: null));
+    await _load(state.withoutResults().copyWith(status: status, page: 1));
   }
 
   Future<void> clearFilters() async {
     if (state.search.isEmpty && state.status == WrongAnswerStatus.all) return;
-    await _load(state.copyWith(
-      search: '',
-      status: WrongAnswerStatus.all,
-      page: 1,
-      expandedId: null,
-    ));
+    await _load(state.withoutResults().copyWith(
+          search: '',
+          status: WrongAnswerStatus.all,
+          page: 1,
+        ));
   }
 
   Future<void> changeSort(String sort) async {
     if (state.sort == sort) return;
-    await _load(state.copyWith(
-      sort: sort,
-      page: 1,
-      expandedId: null,
-    ));
+    await _load(state.withoutResults().copyWith(sort: sort, page: 1));
   }
 
   Future<void> previousPage() async {
     if (state.loading || state.page <= 1) return;
-    await _load(state.copyWith(
-      page: state.page - 1,
-      expandedId: null,
-    ));
+    await _load(state.withoutResults().copyWith(page: state.page - 1));
   }
 
   Future<void> nextPage() async {
     if (state.loading || state.page >= state.totalPages) return;
-    await _load(state.copyWith(
-      page: state.page + 1,
-      expandedId: null,
-    ));
+    await _load(state.withoutResults().copyWith(page: state.page + 1));
   }
 
   void toggleExpanded(String id) {
+    if (!_isCurrentAccount(_owner)) return;
     state = state.copyWith(
       expandedId: state.expandedId == id ? null : id,
     );
   }
 
   Future<bool> saveToWordbook(WrongEntryModel entry) async {
+    final owner = _owner;
+    if (!_isCurrentAccount(owner)) return false;
     if (state.savedWords.contains(entry.vocabularyId)) return true;
 
     try {
@@ -207,6 +227,7 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
             meaningKo: entry.meaningKo,
             source: 'QUIZ',
           );
+      if (!_isCurrentAccount(owner)) return false;
       state = state.copyWith(
         savedWords: Set.unmodifiable({
           ...state.savedWords,

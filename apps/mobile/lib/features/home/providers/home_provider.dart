@@ -41,6 +41,18 @@ final profileProvider = FutureProvider.autoDispose<UserProfileModel>((ref) {
   });
 });
 
-final missionsProvider = FutureProvider.autoDispose<List<MissionModel>>((ref) {
-  return ref.watch(homeRepositoryProvider).fetchTodayMissions();
+final missionsProvider =
+    FutureProvider.autoDispose<List<MissionModel>>((ref) async {
+  final owner = ref.watch(currentAccountIdProvider);
+  final date = ref.watch(studyDateProvider);
+  if (owner == null || ref.read(currentAccountReaderProvider)() != owner) {
+    return const [];
+  }
+  final missions = await ref.watch(homeRepositoryProvider).fetchTodayMissions();
+  if (!ref.mounted ||
+      ref.read(currentAccountReaderProvider)() != owner ||
+      ref.read(studyDateProvider) != date) {
+    throw const ApiException(message: '오늘의 미션을 다시 확인해주세요.');
+  }
+  return missions;
 });

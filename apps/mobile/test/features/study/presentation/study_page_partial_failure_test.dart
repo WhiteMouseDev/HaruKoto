@@ -339,6 +339,56 @@ void main() {
     }
   });
   group('StudyPage independent lesson retry', () {
+    for (final grammarDue in [0, 2]) {
+      testWidgets(
+          'study route stays in place across separately delayed reads (grammar=$grammarDue)',
+          (tester) async {
+        await tester.binding.setSurfaceSize(const Size(375, 812));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var review = Completer<ReviewSummaryModel>();
+        var chapters = Completer<ChapterListModel>();
+        final summary = ReviewSummaryModel(
+            wordDue: 10,
+            grammarDue: grammarDue,
+            totalDue: 10 + grammarDue,
+            wordNew: 0,
+            grammarNew: 0);
+        final catalogue = _lessonData('이름을 쓰세요');
+        final fixture = await _pump(
+          tester,
+          showKana: false,
+          dashboard: () async => _dashboard(),
+          reviewRead: () => review.future,
+          chapterRead: (_) => chapters.future,
+        );
+        final heading = find.text('학습 노선');
+        double y() => tester.getTopLeft(heading).dy;
+        final start = y();
+        review.complete(summary);
+        await _lessonFrames(tester);
+        expect(y(), closeTo(start, 2));
+        chapters.complete(catalogue);
+        await _lessonFrames(tester);
+        final loadedY = y();
+        expect(loadedY, closeTo(start, 2));
+        expect(find.text('이름을 쓰세요'), findsOneWidget);
+        expect(find.text('이 기기에 저장된 레슨'), findsOneWidget);
+
+        review = Completer<ReviewSummaryModel>();
+        chapters = Completer<ChapterListModel>();
+        fixture.container.invalidate(reviewSummaryProvider('N5'));
+        fixture.container.invalidate(chaptersProvider('N5'));
+        await _lessonFrames(tester);
+        expect(y(), loadedY);
+        expect(find.text('이름을 쓰세요'), findsOneWidget);
+        expect(find.text('단어 10개 · 문법 $grammarDue개'), findsOneWidget);
+        review.complete(summary);
+        chapters.complete(catalogue);
+        await _lessonFrames(tester);
+        expect(y(), loadedY);
+      });
+    }
+
     testWidgets('first error is Korean and independent retry recovers once',
         (tester) async {
       final pending = Completer<ChapterListModel>();
@@ -351,7 +401,7 @@ void main() {
       expect(find.text('레슨을 불러오지 못했어요.'), findsOneWidget);
       expect(find.text('서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
       expect(find.text('레슨을 준비하고 있어요'), findsNothing);
-      expect(find.text('단어 최대 2개 복습'), findsOneWidget);
+      expect(find.text('단어 복습'), findsOneWidget);
       final oldRetry = tester.widget<OutlinedButton>(_lessonRetry).onPressed!;
       oldRetry();
       oldRetry();
@@ -372,7 +422,7 @@ void main() {
     });
 
     testWidgets(
-        'refresh pending/error hides stale lesson actions until recovery',
+        'refresh keeps the recommendation in place but blocks a pending action',
         (tester) async {
       var reads = 0;
       final pending = Completer<ChapterListModel>();
@@ -386,11 +436,20 @@ void main() {
             return Future.value(_lessonData('현재 레슨'));
           });
       expect(find.text('이전 레슨'), findsOneWidget);
+      final route = find.text('학습 노선');
+      final loadedY = tester.getTopLeft(route).dy;
+      final action = tester
+          .widget<FilledButton>(
+              find.byKey(const ValueKey('lesson-continue-action')))
+          .onPressed!;
       f.container.invalidate(chaptersProvider('N5'));
       await _lessonFrames(tester);
-      expect(find.byType(LessonStationListSkeleton), findsOneWidget);
-      expect(find.text('이전 레슨'), findsNothing);
-      expect(find.text('시작하기'), findsNothing);
+      expect(find.byType(LessonStationListSkeleton), findsNothing);
+      expect(find.text('이전 레슨'), findsOneWidget);
+      expect(tester.getTopLeft(route).dy, loadedY);
+      action();
+      await tester.pump();
+      expect(f.repository.detailReads, isEmpty);
       pending.completeError(_transportError());
       await _lessonFrames(tester);
       expect(find.text('레슨을 불러오지 못했어요.'), findsOneWidget);
@@ -630,6 +689,13 @@ Future<_Fixture> _pump(
   _Identity? identity,
   bool allowLevelChange = false,
 }) async {
+  if (tester.view.physicalSize / tester.view.devicePixelRatio ==
+      const Size(800, 600)) {
+    tester.view.physicalSize = const Size(375, 970);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
   SharedPreferences.setMockInitialValues({
     'user_show_kana': showKana,
     'user_jlpt_level': 'N5',

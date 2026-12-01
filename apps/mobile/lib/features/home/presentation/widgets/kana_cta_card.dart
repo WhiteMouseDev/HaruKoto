@@ -6,21 +6,30 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/services/haptic_service.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_progress_bar.dart';
+import '../../../../shared/widgets/app_skeleton.dart';
 import '../../data/models/dashboard_model.dart';
 
 class KanaCtaCard extends StatelessWidget {
-  final KanaProgressData kanaProgress;
+  final KanaProgressData? kanaProgress;
+  final bool isLoading;
 
-  const KanaCtaCard({super.key, required this.kanaProgress});
+  const KanaCtaCard({
+    super.key,
+    required this.kanaProgress,
+    this.isLoading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final data = kanaProgress;
     final totalLearned =
-        kanaProgress.hiragana.learned + kanaProgress.katakana.learned;
+        data == null ? 0 : data.hiragana.learned + data.katakana.learned;
     final totalChars =
-        kanaProgress.hiragana.total + kanaProgress.katakana.total;
-    final progress = totalChars > 0 ? totalLearned / totalChars : 0.0;
+        data == null ? 0 : data.hiragana.total + data.katakana.total;
+    final captionStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSizes.pageHorizontal),
@@ -56,17 +65,39 @@ class KanaCtaCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    '$totalLearned/$totalChars 학습 완료',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  if (isLoading)
+                    Semantics(
+                      label: '가나 학습 기록을 불러오는 중',
+                      child: Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [
+                          ExcludeSemantics(
+                            child: Opacity(
+                              opacity: 0,
+                              child: Text('히라가나 · 가타카나', style: captionStyle),
+                            ),
+                          ),
+                          const AppSkeletonBlock(width: 96, height: 10),
+                        ],
+                      ),
+                    )
+                  else
+                    Text(
+                      totalChars > 0
+                          ? '$totalLearned/$totalChars 학습 완료'
+                          : '히라가나 · 가타카나',
+                      style: captionStyle,
                     ),
-                  ),
                   const SizedBox(height: 8),
-                  AppProgressBar(
-                    value: progress,
-                    backgroundColor: AppColors.sakuraTrack,
-                  ),
+                  if (totalChars > 0)
+                    AppProgressBar(
+                      value: totalLearned / totalChars,
+                      backgroundColor: AppColors.sakuraTrack,
+                    )
+                  else if (isLoading)
+                    const AppSkeletonBlock(height: AppSizes.progressHeight)
+                  else
+                    const SizedBox(height: AppSizes.progressHeight),
                 ],
               ),
             ),

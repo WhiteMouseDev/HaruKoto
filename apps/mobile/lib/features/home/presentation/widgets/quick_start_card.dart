@@ -183,19 +183,21 @@ class _QuickStartCardState extends ConsumerState<QuickStartCard> {
                   padding: const EdgeInsets.only(bottom: 9),
                   child: Column(
                     children: [
-                      if (reviewCount != null || preview?.isLoading == true)
+                      if (preview != null)
                         _StudyDetailRow(
                           iconAsset: 'assets/icons/figma-home-review.png',
                           label: '복습할 문제',
                           labelColor: secondary,
-                          value: reviewCount == null
+                          value: preview.isLoading
                               ? Semantics(
                                   label: '복습할 문제를 불러오는 중',
                                   child: const AppSkeletonBlock(
                                       width: 48, height: 12),
                                 )
                               : Text(
-                                  '$reviewCount문제',
+                                  reviewCount == null
+                                      ? '확인 필요'
+                                      : '$reviewCount문제',
                                   style: _studyText(14,
                                       color: secondary, height: 1.5),
                                   textAlign: TextAlign.end,
@@ -261,6 +263,9 @@ class _QuickStartCardState extends ConsumerState<QuickStartCard> {
                 minimumSize: const Size(48, 48),
                 iconAlignment: IconAlignment.end,
                 textStyle: _studyText(13, weight: FontWeight.w500),
+                splashFactory: NoSplash.splashFactory,
+              ).copyWith(
+                overlayColor: HaruButtonStyles.pressOverlay(foreground),
               ),
               label: const Text('오답노트 확인하기'),
               icon: SizedBox.square(
@@ -436,6 +441,8 @@ class _StudyDetailRow extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('quick-start-edit-goal'),
         onTap: onEdit,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: HaruButtonStyles.pressOverlay(labelColor),
         child: goalRegion,
       ),
     );

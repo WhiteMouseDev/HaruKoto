@@ -6,6 +6,8 @@ import '../../../../core/auth/current_account_provider.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/app_skeleton.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/saved_quiz_model.dart';
 import '../../providers/saved_quiz_provider.dart';
 import '../quiz_launch.dart';
@@ -29,17 +31,27 @@ class SavedQuizSection extends ConsumerWidget {
     final owner = ref.watch(currentAccountIdProvider);
     final entries = ref.watch(savedQuizListProvider);
     if (!_accountCurrent(ref, owner)) return const SizedBox.shrink();
-    final data = entries.asData?.value;
+    final data = entries.value;
     final current = data?.accountId == owner ? data : null;
+    final error = current?.error ??
+        (entries.hasError ? savedQuizLoadError(entries.error) : null);
     if (current != null &&
-        (compact || redesigned && !current.refreshing) &&
+        (compact || redesigned) &&
         current.sessions.isEmpty &&
         current.nextCursor == null &&
-        current.error == null) {
+        error == null) {
       return const SizedBox.shrink();
     }
     final showAll = TextButton(
       key: const ValueKey('saved-quizzes-show-all'),
+      style: redesigned
+          ? ButtonStyle(
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: HaruButtonStyles.pressOverlay(
+                Theme.of(context).colorScheme.onSurface,
+              ),
+            )
+          : null,
       onPressed: () async {
         if (!_accountCurrent(ref, owner)) return;
         await Navigator.of(context, rootNavigator: true).push<void>(
@@ -74,6 +86,8 @@ class SavedQuizSection extends ConsumerWidget {
                 const SizedBox(height: 8),
               ],
               _SavedQuizTile(
+                key: ValueKey(current.sessions.first.id),
+                owner: owner,
                 session: current.sessions.first,
                 compact: compact,
                 redesigned: redesigned,
@@ -83,20 +97,18 @@ class SavedQuizSection extends ConsumerWidget {
             if (redesigned &&
                 (current.sessions.isNotEmpty || current.nextCursor != null))
               Align(alignment: Alignment.centerRight, child: showAll),
-            if (redesigned && current.refreshing)
-              const LinearProgressIndicator(
-                semanticsLabel: '저장된 퀴즈 새로 확인 중',
-              ),
-            if (current.error != null)
+            if (error != null)
               _SavedQuizError(
-                error: current.error!,
+                error: error,
                 retry: () => ref.read(savedQuizListProvider.notifier).refresh(),
               ),
-          ] else if (entries.hasError)
+          ] else if (error != null)
             _SavedQuizError(
-              error: savedQuizLoadError(entries.error),
+              error: error,
               retry: () => ref.invalidate(savedQuizListProvider),
             )
+          else if (redesigned)
+            const _PracticeResumeSkeleton()
           else
             const LinearProgressIndicator(semanticsLabel: '저장된 퀴즈 확인 중'),
         ],
@@ -112,7 +124,7 @@ class SavedQuizListPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final owner = ref.watch(currentAccountIdProvider);
     final entries = ref.watch(savedQuizListProvider);
-    final data = entries.asData?.value;
+    final data = entries.value;
     final current = data?.accountId == owner ? data : null;
     return Scaffold(
       appBar: AppBar(title: const Text('저장된 퀴즈 전체 보기')),
@@ -135,13 +147,14 @@ class SavedQuizListPage extends ConsumerWidget {
                         padding: EdgeInsets.only(bottom: 12),
                         child: Text('현재 서버에서 확인할 수 있는 최근 퀴즈를 표시해요.'),
                       ),
-                    if (current.refreshing)
-                      const LinearProgressIndicator(
-                          semanticsLabel: '저장된 퀴즈 새로 확인 중'),
                     for (final session in current.sessions)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: _SavedQuizTile(session: session),
+                        child: _SavedQuizTile(
+                          key: ValueKey(session.id),
+                          owner: owner,
+                          session: session,
+                        ),
                       ),
                     if (current.sessions.isEmpty && current.nextCursor == null)
                       const Padding(
@@ -187,14 +200,19 @@ class SavedQuizListPage extends ConsumerWidget {
 }
 
 bool _accountCurrent(WidgetRef ref, String? owner) =>
-    owner != null && ref.read(currentAccountReaderProvider)() == owner;
+    owner != null &&
+    ref.read(currentAccountIdProvider) == owner &&
+    ref.read(currentAccountReaderProvider)() == owner;
 
 class _SavedQuizTile extends ConsumerStatefulWidget {
   const _SavedQuizTile({
+    super.key,
+    required this.owner,
     required this.session,
     this.compact = false,
     this.redesigned = false,
   });
+  final String? owner;
   final SavedQuizModel session;
   final bool compact;
   final bool redesigned;
@@ -207,11 +225,16 @@ class _SavedQuizTileState extends ConsumerState<_SavedQuizTile> {
   bool _opening = false;
 
   Future<void> _open() async {
-    final owner = ref.read(currentAccountIdProvider);
+    final owner = widget.owner;
     if (_opening || !_accountCurrent(ref, owner)) return;
+    final current = ref.read(savedQuizListProvider).value;
+    if (current == null || current.accountId != owner) return;
+    final session = current.sessions
+        .where((session) => session.id == widget.session.id)
+        .firstOrNull;
+    if (session == null) return;
     setState(() => _opening = true);
     try {
-      final session = widget.session;
       if (!session.canResume) {
         await showQuizResumeUnavailable(context,
             legacy: session.resumeStatus == 'legacy_unavailable');
@@ -437,6 +460,11 @@ class _PracticeResumeCard extends StatelessWidget {
           fontWeight: FontWeight.w500,
           letterSpacing: -0.325,
         ),
+      ).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: HaruButtonStyles.pressOverlay(
+          light ? AppColors.sakuraOn : theme.colorScheme.onPrimary,
+        ),
       ),
       child: Text(
         actionLabel,
@@ -447,6 +475,78 @@ class _PracticeResumeCard extends StatelessWidget {
       ),
     );
 
+    return _PracticeResumeSurface(description: description, action: action);
+  }
+}
+
+class _PracticeResumeSkeleton extends StatelessWidget {
+  const _PracticeResumeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context);
+    return Semantics(
+      label: '저장된 퀴즈 확인 중',
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PracticeResumeSurface(
+            description: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: scale.scale(18) * 1.4,
+                  child: const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppSkeletonBlock(width: 144, height: 14),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: scale.scale(13) * 1.5 + 4,
+                  child: const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppSkeletonBlock(width: 106, height: 11),
+                  ),
+                ),
+              ],
+            ),
+            action: const SizedBox(
+              width: 84,
+              height: 48,
+              child: Center(
+                child: AppSkeletonBlock(width: 84, height: 36, radius: 18),
+              ),
+            ),
+          ),
+          const SizedBox(
+            height: 48,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: AppSkeletonBlock(width: 56, height: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PracticeResumeSurface extends StatelessWidget {
+  const _PracticeResumeSurface({
+    required this.description,
+    required this.action,
+  });
+
+  final Widget description;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
     return Container(
       constraints: const BoxConstraints(minHeight: 83),
       padding: const EdgeInsets.all(16),

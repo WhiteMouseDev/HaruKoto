@@ -5,6 +5,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../../../shared/widgets/pagination_footer.dart';
 import '../../data/models/word_entry_model.dart';
 import '../../providers/wrong_answers_provider.dart';
@@ -42,7 +43,7 @@ class WrongAnswersContent extends StatelessWidget {
   final WrongAnswersState state;
   final TextEditingController searchController;
   final ScrollController scrollController;
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
   final VoidCallback onOpenStudy;
   final ValueChanged<WrongAnswersSummary> onStartReview;
   final ValueChanged<String> onSearchChanged;
@@ -61,10 +62,16 @@ class WrongAnswersContent extends StatelessWidget {
     final foreground = light ? AppColors.redesignForeground : colors.onSurface;
     final border = light ? AppColors.redesignOutline : colors.outlineVariant;
     final summary = state.summary;
-    final showFilters =
-        state.supportsSearchAndStatus && (summary?.totalWrong ?? 0) > 0;
-    final failed = state.error != null && !state.loading;
-    final empty = !state.loading && !failed && state.entries.isEmpty;
+    final awaitingOverview = state.loading && summary == null;
+    final showFilters = state.supportsSearchAndStatus &&
+        ((summary?.totalWrong ?? 0) > 0 || state.hasActiveFilters);
+    final failed = state.error != null && !state.hasResult;
+    final awaitingResults = state.loading && !state.hasResult;
+    final empty = state.hasResult && state.entries.isEmpty;
+    final textScaler = MediaQuery.textScalerOf(context);
+    // The collapsed card has fixed padding and one line each for word and meaning.
+    final rowHeight =
+        35.5 + textScaler.scale(16) * 1.4 + textScaler.scale(14) * 1.5;
     final errorStatus = StudyListStatus(
       icon: const Icon(LucideIcons.barChart3, size: 32),
       title: '오답노트를 불러올 수 없습니다.',
@@ -97,8 +104,9 @@ class WrongAnswersContent extends StatelessWidget {
       );
     }
 
-    return CustomScrollView(
+    final scroll = CustomScrollView(
       controller: scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
@@ -113,20 +121,23 @@ class WrongAnswersContent extends StatelessWidget {
               children: [
                 WrongAnswersOverview(
                   summary: summary,
+                  showReview:
+                      awaitingOverview || (summary?.totalWrong ?? 0) > 0,
                   onStartReview: summary != null && summary.remaining > 0
                       ? () => onStartReview(summary)
                       : null,
                 ),
-                if (showFilters) ...[
+                if (awaitingOverview || showFilters) ...[
                   const SizedBox(height: 37),
                   WordbookSearchField.wrongAnswers(
                     controller: searchController,
                     onChanged: onSearchChanged,
+                    enabled: showFilters,
                   ),
                   const SizedBox(height: 8),
                   _StatusChips(
                     selectedStatus: state.status,
-                    onChanged: onStatusChanged,
+                    onChanged: showFilters ? onStatusChanged : null,
                   ),
                 ] else
                   const SizedBox(height: 12),
@@ -134,7 +145,7 @@ class WrongAnswersContent extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        state.loading || failed ? '오답 목록' : '${state.total}개',
+                        state.hasResult ? '${state.total}개' : '오답 목록',
                         style: TextStyle(
                           fontFamily: redesignFontFamily,
                           fontSize: 13,
@@ -151,7 +162,7 @@ class WrongAnswersContent extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (!failed && !empty) const _WrongAnswersLegend(),
+                if (!failed) const _WrongAnswersLegend(),
                 const SizedBox(height: 8),
               ],
             ),
@@ -176,30 +187,25 @@ class WrongAnswersContent extends StatelessWidget {
             padding: const EdgeInsets.symmetric(
               horizontal: AppSizes.pageHorizontal,
             ),
-            sliver: state.loading
+            sliver: awaitingResults
                 ? SliverToBoxAdapter(
-                    child: Semantics(
-                      label: '오답 목록을 불러오는 중',
-                      liveRegion: true,
-                      child: Column(
-                        children: List.generate(
-                            4,
-                            (_) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Container(
-                                    height: 79 *
-                                        MediaQuery.textScalerOf(context)
-                                            .scale(1),
-                                    decoration: BoxDecoration(
-                                      color: light
-                                          ? AppColors.redesignSurface
-                                          : colors.surfaceContainerHigh,
-                                      border: Border.all(color: border),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                )),
-                      ),
+                    child: Column(
+                      children: [
+                        for (var index = 0; index < 4; index++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Container(
+                              height: rowHeight,
+                              decoration: BoxDecoration(
+                                color: light
+                                    ? AppColors.redesignSurface
+                                    : colors.surfaceContainerHigh,
+                                border: Border.all(color: border),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   )
                 : SliverList.builder(
@@ -220,7 +226,7 @@ class WrongAnswersContent extends StatelessWidget {
                     },
                   ),
           ),
-        if (!state.loading && !failed)
+        if (state.hasResult)
           SliverToBoxAdapter(
             child: PaginationFooter(
               page: state.page,
@@ -230,6 +236,14 @@ class WrongAnswersContent extends StatelessWidget {
             ),
           ),
       ],
+    );
+    return Semantics(
+      label: awaitingResults ? '오답 목록을 불러오는 중' : null,
+      liveRegion: awaitingResults,
+      child: RefreshIndicator(
+        onRefresh: onRetry,
+        child: scroll,
+      ),
     );
   }
 }
@@ -241,11 +255,12 @@ class _StatusChips extends StatelessWidget {
   });
 
   final WrongAnswerStatus selectedStatus;
-  final ValueChanged<WrongAnswerStatus> onChanged;
+  final ValueChanged<WrongAnswerStatus>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final light = colors.brightness == Brightness.light;
     final selectedSurface =
         light ? AppColors.redesignStrong : colors.primaryContainer;
@@ -257,23 +272,36 @@ class _StatusChips extends StatelessWidget {
 
     return Wrap(
       spacing: 4,
-      children: [
-        for (final (status, label) in const [
-          (WrongAnswerStatus.all, '전체'),
-          (WrongAnswerStatus.learning, '학습중'),
-          (WrongAnswerStatus.mastered, '학습 완료'),
-        ])
-          ChoiceChip(
+      children: const [
+        (WrongAnswerStatus.all, '전체'),
+        (WrongAnswerStatus.learning, '학습중'),
+        (WrongAnswerStatus.mastered, '학습 완료'),
+      ].map((item) {
+        final (status, label) = item;
+        final selected = selectedStatus == status;
+        final labelColor = selected ? selectedLabel : unselectedLabel;
+        final onSelect = onChanged;
+        return Theme(
+          data: theme.copyWith(
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: HaruButtonStyles.pressOverlay(labelColor)
+                .resolve({WidgetState.pressed}),
+          ),
+          child: ChoiceChip(
             label: Text(label),
-            selected: selectedStatus == status,
-            onSelected: (selected) {
-              if (selected) onChanged(status);
-            },
+            selected: selected,
+            onSelected: onSelect == null
+                ? null
+                : (selected) {
+                    if (selected) onSelect(status);
+                  },
             showCheckmark: false,
             shape: const StadiumBorder(),
             side: BorderSide.none,
             backgroundColor: unselectedSurface,
+            disabledColor: unselectedSurface,
             selectedColor: selectedSurface,
+            pressElevation: 0,
             padding: EdgeInsets.zero,
             labelPadding: const EdgeInsets.symmetric(horizontal: 20),
             visualDensity: VisualDensity.standard,
@@ -283,10 +311,11 @@ class _StatusChips extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w500,
               height: 1.4,
-              color: selectedStatus == status ? selectedLabel : unselectedLabel,
+              color: onSelect == null ? colors.onSurfaceVariant : labelColor,
             ),
           ),
-      ],
+        );
+      }).toList(),
     );
   }
 }

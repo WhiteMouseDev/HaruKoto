@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/providers/study_clock_provider.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../core/theme/text_theme.dart';
@@ -53,6 +54,7 @@ class PracticePage extends ConsumerStatefulWidget {
 class _PracticePageState extends ConsumerState<PracticePage> {
   late _QuizCategory _selectedCategory;
   bool _openingQuiz = false;
+  ({String owner, DateTime date, TodayStats today})? _todaySnapshot;
 
   @override
   void initState() {
@@ -85,11 +87,22 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     final theme = Theme.of(context);
     final owner = ref.watch(currentAccountIdProvider);
     final jlptLevel = ref.watch(userPreferencesProvider).jlptLevel;
-    final accountCurrent = _isCurrent(owner);
+    final date = ref.watch(studyDateProvider);
+    final accountCurrent = owner != null && _isCurrent(owner);
     final dashboard = accountCurrent ? ref.watch(dashboardProvider) : null;
+    if (accountCurrent) ref.watch(savedQuizListProvider);
+    if (!accountCurrent ||
+        _todaySnapshot?.owner != owner ||
+        _todaySnapshot?.date != date) {
+      _todaySnapshot = null;
+    }
     final today = dashboard == null || dashboard.isLoading || dashboard.hasError
         ? null
         : dashboard.asData?.value.today;
+    if (owner != null && today != null) {
+      _todaySnapshot = (owner: owner, date: date, today: today);
+    }
+    final loading = dashboard?.isLoading == true;
 
     return Scaffold(
       body: SafeArea(
@@ -123,8 +136,11 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                         padding: const EdgeInsets.only(top: 2),
                         child: _QuizCategoryTabs(
                           selectedCategory: _selectedCategory,
-                          onChanged: (category) =>
-                              setState(() => _selectedCategory = category),
+                          onChanged: (category) {
+                            if (category != _selectedCategory) {
+                              setState(() => _selectedCategory = category);
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -140,17 +156,13 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                           ),
                           const SizedBox(height: 40),
                           _TodayRecord(
-                            today: today,
-                            loading: dashboard?.isLoading == true,
+                            today: loading ? _todaySnapshot?.today : today,
+                            loading: loading,
                             onRetry: accountCurrent
                                 ? () => ref.invalidate(dashboardProvider)
                                 : null,
                           ),
                           const SizedBox(height: 40),
-                          const SavedQuizSection(
-                            redesigned: true,
-                            padding: EdgeInsets.only(bottom: 20),
-                          ),
                           Semantics(
                             header: true,
                             child: Text(
@@ -176,6 +188,12 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                             icon: 'studied',
                             label: '학습한 단어',
                             destination: '/study/learned-words',
+                          ),
+                          // The saved list can resolve empty, so let it change
+                          // size after the fixed navigation tiles.
+                          const SavedQuizSection(
+                            redesigned: true,
+                            padding: EdgeInsets.only(top: 20),
                           ),
                         ],
                       ),
@@ -556,6 +574,10 @@ class _RecordTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push(destination),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: HaruButtonStyles.pressOverlay(
+          _practiceForeground(theme),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 66),
           child: Padding(

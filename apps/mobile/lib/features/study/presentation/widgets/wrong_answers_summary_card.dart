@@ -34,42 +34,53 @@ class WrongAnswersSummaryCard extends StatelessWidget {
             children: [
               SvgPicture.asset(iconAsset, width: 24, height: 24),
               const SizedBox(height: 2),
-              if (value == null)
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: MediaQuery.textScalerOf(context).scale(18) * 1.4,
-                    decoration: BoxDecoration(
-                      color: light
-                          ? AppColors.redesignOutline
-                          : colors.outlineVariant,
-                      borderRadius: BorderRadius.circular(5),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Opacity(
+                    opacity: value == null ? 0 : 1,
+                    child: Text.rich(
+                      TextSpan(
+                        text: '${value ?? 0}',
+                        children: const [
+                          TextSpan(
+                            text: '개',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: redesignFontFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.4,
+                        color: foreground,
+                      ),
                     ),
                   ),
-                )
-              else
-                Text.rich(
-                  TextSpan(
-                    text: '$value',
-                    children: const [
-                      TextSpan(
-                        text: '개',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w400,
+                  if (value == null)
+                    Positioned.fill(
+                      child: Center(
+                        child: FractionallySizedBox(
+                          heightFactor: 0.75,
+                          child: Container(
+                            width: 38,
+                            decoration: BoxDecoration(
+                              color: light
+                                  ? AppColors.redesignOutline
+                                  : colors.outlineVariant,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: redesignFontFamily,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                    color: foreground,
-                  ),
-                ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 2),
               Text(
                 label,
