@@ -82,6 +82,7 @@ void main() {
         overrides: [
           chatRepositoryProvider.overrideWith((ref) => repository),
           currentAccountIdProvider.overrideWithValue('account'),
+          currentAccountReaderProvider.overrideWithValue(() => 'account'),
         ],
       );
       addTearDown(container.dispose);

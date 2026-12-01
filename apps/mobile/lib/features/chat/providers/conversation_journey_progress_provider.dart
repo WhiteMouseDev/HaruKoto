@@ -8,9 +8,12 @@ final conversationJourneyProgressStoreProvider =
     Provider<ConversationJourneyProgressStore>((ref) =>
         ConversationJourneyProgressStore(ref.watch(sharedPreferencesProvider)));
 
-final conversationJourneyProgressProvider = FutureProvider.autoDispose
-    .family<Set<String>, String>((ref, accountId) =>
-        ref.watch(conversationJourneyProgressStoreProvider).load(accountId));
+final conversationJourneyProgressProvider =
+    FutureProvider.autoDispose.family<Set<String>, String>(
+  (ref, accountId) =>
+      ref.watch(conversationJourneyProgressStoreProvider).load(accountId),
+  retry: (_, __) => null,
+);
 
 /// Device-local progress. A mark means an audio practice was saved.
 class ConversationJourneyProgressStore {

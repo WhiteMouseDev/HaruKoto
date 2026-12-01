@@ -59,7 +59,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('도쿄에서의 첫날'), findsNothing);
-    await tester.tap(find.text('여행'));
+    final travel = find.text('여행').hitTestable();
+    await tester.dragUntilVisible(
+      travel,
+      find.byType(TextTab),
+      const Offset(0, -160),
+    );
+    await tester.tap(travel);
     await tester.pumpAndSettle();
     expect(find.text('공항에서 시내행 열차표 사기'), findsOneWidget);
     expect(find.text('카페에서 테이크아웃'), findsNothing);
@@ -147,7 +153,7 @@ void main() {
     Navigator.of(tester.element(find.text('1. 체크인 시작 시간 묻기'))).pop();
     await tester.pumpAndSettle();
 
-    final viewJourney = find.text('장면 전체 보기');
+    final viewJourney = find.text('여정 전체 보기');
     await tester.ensureVisible(viewJourney);
     currentAccount = 'replacement-account';
     await tester.tap(viewJourney);
@@ -295,7 +301,7 @@ void main() {
     Navigator.of(tester.element(preparation)).pop();
     await tester.pumpAndSettle();
 
-    final viewJourney = find.text('장면 전체 보기');
+    final viewJourney = find.text('여정 전체 보기');
     await tester.dragUntilVisible(
       viewJourney.hitTestable(),
       find.byType(TextTab),

@@ -24,6 +24,8 @@ import 'conversation_theme_page.dart';
 import 'voice_call_launch.dart';
 import 'widgets/chat_loading_overlay.dart';
 import 'widgets/conversation_journey_card.dart';
+import 'widgets/conversation_journey_scene.dart';
+import 'widgets/conversation_journey_skeleton.dart';
 import 'widgets/scenario_list_view.dart';
 import 'widgets/scenario_preparation_sheet.dart';
 import 'widgets/voice_tab.dart';
@@ -249,11 +251,10 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
   Map<String, ScenarioModel>? _availableJourneyScenarios(
     AsyncValue<List<ScenarioModel>> catalog,
   ) {
-    if (catalog.isLoading || catalog.hasError || !catalog.hasValue) {
-      return null;
-    }
+    final scenarios = catalog.value;
+    if (scenarios == null) return null;
     final available = {
-      for (final scenario in catalog.requireValue) scenario.id: scenario,
+      for (final scenario in scenarios) scenario.id: scenario,
     };
     if (!tokyoFirstDayEpisodes
         .every((episode) => available.containsKey(episode.scenarioId))) {
@@ -265,14 +266,47 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
   Widget _buildJourneyCard(BuildContext context, WidgetRef ref, Widget? child) {
     final accountId = ref.watch(currentAccountIdProvider);
     if (accountId == null) return const SizedBox.shrink();
-    final available =
-        _availableJourneyScenarios(ref.watch(scenariosProvider('TRAVEL')));
-    if (available == null) return const SizedBox.shrink();
-    final progress = ref.watch(conversationJourneyProgressProvider(accountId));
-    if (progress.isLoading || progress.hasError || !progress.hasValue) {
-      return const SizedBox.shrink();
+    final catalogProvider = scenariosProvider('TRAVEL');
+    final progressProvider = conversationJourneyProgressProvider(accountId);
+    final catalog = ref.watch(catalogProvider);
+    final progress = ref.watch(progressProvider);
+    // Read progress independently so the scene can decode while the catalog loads.
+    ref.listen(progressProvider, (previous, next) {
+      final practicedIds = next.value;
+      if (practicedIds == null || identical(practicedIds, previous?.value)) {
+        return;
+      }
+      final image = ConversationJourneyScene.imageForEpisode(
+        _recommendEpisode(practicedIds).number,
+      );
+      if (image != null) {
+        unawaited(precacheImage(image, context, onError: (_, __) {}));
+      }
+    });
+
+    final available = _availableJourneyScenarios(catalog);
+    if (catalog.hasValue && available == null) {
+      return const ConversationJourneyPlaceholder.unavailable(
+        message: '지금은 추천 회화가 없어요.',
+      );
     }
-    final practicedIds = progress.requireValue;
+    final practicedIds = progress.value;
+    if (available == null || practicedIds == null) {
+      final catalogFailed =
+          !catalog.isLoading && !catalog.hasValue && catalog.hasError;
+      final progressFailed =
+          !progress.isLoading && !progress.hasValue && progress.hasError;
+      if (catalogFailed || progressFailed) {
+        return ConversationJourneyPlaceholder.unavailable(
+          message: '추천 회화를 불러오지 못했어요.',
+          onRetry: () {
+            if (catalogFailed) ref.invalidate(catalogProvider);
+            if (progressFailed) ref.invalidate(progressProvider);
+          },
+        );
+      }
+      return const ConversationJourneyPlaceholder.loading();
+    }
     final recommended = _recommendEpisode(practicedIds);
     return ConversationJourneyCard(
       episode: recommended,
@@ -333,6 +367,11 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
 
   @override
   Widget build(BuildContext context) {
+    // Keep both requests alive while the user moves between the hub tabs.
+    ref.listen(chatHistoryProvider, (_, __) {});
+    if (ref.watch(currentAccountIdProvider) != null) {
+      ref.listen(scenariosProvider('TRAVEL'), (_, __) {});
+    }
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;

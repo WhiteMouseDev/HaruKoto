@@ -5,12 +5,41 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
+import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/conversation_journey_episode.dart';
 import '../../data/models/scenario_model.dart';
 import 'conversation_journey_elements.dart';
 import 'conversation_journey_scene.dart';
+
+const conversationJourneyDescriptionStyle = TextStyle(
+  fontFamily: redesignFontFamily,
+  fontSize: 14,
+  fontWeight: FontWeight.w400,
+  height: 1.5,
+  letterSpacing: -0.35,
+);
+
+double conversationJourneyTextHeight(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  double width,
+) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+  )..layout(maxWidth: width);
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
 
 class ConversationJourneyCard extends StatelessWidget {
   const ConversationJourneyCard({
@@ -140,7 +169,7 @@ class ConversationJourneyCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppSizes.gap),
           child: ConversationJourneyScene(
             episodeNumber: episode.number,
-            height: 120,
+            height: ConversationJourneyScene.hubHeight,
           ),
         ),
         const SizedBox(height: 40),
@@ -191,18 +220,41 @@ class ConversationJourneyCard extends StatelessWidget {
               const SizedBox(height: AppSizes.sm),
               Semantics(
                 header: true,
-                child: Text(
-                  episode.title,
-                  style: HaruTypography.krTitle3.copyWith(color: foreground),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: conversationJourneyTextHeight(
+                        context,
+                        tokyoFirstDayEpisodes.first.title,
+                        HaruTypography.krTitle3,
+                        constraints.maxWidth,
+                      ),
+                    ),
+                    child: Text(
+                      episode.title,
+                      style:
+                          HaruTypography.krTitle3.copyWith(color: foreground),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSizes.xs),
-              Text(
-                description,
-                style: HaruTypography.krBody3.copyWith(
-                  fontSize: 14,
-                  letterSpacing: -0.35,
-                  color: muted,
+              LayoutBuilder(
+                builder: (context, constraints) => ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: conversationJourneyTextHeight(
+                      context,
+                      tokyoFirstDayEpisodes.first.hubDescription!,
+                      conversationJourneyDescriptionStyle,
+                      constraints.maxWidth,
+                    ),
+                  ),
+                  child: Text(
+                    description,
+                    style: conversationJourneyDescriptionStyle.copyWith(
+                      color: muted,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(
@@ -232,7 +284,7 @@ class ConversationJourneyCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Flexible(
-                  child: Text('장면 전체 보기', textAlign: TextAlign.center)),
+                  child: Text('여정 전체 보기', textAlign: TextAlign.center)),
               const SizedBox(width: AppSizes.sm),
               Icon(
                 LucideIcons.chevronRight,

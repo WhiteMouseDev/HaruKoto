@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/app_skeleton.dart';
+
 class ConversationJourneyScene extends StatelessWidget {
   const ConversationJourneyScene({
     super.key,
@@ -10,14 +12,22 @@ class ConversationJourneyScene extends StatelessWidget {
   final int episodeNumber;
   final double height;
 
+  static const hubHeight = 120.0;
+
+  static AssetImage? imageForEpisode(int episodeNumber) =>
+      switch (episodeNumber) {
+        1 => const AssetImage(
+            'assets/images/conversation/tokyo-airport-train-tickets.webp'),
+        2 => const AssetImage(
+            'assets/images/conversation/tokyo-hotel-luggage-drop.webp'),
+        3 => const AssetImage(
+            'assets/images/conversation/tokyo-cafe-takeout.webp'),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
-    final path = switch (episodeNumber) {
-      1 => 'assets/images/conversation/tokyo-airport-train-tickets.webp',
-      2 => 'assets/images/conversation/tokyo-hotel-luggage-drop.webp',
-      3 => 'assets/images/conversation/tokyo-cafe-takeout.webp',
-      _ => null,
-    };
+    final image = imageForEpisode(episodeNumber);
     final colors = Theme.of(context).colorScheme;
     final fallback = ColoredBox(
       color: colors.brightness == Brightness.light
@@ -28,12 +38,16 @@ class ConversationJourneyScene extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       height: height,
-      child: path == null
+      child: image == null
           ? fallback
-          : Image.asset(
-              path,
+          : Image(
+              image: image,
               fit: BoxFit.cover,
               excludeFromSemantics: true,
+              frameBuilder: (_, child, frame, loadedSynchronously) =>
+                  loadedSynchronously || frame != null
+                      ? child
+                      : const AppSkeletonBlock(radius: 0),
               errorBuilder: (_, __, ___) => fallback,
             ),
     );
