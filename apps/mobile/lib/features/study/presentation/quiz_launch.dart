@@ -11,6 +11,7 @@ class QuizLaunchRequest {
     this.resumeSessionId,
     this.stageId,
     this.sourceSessionId,
+    this.onSelectPracticeTab,
   });
 
   final String quizType;
@@ -20,6 +21,7 @@ class QuizLaunchRequest {
   final String? resumeSessionId;
   final String? stageId;
   final String? sourceSessionId;
+  final ValueChanged<int>? onSelectPracticeTab;
 }
 
 typedef QuizRouteBuilder = Route<void> Function(QuizLaunchRequest request);
@@ -34,6 +36,7 @@ Route<void> buildQuizPageRoute(QuizLaunchRequest request) {
       resumeSessionId: request.resumeSessionId,
       stageId: request.stageId,
       sourceSessionId: request.sourceSessionId,
+      onSelectPracticeTab: request.onSelectPracticeTab,
     ),
   );
 }
@@ -60,6 +63,7 @@ Future<void> openQuizPageForSession(
   String? mode,
   String? resumeSessionId,
   String? stageId,
+  ValueChanged<int>? onSelectPracticeTab,
   bool replace = false,
   QuizRouteBuilder routeBuilder = buildQuizPageRoute,
 }) {
@@ -72,6 +76,7 @@ Future<void> openQuizPageForSession(
       mode: mode,
       resumeSessionId: resumeSessionId,
       stageId: stageId,
+      onSelectPracticeTab: onSelectPracticeTab,
     ),
     replace: replace,
     routeBuilder: routeBuilder,

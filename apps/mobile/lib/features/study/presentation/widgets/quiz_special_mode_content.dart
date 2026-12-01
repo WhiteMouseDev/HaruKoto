@@ -10,6 +10,7 @@ class QuizSpecialModeContent extends StatelessWidget {
     required this.count,
     required this.onBack,
     required this.child,
+    this.bottomNavigationBar,
     this.redesignedHeader = false,
   });
 
@@ -17,6 +18,7 @@ class QuizSpecialModeContent extends StatelessWidget {
   final String count;
   final VoidCallback onBack;
   final Widget child;
+  final Widget? bottomNavigationBar;
   final bool redesignedHeader;
 
   @override
@@ -28,6 +30,7 @@ class QuizSpecialModeContent extends StatelessWidget {
     );
 
     return Scaffold(
+      bottomNavigationBar: bottomNavigationBar,
       body: SafeArea(
         child: Column(
           children: [
@@ -40,7 +43,14 @@ class QuizSpecialModeContent extends StatelessWidget {
               header,
             Expanded(
               child: redesignedHeader
-                  ? child
+                  ? Padding(
+                      // The standalone arrangement design leaves space between
+                      // the action's own footer padding and the tab bar.
+                      padding: EdgeInsets.only(
+                        bottom: bottomNavigationBar == null ? 0 : 32,
+                      ),
+                      child: child,
+                    )
                   : Padding(padding: const EdgeInsets.all(16), child: child),
             ),
           ],

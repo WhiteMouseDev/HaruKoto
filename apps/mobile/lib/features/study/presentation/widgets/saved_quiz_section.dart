@@ -20,11 +20,13 @@ class SavedQuizSection extends ConsumerWidget {
     this.compact = false,
     this.redesigned = false,
     this.padding = EdgeInsets.zero,
+    this.onSelectPracticeTab,
   });
 
   final bool compact;
   final bool redesigned;
   final EdgeInsetsGeometry padding;
+  final ValueChanged<int>? onSelectPracticeTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -55,7 +57,11 @@ class SavedQuizSection extends ConsumerWidget {
       onPressed: () async {
         if (!_accountCurrent(ref, owner)) return;
         await Navigator.of(context, rootNavigator: true).push<void>(
-          MaterialPageRoute(builder: (_) => const SavedQuizListPage()),
+          MaterialPageRoute(
+            builder: (_) => SavedQuizListPage(
+              onSelectPracticeTab: onSelectPracticeTab,
+            ),
+          ),
         );
       },
       child: const Text('전체 보기'),
@@ -91,6 +97,7 @@ class SavedQuizSection extends ConsumerWidget {
                 session: current.sessions.first,
                 compact: compact,
                 redesigned: redesigned,
+                onSelectPracticeTab: onSelectPracticeTab,
               ),
             ] else if (!compact && !redesigned)
               const Text('답안을 저장한 퀴즈를 여기에서 이어 풀 수 있어요.'),
@@ -118,7 +125,9 @@ class SavedQuizSection extends ConsumerWidget {
 }
 
 class SavedQuizListPage extends ConsumerWidget {
-  const SavedQuizListPage({super.key});
+  const SavedQuizListPage({super.key, this.onSelectPracticeTab});
+
+  final ValueChanged<int>? onSelectPracticeTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,6 +135,7 @@ class SavedQuizListPage extends ConsumerWidget {
     final entries = ref.watch(savedQuizListProvider);
     final data = entries.value;
     final current = data?.accountId == owner ? data : null;
+    final selectPracticeTab = onSelectPracticeTab;
     return Scaffold(
       appBar: AppBar(title: const Text('저장된 퀴즈 전체 보기')),
       body: !_accountCurrent(ref, owner)
@@ -154,6 +164,18 @@ class SavedQuizListPage extends ConsumerWidget {
                           key: ValueKey(session.id),
                           owner: owner,
                           session: session,
+                          onSelectPracticeTab: selectPracticeTab == null
+                              ? null
+                              : (index) {
+                                  // The list is a root overlay too. Close it
+                                  // only for an approved switch to a main tab.
+                                  if (ModalRoute.of(context)?.isCurrent !=
+                                      true) {
+                                    return;
+                                  }
+                                  Navigator.of(context).pop();
+                                  selectPracticeTab(index);
+                                },
                         ),
                       ),
                     if (current.sessions.isEmpty && current.nextCursor == null)
@@ -211,11 +233,13 @@ class _SavedQuizTile extends ConsumerStatefulWidget {
     required this.session,
     this.compact = false,
     this.redesigned = false,
+    this.onSelectPracticeTab,
   });
   final String? owner;
   final SavedQuizModel session;
   final bool compact;
   final bool redesigned;
+  final ValueChanged<int>? onSelectPracticeTab;
 
   @override
   ConsumerState<_SavedQuizTile> createState() => _SavedQuizTileState();
@@ -247,6 +271,7 @@ class _SavedQuizTileState extends ConsumerState<_SavedQuizTile> {
         count: session.totalQuestions,
         resumeSessionId: session.id,
         mode: session.mode,
+        onSelectPracticeTab: widget.onSelectPracticeTab,
       );
       if (mounted && _accountCurrent(ref, owner)) {
         await ref.read(savedQuizListProvider.notifier).refresh();

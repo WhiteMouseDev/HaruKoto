@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/text_theme.dart';
+import '../../../shared/widgets/bottom_nav.dart';
 import '../providers/quiz_progress_refresh_provider.dart';
 import '../providers/quiz_runtime_coordinators.dart';
 import '../providers/quiz_session_provider.dart';
@@ -26,6 +27,7 @@ class QuizPage extends ConsumerStatefulWidget {
   final String? resumeSessionId;
   final String? stageId;
   final String? sourceSessionId;
+  final ValueChanged<int>? onSelectPracticeTab;
 
   const QuizPage({
     super.key,
@@ -36,6 +38,7 @@ class QuizPage extends ConsumerStatefulWidget {
     this.resumeSessionId,
     this.stageId,
     this.sourceSessionId,
+    this.onSelectPracticeTab,
   });
 
   @override
@@ -192,8 +195,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
     debugPrint('Failed to complete quiz: $error');
   }
 
-  Future<void> _requestPop() async {
+  Future<void> _requestPop({int? tabIndex}) async {
     if (_requestingExit || ref.read(quizSessionProvider).completing) return;
+    final route = ModalRoute.of(context);
     _requestingExit = true;
     try {
       await _exitCoordinator.requestExit(
@@ -214,8 +218,12 @@ class _QuizPageState extends ConsumerState<QuizPage>
             if (mounted) setState(() => _savingOnExit = false);
           }
         },
-        isActive: () => mounted,
-        exit: () => Navigator.of(context).pop(),
+        isActive: () => mounted && (route?.isCurrent ?? true),
+        exit: () {
+          final selectPracticeTab = widget.onSelectPracticeTab;
+          Navigator.of(context).pop();
+          if (tabIndex != null) selectPracticeTab?.call(tabIndex);
+        },
       );
     } finally {
       _requestingExit = false;
@@ -233,7 +241,17 @@ class _QuizPageState extends ConsumerState<QuizPage>
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(quizSessionProvider);
+    final showPracticeTabs =
+        widget.onSelectPracticeTab != null && session.resolvedMode == 'arrange';
     final content = QuizPageContent(
+      bottomNavigationBar: showPracticeTabs
+          ? BottomNav(
+              currentIndex: 2,
+              onTap: (index) {
+                if (index != 2) unawaited(_requestPop(tabIndex: index));
+              },
+            )
+          : null,
       session: session,
       quizType: widget.quizType,
       jlptLevel: widget.jlptLevel,
