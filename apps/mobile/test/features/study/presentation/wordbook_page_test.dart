@@ -8,6 +8,7 @@ import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/features/study/data/models/wordbook_entry_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/wordbook_page.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/wordbook_entry_detail.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/wordbook_filter_chips.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/wordbook_loading_list.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
@@ -109,6 +110,119 @@ void main() {
     expect(find.text('다시 복습하기'), findsOneWidget);
     expect(find.text('수정'), findsNothing);
     expect(find.text('삭제'), findsOneWidget);
+  });
+
+  for (final (width, textScale) in [(375.0, 1.0), (320.0, 2.0)]) {
+    testWidgets(
+        'late example keeps the next row and saved note in place at width $width and scale $textScale',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const summary = WordbookEntryModel(
+        id: 'delayed-example',
+        word: '旅行',
+        reading: 'りょこう',
+        meaningKo: '여행',
+        source: 'QUIZ',
+        note: '예전에 저장한 메모',
+        createdAt: '',
+      );
+      final repository = _WordbookRepository(
+        entries: [summary, _manualEntry],
+      );
+      final detail =
+          repository.pendingDetailRead = Completer<WordbookEntryModel>();
+      await _pumpPage(tester, repository, textScale: textScale);
+      await tester.tap(find.text(summary.word));
+      await tester.pump();
+
+      final nextRow = find.text(_manualEntry.word);
+      final note = find.text(summary.note!);
+      final nextRowTop = tester.getTopLeft(nextRow);
+      final noteTop = tester.getTopLeft(note);
+      expect(find.text('예문'), findsNothing);
+
+      final example = List.filled(12, '来年、友達と一緒に長い旅行に行きます。').join();
+      detail.complete(WordbookEntryModel(
+        id: summary.id,
+        word: summary.word,
+        reading: summary.reading,
+        meaningKo: summary.meaningKo,
+        source: summary.source,
+        note: summary.note,
+        exampleSentence: example,
+        exampleTranslation: '내년에 친구와 함께 여행을 가요.',
+        createdAt: '',
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text(example), findsOneWidget);
+      expect(tester.getTopLeft(nextRow), nextRowTop);
+      expect(tester.getTopLeft(note), noteTop);
+      final exampleScroll = find.descendant(
+        of: find.byType(WordbookEntryDetail),
+        matching: find.byType(SingleChildScrollView),
+      );
+      final translation = find.text('내년에 친구와 함께 여행을 가요.');
+      for (var offset = 0;
+          offset < 20 && translation.hitTestable().evaluate().isEmpty;
+          offset++) {
+        await tester.drag(exampleScroll, const Offset(0, -100));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getTopLeft(nextRow), nextRowTop);
+      expect(translation.hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('refresh keeps current search rows, but a new query clears them',
+      (tester) async {
+    final repository = _WordbookRepository(
+      entries: [_manualEntry, _matchingEntry(1)],
+    );
+    await _pumpPage(tester, repository);
+    final search = find.byType(TextField);
+    await tester.enterText(search, '연습');
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WordbookPage)),
+      listen: false,
+    );
+
+    final row = find.text('項目1');
+    final originalPosition = tester.getTopLeft(row);
+    final refresh = repository.pendingListRead = Completer<void>();
+    unawaited(container.read(wordbookProvider.notifier).refresh());
+    await tester.pump();
+    expect(repository.lastSearch, '연습');
+    expect(find.text('2개'), findsOneWidget);
+    expect(tester.getTopLeft(row), originalPosition);
+    expect(find.byType(WordbookLoadingList), findsNothing);
+
+    refresh.completeError(StateError('Temporary fixture error'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row), originalPosition);
+    expect(find.text('단어장을 불러올 수 없습니다.'), findsOneWidget);
+    final retry = repository.pendingListRead = Completer<void>();
+    await tester.tap(find.text('다시 시도'));
+    await tester.pump();
+    expect(tester.getTopLeft(row), originalPosition);
+    retry.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row), originalPosition);
+
+    final changedSearch = repository.pendingListRead = Completer<void>();
+    await tester.enterText(search, '검색에 없는 단어');
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump();
+    expect(row, findsNothing);
+    expect(find.byType(WordbookLoadingList), findsOneWidget);
+    changedSearch.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('검색 결과가 없어요'), findsOneWidget);
   });
 
   testWidgets(
@@ -539,6 +653,7 @@ class _WordbookRepository implements StudyRepository {
   ApiException? detailError;
   Completer<void>? pendingEdit;
   Completer<void>? pendingListRead;
+  Completer<WordbookEntryModel>? pendingDetailRead;
   final openedIds = <String>[];
   final deletedIds = <String>[];
   final edits = <(String, String, String, String)>[];
@@ -588,6 +703,7 @@ class _WordbookRepository implements StudyRepository {
       detailError = null;
       throw error;
     }
+    if (pendingDetailRead case final read?) return read.future;
     return entries.singleWhere((entry) => entry.id == id);
   }
 

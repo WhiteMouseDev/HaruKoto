@@ -11,7 +11,7 @@ class WordbookList extends StatelessWidget {
   final int page;
   final String? expandedEntryId;
   final ValueChanged<String> onOpen;
-  final Widget Function(String id) buildDetail;
+  final Widget Function(WordbookEntryModel entry) buildDetail;
   final Future<void> Function(String) onDelete;
   final VoidCallback onPagePrev;
   final VoidCallback onPageNext;
@@ -47,9 +47,8 @@ class WordbookList extends StatelessWidget {
                   entry: entry,
                   onOpen: () => onOpen(entry.id),
                   onDelete: () => onDelete(entry.id),
-                  detail: expandedEntryId == entry.id
-                      ? buildDetail(entry.id)
-                      : null,
+                  detail:
+                      expandedEntryId == entry.id ? buildDetail(entry) : null,
                 ),
               );
             },

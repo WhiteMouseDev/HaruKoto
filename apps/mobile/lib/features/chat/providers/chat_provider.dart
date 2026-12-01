@@ -159,8 +159,11 @@ final characterStatsProvider =
   return ref.watch(chatRepositoryProvider).fetchCharacterStats();
 });
 
-final characterFavoritesProvider =
-    FutureProvider.autoDispose<Set<String>>((ref) {
-  if (ref.watch(currentAccountIdProvider) == null) return const {};
-  return ref.watch(chatRepositoryProvider).fetchCharacterFavorites();
-});
+final characterFavoritesProvider = FutureProvider.autoDispose<Set<String>>(
+  (ref) {
+    if (ref.watch(currentAccountIdProvider) == null) return const {};
+    return ref.watch(chatRepositoryProvider).fetchCharacterFavorites();
+  },
+  // Contacts can use the catalog order immediately after a failed first load.
+  retry: (_, __) => null,
+);

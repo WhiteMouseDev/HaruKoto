@@ -9,6 +9,7 @@ import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/character_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/contacts_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/widgets/character_card.dart';
 import 'package:harukoto_mobile/features/chat/providers/chat_provider.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_session_provider.dart';
 
@@ -78,16 +79,133 @@ void main() {
     expect(find.byType(VoiceCallPage), findsOneWidget);
     expect(call.request?.characterId, 'b');
   });
+  testWidgets(
+      'late favorites and same-account updates keep contact slots fixed',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 812));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = _DeferredFavoritesRepository();
+    final call = _TestCallController();
+    var activeAccount = 'account-a';
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        currentAccountReaderProvider.overrideWithValue(() => activeAccount),
+        currentAccountIdProvider.overrideWith(
+          (ref) => ref.watch(_accountProvider),
+        ),
+        chatRepositoryProvider.overrideWithValue(repository),
+        voiceCallSessionProvider.overrideWith(() => call),
+      ],
+      child: const MaterialApp(home: ContactsPage()),
+    ));
+
+    const footer = '레벨이 올라가면 새로운 캐릭터가 해금됩니다';
+    final firstLoading = find.byKey(const ValueKey('contact-placeholder-0'));
+    final secondLoading = find.byKey(const ValueKey('contact-placeholder-1'));
+    final firstContact = find.byKey(const ValueKey('b'));
+    final secondContact = find.byKey(const ValueKey('a'));
+    final footerFinder = find.text(footer);
+    final catalog = [
+      _character('a', '첫 친구', unlocked: true, order: 0),
+      _character('b', '두 번째 친구', unlocked: true, order: 1),
+    ];
+    repository.catalogs.single.complete(catalog);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CharacterCardWidget), findsNothing);
+    final initialTops = [
+      tester.getTopLeft(firstLoading).dy,
+      tester.getTopLeft(secondLoading).dy,
+      tester.getTopLeft(footerFinder).dy,
+    ];
+    await tester.tapAt(tester.getCenter(firstLoading));
+    await tester.pump();
+    expect(call.request, isNull);
+
+    repository.favoriteReads.single.complete({'b'});
+    await tester.pumpAndSettle();
+
+    List<double> tops() => [
+          tester.getTopLeft(firstContact).dy,
+          tester.getTopLeft(secondContact).dy,
+          tester.getTopLeft(footerFinder).dy,
+        ];
+    CharacterCardWidget card(Finder row) => tester.widget(
+          find.descendant(
+            of: row,
+            matching: find.byType(CharacterCardWidget),
+          ),
+        );
+
+    expect(tops(), initialTops);
+    expect(card(firstContact).isFavorite, isTrue);
+    expect(card(secondContact).isFavorite, isFalse);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ContactsPage)),
+    );
+    container.invalidate(characterFavoritesProvider);
+    await tester.pump();
+    expect(tops(), initialTops);
+    expect(card(firstContact).isFavorite, isTrue);
+
+    repository.favoriteReads.last.completeError(Exception('refresh failed'));
+    await tester.pumpAndSettle();
+    expect(tops(), initialTops);
+    expect(card(firstContact).isFavorite, isTrue);
+
+    final heart = find.descendant(
+      of: secondContact,
+      matching: find.byIcon(LucideIcons.heart),
+    );
+    await tester.tap(heart);
+    await tester.tap(heart);
+    await tester.pump();
+    expect(repository.toggledIds, ['a']);
+    expect(tops(), initialTops);
+    repository.toggleResults.single.complete(true);
+    await tester.pump();
+    expect(tops(), initialTops);
+    expect(card(secondContact).isFavorite, isTrue);
+    repository.favoriteReads.last.complete({'a'});
+    await tester.pumpAndSettle();
+    expect(tops(), initialTops);
+    expect(card(firstContact).isFavorite, isFalse);
+    expect(card(secondContact).isFavorite, isTrue);
+
+    // The next account can receive its catalog before favorites. The previous
+    // account's favorite snapshot must neither order nor color those cards.
+    activeAccount = 'account-b';
+    container.read(_accountProvider.notifier).switchTo(activeAccount);
+    await tester.pump();
+    expect(find.byType(CharacterCardWidget), findsNothing);
+    repository.catalogs.last.complete(catalog);
+    await tester.pumpAndSettle();
+    expect(firstLoading, findsOneWidget);
+    expect(find.byType(CharacterCardWidget), findsNothing);
+
+    repository.favoriteReads.last.completeError(Exception('first read failed'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(secondContact).dy, initialTops[0]);
+    expect(tester.getTopLeft(firstContact).dy, initialTops[1]);
+    expect(card(firstContact).isFavorite, isFalse);
+    expect(card(secondContact).isFavorite, isFalse);
+    await tester.tap(find.text('두 번째 친구'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(call.request?.characterId, 'b');
+  });
 }
 
 CharacterListItem _character(String id, String name,
-        {required bool unlocked, String? condition}) =>
+        {required bool unlocked, String? condition, int order = 0}) =>
     CharacterListItem.fromJson({
       'id': id,
       'name': name,
       'nameJa': 'ナナ',
       'unlockCondition': condition,
       'isUnlocked': unlocked,
+      'order': order,
     });
 
 class _TestAccount extends Notifier<String> {
@@ -122,6 +240,38 @@ class _CharacterRepository extends ChatRepository {
   Future<bool> toggleFavorite(String characterId) async {
     favoriteToggles.add(characterId);
     return true;
+  }
+}
+
+class _DeferredFavoritesRepository extends ChatRepository {
+  final catalogs = <Completer<List<CharacterListItem>>>[];
+  final favoriteReads = <Completer<Set<String>>>[];
+  final toggleResults = <Completer<bool>>[];
+  final toggledIds = <String>[];
+
+  @override
+  Future<List<CharacterListItem>> fetchCharacters() {
+    final request = Completer<List<CharacterListItem>>();
+    catalogs.add(request);
+    return request.future;
+  }
+
+  @override
+  Future<Map<String, int>> fetchCharacterStats() async => {};
+
+  @override
+  Future<Set<String>> fetchCharacterFavorites() {
+    final request = Completer<Set<String>>();
+    favoriteReads.add(request);
+    return request.future;
+  }
+
+  @override
+  Future<bool> toggleFavorite(String characterId) {
+    toggledIds.add(characterId);
+    final request = Completer<bool>();
+    toggleResults.add(request);
+    return request.future;
   }
 }
 

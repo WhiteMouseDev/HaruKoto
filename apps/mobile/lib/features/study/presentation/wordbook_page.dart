@@ -10,6 +10,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../core/theme/text_theme.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
+import '../data/models/wordbook_entry_model.dart';
 import '../providers/study_provider.dart';
 import '../providers/wordbook_provider.dart';
 import 'widgets/study_list_sort_menu.dart';
@@ -145,17 +146,17 @@ class _WordbookPageState extends ConsumerState<WordbookPage> {
     });
   }
 
-  Widget _buildDetail(String id) {
+  Widget _buildDetail(WordbookEntryModel entry) {
     final owner = _expandedOwner;
     if (owner == null) return const SizedBox.shrink();
     return WordbookEntryDetail(
-      key: ValueKey(id),
-      entryId: id,
+      key: ValueKey(entry.id),
+      entry: entry,
       owner: owner,
       onUpdated: () => _refreshList(owner),
       onDeleted: () {
         if (!_isCurrent(owner)) return;
-        if (_expandedEntryId == id) _collapseEntry();
+        if (_expandedEntryId == entry.id) _collapseEntry();
         _refreshList(owner);
       },
     );
@@ -184,7 +185,24 @@ class _WordbookPageState extends ConsumerState<WordbookPage> {
         : theme.colorScheme.onSurface;
     final wordbook = ref.watch(wordbookProvider);
     final wordbookController = ref.read(wordbookProvider.notifier);
-    final showListControls = wordbook.loading ||
+    ref.listen(wordbookProvider, (previous, next) {
+      final message = next.error;
+      if (!next.hasResult || message == null || message == previous?.error) {
+        return;
+      }
+      final owner = ref.read(currentAccountReaderProvider)();
+      if (owner == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(
+            label: '다시 시도',
+            onPressed: () => _refreshList(owner),
+          ),
+        ),
+      );
+    });
+    final showListControls = (wordbook.loading && !wordbook.hasResult) ||
         wordbook.entries.isNotEmpty ||
         wordbook.search.isNotEmpty ||
         wordbook.filter != 'ALL' ||
@@ -254,9 +272,7 @@ class _WordbookPageState extends ConsumerState<WordbookPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        wordbook.loading || wordbook.error != null
-                            ? '단어 목록'
-                            : '${wordbook.total}개',
+                        wordbook.hasResult ? '${wordbook.total}개' : '단어 목록',
                         style:
                             HaruTypography.krBody3.copyWith(color: foreground),
                       ),
@@ -273,6 +289,7 @@ class _WordbookPageState extends ConsumerState<WordbookPage> {
             Expanded(
               child: WordbookContent(
                 loading: wordbook.loading,
+                hasResult: wordbook.hasResult,
                 error: wordbook.error,
                 entries: wordbook.entries,
                 totalPages: wordbook.totalPages,
