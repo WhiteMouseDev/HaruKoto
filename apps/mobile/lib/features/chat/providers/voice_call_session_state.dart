@@ -11,6 +11,7 @@ class VoiceCallSessionState {
     this.status = VoiceCallStatus.connecting,
     this.callDurationSeconds = 0,
     this.isMuted = false,
+    this.microphoneStarted = false,
     this.microphoneInterrupted = false,
     this.resumingMicrophone = false,
     this.isAppActive = true,
@@ -27,6 +28,7 @@ class VoiceCallSessionState {
   final VoiceCallStatus status;
   final int callDurationSeconds;
   final bool isMuted;
+  final bool microphoneStarted;
   final bool microphoneInterrupted;
   final bool resumingMicrophone;
   final bool isAppActive;
@@ -54,13 +56,21 @@ class VoiceCallSessionState {
       case VoiceCallStatus.connected:
         if (microphoneInterrupted) return '마이크 일시중지';
         if (receivingAiText) return '답변을 받고 있어요';
-        return isMuted ? '마이크 꺼짐' : '연결됨 · 마이크 켜짐';
+        if (isMuted) return '마이크 꺼짐';
+        return isMicrophoneInputActive ? '연결됨 · 마이크 켜짐' : '연결됨';
       case VoiceCallStatus.ended:
         return '통화 종료';
     }
   }
 
   bool get isConnected => status == VoiceCallStatus.connected;
+
+  bool get isMicrophoneInputActive =>
+      isConnected &&
+      isAppActive &&
+      microphoneStarted &&
+      !microphoneInterrupted &&
+      !isMuted;
 
   bool get canRetry =>
       status == VoiceCallStatus.error && canRetryConnection && !hasConnected;
@@ -69,6 +79,7 @@ class VoiceCallSessionState {
     VoiceCallStatus? status,
     int? callDurationSeconds,
     bool? isMuted,
+    bool? microphoneStarted,
     bool? microphoneInterrupted,
     bool? resumingMicrophone,
     bool? isAppActive,
@@ -83,6 +94,7 @@ class VoiceCallSessionState {
       status: status ?? this.status,
       callDurationSeconds: callDurationSeconds ?? this.callDurationSeconds,
       isMuted: isMuted ?? this.isMuted,
+      microphoneStarted: microphoneStarted ?? this.microphoneStarted,
       microphoneInterrupted:
           microphoneInterrupted ?? this.microphoneInterrupted,
       resumingMicrophone: resumingMicrophone ?? this.resumingMicrophone,

@@ -312,8 +312,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                                       ),
                                       child: Center(
                                         child: CallWaveformWidget(
-                                          mode: session.isConnected &&
-                                                  !session.isMuted
+                                          mode: session.isMicrophoneInputActive
                                               ? 'listening'
                                               : 'idle',
                                           avatarUrl: widget.avatarUrl,

@@ -47,19 +47,41 @@ void main() {
       final controller = container.read(voiceCallSessionProvider.notifier);
       await controller
           .initialize(const VoiceCallSessionRequest(characterId: 'first'));
+      expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
+      services.first.emitState(GeminiLiveState.connecting);
+      services.first.onMicrophoneStarted?.call();
+      expect(container.read(voiceCallSessionProvider).isMicrophoneInputActive,
+          isFalse);
+      services.first.emitState(GeminiLiveState.connected);
+      expect(
+          container.read(voiceCallSessionProvider).statusLabel, '연결됨 · 마이크 켜짐');
+      services.first.onMicrophoneInterrupted?.call();
+      final oldResumeResult = Completer<bool>();
+      services.first.resumeMicrophoneBlocker = oldResumeResult.future;
+      final oldResume = controller.resumeMicrophone();
       await controller
           .initialize(const VoiceCallSessionRequest(characterId: 'second'));
 
       services.first.emitState(GeminiLiveState.error);
       services.first.emitAiText('old generation');
+      services.first.onMicrophoneStarted?.call();
       services.first.onMicrophoneInterrupted?.call();
+      oldResumeResult.complete(true);
+      expect(await oldResume, isFalse);
       expect(container.read(voiceCallSessionProvider).isConnected, isTrue);
+      expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
       expect(container.read(voiceCallSessionProvider).currentAiText, isEmpty);
       expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
           isFalse);
       expect(services.first.disposed, isTrue);
       expect(services.last.disposed, isFalse);
+      services.last.onMicrophoneStarted?.call();
+      expect(container.read(voiceCallSessionProvider).isMicrophoneInputActive,
+          isTrue);
       await controller.endCall();
+      services.last.onMicrophoneStarted?.call();
+      expect(
+          container.read(voiceCallSessionProvider).microphoneStarted, isFalse);
     });
 
     for (final foregroundBeforeConnect in [false, true]) {
@@ -145,6 +167,10 @@ void main() {
         expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
             isFalse);
         expect(
+            container.read(voiceCallSessionProvider).microphoneStarted, isTrue);
+        expect(container.read(voiceCallSessionProvider).statusLabel,
+            initiallyMuted ? '마이크 꺼짐' : '연결됨 · 마이크 켜짐');
+        expect(
             container.read(voiceCallSessionProvider).isMuted, initiallyMuted);
         expect(service.isMuted, initiallyMuted);
 
@@ -153,6 +179,8 @@ void main() {
         expect(service.suspendMicrophoneCalls, 2);
         expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
             isTrue);
+        expect(container.read(voiceCallSessionProvider).microphoneStarted,
+            isFalse);
         controller.setAppActive(true);
         service.emitState(GeminiLiveState.connected);
         expect(service.resumeMicrophoneCalls, 1);
@@ -162,12 +190,17 @@ void main() {
         final release = Completer<bool>();
         service.resumeMicrophoneBlocker = release.future;
         final pendingResume = controller.resumeMicrophone();
+        service.onMicrophoneStarted?.call();
+        expect(container.read(voiceCallSessionProvider).microphoneStarted,
+            isFalse);
         expect(await controller.resumeMicrophone(), isFalse);
         controller.setAppActive(false);
         release.complete(true);
         expect(await pendingResume, isFalse);
         expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
             isTrue);
+        expect(container.read(voiceCallSessionProvider).microphoneStarted,
+            isFalse);
         expect(container.read(voiceCallSessionProvider).resumingMicrophone,
             isFalse);
 

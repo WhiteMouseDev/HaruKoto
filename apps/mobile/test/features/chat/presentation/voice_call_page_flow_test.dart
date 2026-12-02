@@ -7,10 +7,37 @@ import 'package:harukoto_mobile/core/theme/app_theme.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_service.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/widgets/call_waveform.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/voice_call_help_sheet.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_session_provider.dart';
 
 void main() {
+  testWidgets('the connected call shows listening only after microphone start',
+      (tester) async {
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: const MaterialApp(home: VoiceCallPage(characterName: '친구')),
+    ));
+    await tester.pump();
+    final waveform = find.byType(CallWaveformWidget);
+
+    expect(find.text('연결됨'), findsOneWidget);
+    expect(tester.widget<CallWaveformWidget>(waveform).mode, 'idle');
+    controller.markMicrophoneStarted();
+    await tester.pump();
+
+    expect(find.text('연결됨 · 마이크 켜짐'), findsOneWidget);
+    expect(tester.widget<CallWaveformWidget>(waveform).mode, 'listening');
+    controller.setMuted(true);
+    await tester.pump();
+
+    expect(find.text('마이크 꺼짐'), findsOneWidget);
+    expect(tester.widget<CallWaveformWidget>(waveform).mode, 'idle');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   for (final scale in [1.0, 2.0]) {
     testWidgets(
         'live caption stays above controls at 320px and text scale $scale',
@@ -207,6 +234,10 @@ class _HelpController extends VoiceCallSessionController {
   String? targetText;
   int endCalls = 0;
   int resumeCalls = 0;
+  void markMicrophoneStarted() {
+    state = state.copyWith(microphoneStarted: true);
+  }
+
   void enterEnding() {
     state = state.copyWith(status: VoiceCallStatus.ending);
   }
