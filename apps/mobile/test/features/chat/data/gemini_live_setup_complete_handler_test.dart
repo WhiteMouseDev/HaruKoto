@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_greeting_sender.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_outbound_sender.dart';
@@ -18,8 +20,11 @@ void main() {
           ),
         ),
         preparePlayback: () async => true,
+        waitForPlaybackCompletion: () async => false,
         startRecording: () async => events.add('recording'),
         emitState: (state) => events.add('state:${state.name}'),
+        isActive: () => true,
+        onFirstGreetingPlaybackChanged: (_) => fail('no playback expected'),
       );
 
       handler.handle();
@@ -51,6 +56,9 @@ void main() {
           scenarioGreeting: 'カスタム挨拶',
         ),
         emitState: (state) => events.add('state:${state.name}'),
+        isActive: () => true,
+        waitForPlaybackCompletion: () async => false,
+        onFirstGreetingPlaybackChanged: (_) => fail('no playback expected'),
         preparePlayback: () {
           events.add('playback');
           return Future<bool>.value(true);
@@ -63,10 +71,7 @@ void main() {
 
       handler.handle();
       await Future<void>.delayed(Duration.zero);
-      final secondDecision = reconnectCoordinator.requestReconnect();
-
       expect(firstDecision.attempt, 1);
-      expect(secondDecision.attempt, 1);
       expect(events, [
         'state:connected',
         'playback',
@@ -83,10 +88,45 @@ void main() {
         'recording',
       ]);
 
+      final secondDecision = reconnectCoordinator.requestReconnect();
+      expect(secondDecision.attempt, 1);
       handler.handle();
       await Future<void>.delayed(Duration.zero);
       expect(events.where((event) => event == 'send'), hasLength(1));
       expect(events.where((event) => event == 'recording'), hasLength(1));
+    });
+
+    test('late preparation cannot send a greeting after reconnect', () async {
+      final events = <String>[];
+      final coordinator = GeminiLiveReconnectCoordinator();
+      final preparation = Completer<bool>();
+      final handler = GeminiLiveSetupCompleteHandler(
+        reconnectCoordinator: coordinator,
+        greetingSender: GeminiLiveGreetingSender(
+          outboundSender: GeminiLiveOutboundSender(
+            transport: _RecordingGeminiLiveTransport(events),
+          ),
+        ),
+        preparePlayback: () => preparation.future,
+        waitForPlaybackCompletion: () async => fail('no playback expected'),
+        startRecording: () async => events.add('recording'),
+        emitState: (state) => events.add('state:${state.name}'),
+        isActive: () => true,
+        onFirstGreetingPlaybackChanged: (_) => fail('no playback expected'),
+      );
+
+      handler.handle();
+      handler.handle(); // Duplicate setup does not start the microphone.
+      handler.handleModelAudio();
+      handler.handleModelTurnComplete();
+      expect(events, ['state:connected']);
+
+      handler.cancelPendingGreeting();
+      coordinator.requestReconnect();
+      handler.handle();
+      preparation.complete(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['state:connected', 'state:connected', 'recording']);
     });
   });
 }

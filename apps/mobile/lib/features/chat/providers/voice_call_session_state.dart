@@ -11,6 +11,7 @@ class VoiceCallSessionState {
     this.status = VoiceCallStatus.connecting,
     this.callDurationSeconds = 0,
     this.isMuted = false,
+    this.firstGreetingPlaybackConfirmed = false,
     this.microphoneStarted = false,
     this.microphoneInterrupted = false,
     this.resumingMicrophone = false,
@@ -28,6 +29,7 @@ class VoiceCallSessionState {
   final VoiceCallStatus status;
   final int callDurationSeconds;
   final bool isMuted;
+  final bool firstGreetingPlaybackConfirmed;
   final bool microphoneStarted;
   final bool microphoneInterrupted;
   final bool resumingMicrophone;
@@ -57,7 +59,8 @@ class VoiceCallSessionState {
         if (microphoneInterrupted) return '마이크 일시중지';
         if (receivingAiText) return '답변을 받고 있어요';
         if (isMuted) return '마이크 꺼짐';
-        return isMicrophoneInputActive ? '연결됨 · 마이크 켜짐' : '연결됨';
+        if (!isMicrophoneInputActive) return '연결됨';
+        return firstGreetingPlaybackConfirmed ? '이제 말해도 좋아요' : '연결됨 · 마이크 켜짐';
       case VoiceCallStatus.ended:
         return '통화 종료';
     }
@@ -79,6 +82,7 @@ class VoiceCallSessionState {
     VoiceCallStatus? status,
     int? callDurationSeconds,
     bool? isMuted,
+    bool? firstGreetingPlaybackConfirmed,
     bool? microphoneStarted,
     bool? microphoneInterrupted,
     bool? resumingMicrophone,
@@ -94,6 +98,8 @@ class VoiceCallSessionState {
       status: status ?? this.status,
       callDurationSeconds: callDurationSeconds ?? this.callDurationSeconds,
       isMuted: isMuted ?? this.isMuted,
+      firstGreetingPlaybackConfirmed:
+          firstGreetingPlaybackConfirmed ?? this.firstGreetingPlaybackConfirmed,
       microphoneStarted: microphoneStarted ?? this.microphoneStarted,
       microphoneInterrupted:
           microphoneInterrupted ?? this.microphoneInterrupted,

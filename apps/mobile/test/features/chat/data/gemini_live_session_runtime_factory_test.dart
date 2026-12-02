@@ -189,6 +189,7 @@ GeminiLiveSessionRuntime _buildRuntime({
       transcriptEvents?.add('${entry.role}:${entry.text}');
     },
     onAudioChunk: (base64Data) => audioChunks?.add(base64Data),
+    onFirstGreetingPlaybackChanged: (_) {},
   );
 }
 

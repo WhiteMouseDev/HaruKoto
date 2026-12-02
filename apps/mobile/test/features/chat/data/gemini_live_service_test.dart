@@ -10,6 +10,204 @@ import 'package:harukoto_mobile/features/chat/data/gemini_live_transport.dart';
 
 void main() {
   group('GeminiLiveService', () {
+    testWidgets('waits for the last greeting PCM and clears on new model audio',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+      expect(audio.waitCalls, 1);
+      expect(audio.audioAtWait, ['AQI=']);
+      expect(audio.startCalls, 0);
+      expect(confirmations, isEmpty);
+      transport.emitMessage('{"serverContent":{"turnComplete":true}}');
+      await tester.pump();
+      expect(audio.waitCalls, 1);
+
+      audio.completion.complete(true);
+      await tester.pump();
+      expect(confirmations, [true]);
+      expect(audio.startCalls, 1);
+      transport.emitMessage(_modelAudioFrame());
+      await tester.pump();
+
+      expect(confirmations, [true, false]);
+      expect(audio.startCalls, 1);
+      await service.end();
+    });
+
+    testWidgets('a turn without PCM cannot confirm older buffered playback',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter()..playBase64Pcm('AQI=');
+      audio.completion.complete(true);
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      transport.emitMessage('{"serverContent":{"turnComplete":true}}');
+      await tester.pump();
+
+      expect(audio.waitCalls, 0);
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('an unconfirmed playback falls back without showing readiness',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+      audio.completion.complete(false);
+      await tester.pump();
+
+      expect(audio.waitCalls, 1);
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('legacy audio starts once without a confirmation wait',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _FakeGeminiLiveAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('help sent during a greeting makes that turn unconfirmed',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      expect(await service.requestHelp(GeminiLiveHelpAction.repeat), isTrue);
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+
+      expect(audio.waitCalls, 0);
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('interrupted turn in the same frame is never confirmed',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+
+      transport.emitMessage(
+        _modelAudioFrame(turnComplete: true, interrupted: true),
+      );
+      await tester.pump();
+      audio.completion.complete(true);
+      await tester.pump();
+
+      expect(audio.waitCalls, 0);
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('an old playback must not confirm after reconnect',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+      expect(audio.waitCalls, 1);
+
+      transport.emitDone();
+      await tester.pump();
+      audio.completion.complete(true);
+      await tester.pump();
+      expect(confirmations, isEmpty);
+      expect(audio.startCalls, 0);
+
+      await tester.pump(const Duration(seconds: 1));
+      transport.emitMessage('{"setupComplete":{}}');
+      await tester.pump();
+      expect(audio.startCalls, 1);
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    testWidgets('the original greeting deadline bounds pending playback',
+        (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final confirmations = <bool>[];
+      final service =
+          await _connectForGreeting(tester, transport, audio, confirmations);
+      await tester.pump(const Duration(seconds: 7));
+      transport.emitMessage(_modelAudioFrame(turnComplete: true));
+      await tester.pump();
+      expect(audio.startCalls, 0);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(audio.startCalls, 1);
+      audio.completion.complete(true);
+      await tester.pump();
+      expect(confirmations, isEmpty);
+      await service.end();
+    });
+
+    for (final stop in [false, true]) {
+      testWidgets('suspension or stop discards pending playback (stop $stop)',
+          (tester) async {
+        final transport = _FakeGeminiLiveTransport();
+        final audio = _PlaybackCompletionAudioAdapter();
+        final confirmations = <bool>[];
+        final service =
+            await _connectForGreeting(tester, transport, audio, confirmations);
+        transport.emitMessage(_modelAudioFrame(turnComplete: true));
+        await tester.pump();
+        expect(audio.waitCalls, 1);
+
+        if (stop) {
+          await service.end();
+        } else {
+          await service.suspendMicrophone();
+        }
+        audio.completion.complete(true);
+        await tester.pump();
+
+        expect(audio.startCalls, 0);
+        expect(confirmations, isEmpty);
+        if (!stop) {
+          expect(await service.resumeMicrophone(), isTrue);
+          expect(confirmations, isEmpty);
+          await service.end();
+        }
+      });
+    }
+
     testWidgets('a silent greeting opens the mic after eight seconds once',
         (tester) async {
       final transport = _FakeGeminiLiveTransport();
@@ -267,6 +465,62 @@ void main() {
       expect(states, [GeminiLiveState.error]);
     });
   });
+}
+
+Future<GeminiLiveService> _connectForGreeting(
+  WidgetTester tester,
+  _FakeGeminiLiveTransport transport,
+  GeminiLiveAudioAdapter audio,
+  List<bool> confirmations,
+) async {
+  final service = GeminiLiveService(
+    wsUri: 'wss://example.test/live',
+    token: 'token',
+    model: 'gemini-live',
+    transport: transport,
+    audioAdapter: audio,
+  );
+  addTearDown(service.dispose);
+  service.onFirstGreetingPlaybackChanged = confirmations.add;
+  final starting = service.start();
+  await tester.pump();
+  transport.emitMessage('{"setupComplete":{}}');
+  await tester.pump();
+  await starting;
+  return service;
+}
+
+String _modelAudioFrame({
+  bool turnComplete = false,
+  bool interrupted = false,
+}) {
+  return jsonEncode({
+    'serverContent': {
+      'modelTurn': {
+        'parts': [
+          {
+            'inlineData': {'data': 'AQI='},
+          },
+        ],
+      },
+      'turnComplete': turnComplete,
+      'interrupted': interrupted,
+    },
+  });
+}
+
+class _PlaybackCompletionAudioAdapter extends _FakeGeminiLiveAudioAdapter
+    implements GeminiLiveAudioPlaybackCompletionSource {
+  final completion = Completer<bool>();
+  int waitCalls = 0;
+  List<String> audioAtWait = [];
+
+  @override
+  Future<bool> waitForPlaybackCompletion() {
+    waitCalls++;
+    audioAtWait = List.of(playedAudio);
+    return completion.future;
+  }
 }
 
 class _FakeGeminiLiveTransport implements GeminiLiveTransport {

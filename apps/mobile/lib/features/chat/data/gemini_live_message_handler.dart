@@ -7,6 +7,7 @@ enum GeminiLiveMessageActionType {
   aiTextDelta,
   transcriptEntry,
   audioChunk,
+  modelInterrupted,
   modelTurnComplete,
 }
 
@@ -43,6 +44,9 @@ class GeminiLiveMessageAction {
 
   const GeminiLiveMessageAction.modelTurnComplete()
       : this._(type: GeminiLiveMessageActionType.modelTurnComplete);
+
+  const GeminiLiveMessageAction.modelInterrupted()
+      : this._(type: GeminiLiveMessageActionType.modelInterrupted);
 
   final GeminiLiveMessageActionType type;
   final String? text;
@@ -127,19 +131,19 @@ class GeminiLiveMessageHandler {
       }
     }
 
-    if (serverContent['turnComplete'] == true) {
+    final turnComplete = serverContent['turnComplete'] == true;
+    final interrupted = serverContent['interrupted'] == true;
+    if (turnComplete || interrupted) {
       final aiEntry = _transcriptCollector.flushAi();
       if (aiEntry != null) {
         actions.add(GeminiLiveMessageAction.transcriptEntry(aiEntry));
       }
-      actions.add(const GeminiLiveMessageAction.modelTurnComplete());
     }
-
-    if (serverContent['interrupted'] == true) {
-      final aiEntry = _transcriptCollector.flushAi();
-      if (aiEntry != null) {
-        actions.add(GeminiLiveMessageAction.transcriptEntry(aiEntry));
-      }
+    if (interrupted) {
+      actions.add(const GeminiLiveMessageAction.modelInterrupted());
+    }
+    if (turnComplete) {
+      actions.add(const GeminiLiveMessageAction.modelTurnComplete());
     }
 
     return actions;

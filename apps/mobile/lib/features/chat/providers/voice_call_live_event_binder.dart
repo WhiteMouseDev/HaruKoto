@@ -8,6 +8,7 @@ class VoiceCallLiveEventBinder {
     required this.onAiTextDelta,
     required this.onTranscriptEntry,
     required this.onError,
+    this.onFirstGreetingPlaybackChanged,
     this.onMicrophoneStarted,
     this.onMicrophoneInterrupted,
   });
@@ -18,6 +19,7 @@ class VoiceCallLiveEventBinder {
   final void Function(String text) onAiTextDelta;
   final void Function(TranscriptEntry entry) onTranscriptEntry;
   final void Function(String message) onError;
+  final void Function(bool)? onFirstGreetingPlaybackChanged;
   final void Function()? onMicrophoneStarted;
   final void Function()? onMicrophoneInterrupted;
 
@@ -40,6 +42,10 @@ class VoiceCallLiveEventBinder {
     service.onError = (message) {
       if (!isActive()) return;
       onError(message);
+    };
+    service.onFirstGreetingPlaybackChanged = (confirmed) {
+      if (!isActive()) return;
+      onFirstGreetingPlaybackChanged?.call(confirmed);
     };
     service.onMicrophoneStarted = () {
       if (!isActive()) return;

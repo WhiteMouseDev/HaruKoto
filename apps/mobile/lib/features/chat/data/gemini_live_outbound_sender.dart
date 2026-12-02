@@ -34,11 +34,11 @@ class GeminiLiveOutboundSender {
     );
   }
 
-  void sendGreeting({
+  bool sendGreeting({
     required String? characterName,
     required String? scenarioGreeting,
   }) {
-    _safeSend(
+    return _safeSend(
       GeminiLiveProtocol.encodeGreeting(
         characterName: characterName,
         scenarioGreeting: scenarioGreeting,

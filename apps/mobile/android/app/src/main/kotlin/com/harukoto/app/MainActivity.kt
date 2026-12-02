@@ -7,8 +7,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var livePcmOutput: LivePcmOutput? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        livePcmOutput?.close()
+        livePcmOutput = LivePcmOutput(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.harukoto.app/app_version")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getVersion") {
@@ -21,6 +25,12 @@ class MainActivity : FlutterActivity() {
                     result.error("VERSION_UNAVAILABLE", null, null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        livePcmOutput?.close()
+        livePcmOutput = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     @Suppress("DEPRECATION")

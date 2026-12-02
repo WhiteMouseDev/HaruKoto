@@ -38,6 +38,8 @@ class GeminiLiveSessionRuntime {
   }
 
   void cancelPendingGreeting() => _setupCompleteHandler.cancelPendingGreeting();
+
+  void handleLearnerRequest() => _setupCompleteHandler.handleLearnerRequest();
 }
 
 class GeminiLiveSessionRuntimeFactory {
@@ -59,6 +61,7 @@ class GeminiLiveSessionRuntimeFactory {
     required void Function(String text) onAiTextDelta,
     required void Function(TranscriptEntry entry) onTranscriptEntry,
     required void Function(String base64Data) onAudioChunk,
+    required void Function(bool) onFirstGreetingPlaybackChanged,
     Future<String> Function()? refreshToken,
   }) {
     final connectionInput = GeminiLiveConnectionInput(
@@ -69,19 +72,23 @@ class GeminiLiveSessionRuntimeFactory {
     late final GeminiLiveReconnectRunner reconnectRunner;
     late final GeminiLiveInboundDispatcher inboundDispatcher;
 
-    void reconnect() {
-      if (!lifecycleController.isActive) return;
-      emitState(GeminiLiveState.connecting);
-      reconnectRunner.attemptReconnect();
-    }
-
     final setupCompleteHandler = GeminiLiveSetupCompleteHandler(
       reconnectCoordinator: reconnectCoordinator,
       greetingSender: greetingSender,
       preparePlayback: audioSession.preparePlayback,
+      waitForPlaybackCompletion: audioSession.waitForPlaybackCompletion,
       startRecording: audioSession.startRecording,
       emitState: emitState,
+      isActive: () => lifecycleController.isActive,
+      onFirstGreetingPlaybackChanged: onFirstGreetingPlaybackChanged,
     );
+    void reconnect() {
+      if (!lifecycleController.isActive) return;
+      setupCompleteHandler.cancelPendingGreeting();
+      emitState(GeminiLiveState.connecting);
+      reconnectRunner.attemptReconnect();
+    }
+
     final connectionRunner = GeminiLiveConnectionRunner(
       transport: transport,
       reconnectCoordinator: reconnectCoordinator,
@@ -133,9 +140,16 @@ class GeminiLiveSessionRuntimeFactory {
       onSetupComplete: setupCompleteHandler.handle,
       onUpdateResumptionHandle: reconnectCoordinator.updateResumptionHandle,
       onReconnect: reconnect,
-      onAiTextDelta: onAiTextDelta,
+      onAiTextDelta: (text) {
+        setupCompleteHandler.handleModelOutput();
+        onAiTextDelta(text);
+      },
       onTranscriptEntry: onTranscriptEntry,
-      onAudioChunk: onAudioChunk,
+      onAudioChunk: (base64Data) {
+        onAudioChunk(base64Data);
+        setupCompleteHandler.handleModelAudio();
+      },
+      onModelInterrupted: setupCompleteHandler.handleModelInterrupted,
       onModelTurnComplete: setupCompleteHandler.handleModelTurnComplete,
     );
 
