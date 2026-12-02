@@ -12,6 +12,7 @@ class VoiceCallSessionState {
     this.callDurationSeconds = 0,
     this.isMuted = false,
     this.firstGreetingPlaybackConfirmed = false,
+    this.firstGreetingPlaying = false,
     this.microphoneStarted = false,
     this.microphoneInterrupted = false,
     this.resumingMicrophone = false,
@@ -30,6 +31,7 @@ class VoiceCallSessionState {
   final int callDurationSeconds;
   final bool isMuted;
   final bool firstGreetingPlaybackConfirmed;
+  final bool firstGreetingPlaying;
   final bool microphoneStarted;
   final bool microphoneInterrupted;
   final bool resumingMicrophone;
@@ -83,6 +85,7 @@ class VoiceCallSessionState {
     int? callDurationSeconds,
     bool? isMuted,
     bool? firstGreetingPlaybackConfirmed,
+    bool? firstGreetingPlaying,
     bool? microphoneStarted,
     bool? microphoneInterrupted,
     bool? resumingMicrophone,
@@ -100,6 +103,7 @@ class VoiceCallSessionState {
       isMuted: isMuted ?? this.isMuted,
       firstGreetingPlaybackConfirmed:
           firstGreetingPlaybackConfirmed ?? this.firstGreetingPlaybackConfirmed,
+      firstGreetingPlaying: firstGreetingPlaying ?? this.firstGreetingPlaying,
       microphoneStarted: microphoneStarted ?? this.microphoneStarted,
       microphoneInterrupted:
           microphoneInterrupted ?? this.microphoneInterrupted,

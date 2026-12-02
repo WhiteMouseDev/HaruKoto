@@ -434,7 +434,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(controller.request?.scenarioId, hotel.id);
-    expect(find.text('프런트 직원'), findsOneWidget);
+    expect(find.text('실전회화'), findsOneWidget);
+    expect(find.text('상대의 말 · 프런트 직원', findRichText: true), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

@@ -56,11 +56,16 @@ abstract interface class GeminiLiveAudioPlaybackCompletionSource {
   Future<bool> waitForPlaybackCompletion();
 }
 
+abstract interface class GeminiLiveAudioPlaybackStartSource {
+  Future<bool> waitForPlaybackStart();
+}
+
 class DefaultGeminiLiveAudioAdapter
     implements
         GeminiLiveAudioAdapter,
         GeminiLiveAudioInterruptionSource,
-        GeminiLiveAudioPlaybackCompletionSource {
+        GeminiLiveAudioPlaybackCompletionSource,
+        GeminiLiveAudioPlaybackStartSource {
   static final _outputGate = GeminiLiveAudioOutputGate();
   static const _sampleRate = 24000;
   static const _channelCount = 1;
@@ -338,6 +343,20 @@ class DefaultGeminiLiveAudioAdapter
       _usingNativeOutput &&
       _nativePlaybackIntact &&
       _outputGate.owns(this);
+
+  @override
+  Future<bool> waitForPlaybackStart() async {
+    if (!_canConfirmPlayback) return false;
+    try {
+      // This wait runs alongside feeds. Draining the queue here could delay
+      // the cue behind a PCM chunk that has already started playing.
+      final started = await _nativeOutput!.waitForPlaybackStart();
+      return started && _canConfirmPlayback;
+    } catch (error) {
+      debugPrint('[GeminiLive] Native PCM start unavailable: $error');
+      return false;
+    }
+  }
 
   @override
   Future<bool> waitForPlaybackCompletion() async {

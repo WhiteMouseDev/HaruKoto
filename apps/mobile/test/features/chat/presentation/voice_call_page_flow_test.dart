@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/theme/app_theme.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_service.dart';
+import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/call_waveform.dart';
@@ -45,8 +46,13 @@ void main() {
       overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
       child: const MaterialApp(home: VoiceCallPage(scenarioId: 'hotel')),
     ));
+    controller.markGreetingPlaying();
+    await tester.pump();
+    expect(find.text('첫 인사를 듣는 중'), findsOneWidget);
+    expect(find.text('이제 말해도 좋아요'), findsNothing);
     controller.markGreetingPlaybackConfirmed();
     await tester.pump();
+    expect(find.text('첫 인사를 듣는 중'), findsNothing);
     expect(find.text('이제 말해도 좋아요'), findsNothing);
     expect(find.text('연결됨'), findsOneWidget);
     controller.markMicrophoneStarted();
@@ -58,6 +64,94 @@ void main() {
     expect(find.text('마이크 일시중지'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
+  });
+
+  testWidgets('scenario reconnect keeps the caption and footer in place',
+      (tester) async {
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: const MaterialApp(home: VoiceCallPage(scenarioId: 'hotel')),
+    ));
+    await tester.pump();
+    final footer = find.byKey(const ValueKey('scenario-call-footer'));
+    final caption = find.byKey(const ValueKey('scenario-call-caption'));
+    final footerBefore = tester.getRect(footer);
+    final captionBefore = tester.getRect(caption);
+    controller.markReconnecting();
+    await tester.pump();
+    expect(find.text('다시 연결하고 있어요'), findsOneWidget);
+    expect(find.text('お名前を教えてください。'), findsOneWidget);
+    expect(tester.getRect(footer), footerBefore);
+    expect(tester.getRect(caption), captionBefore);
+    await tester.tap(find.text('자막'));
+    await tester.pump();
+    expect(find.text('자막이 꺼져 있어요.'), findsOneWidget);
+    expect(tester.getRect(footer), footerBefore);
+    expect(tester.getRect(caption), captionBefore);
+  });
+
+  testWidgets('scenario ends only after confirming the exit', (tester) async {
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: const MaterialApp(home: VoiceCallPage(scenarioId: 'hotel')),
+    ));
+    await tester.pump();
+    await tester.tap(find.text('연습 종료'));
+    await tester.pumpAndSettle();
+    expect(find.text('연습을 종료할까요?'), findsOneWidget);
+    expect(controller.endCalls, 0);
+    await tester.tap(find.text('계속 연습'));
+    await tester.pumpAndSettle();
+    expect(controller.endCalls, 0);
+    await tester.tap(find.text('연습 종료'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '연습 종료'));
+    await tester.pumpAndSettle();
+    expect(controller.endCalls, 1);
+  });
+
+  testWidgets('the speech cue is visible at 320dp with large text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 56);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: MaterialApp(
+        theme: AppTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: VoiceCallPage(scenarioId: tokyoFirstDayEpisodes[1].scenarioId),
+      ),
+    ));
+    await tester.pump();
+    controller.markGreetingPlaybackConfirmed();
+    controller.markMicrophoneStarted();
+    await tester.pump();
+
+    final status = find.byKey(const ValueKey('scenario-call-status'));
+    final caption = find.byKey(const ValueKey('scenario-call-caption'));
+    final footer = find.byKey(const ValueKey('scenario-call-footer'));
+    final originalFooter = tester.getRect(footer);
+    expect(find.text('이제 말해도 좋아요').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(status).dy,
+        lessThan(tester.getTopLeft(caption).dy));
+    expect(find.text('연습\n종료').hitTestable(), findsOneWidget);
+
+    controller.markReconnecting();
+    await tester.pump();
+    expect(find.text('다시 연결하고 있어요').hitTestable(), findsOneWidget);
+    expect(tester.getRect(footer), originalFooter);
+    expect(tester.takeException(), isNull);
   });
 
   for (final scale in [1.0, 2.0]) {
@@ -82,6 +176,7 @@ void main() {
             child: child!,
           ),
           home: VoiceCallPage(
+            scenarioId: 'hotel',
             scenario: ScenarioModel.fromJson({
               'id': 'hotel',
               'title': '체크인 전 짐 맡기기',
@@ -93,7 +188,10 @@ void main() {
       await tester.pump();
 
       final caption = find.text('お名前を教えてください。');
-      final captionsOn = find.text('자막 켜짐').hitTestable();
+      final captionsOn = find.text('자막').hitTestable();
+      // At large text sizes the caption card scrolls independently of controls.
+      await tester.ensureVisible(caption);
+      await tester.pump();
       expect(caption.hitTestable(), findsOneWidget);
       expect(tester.getBottomLeft(caption).dy,
           lessThan(tester.getTopLeft(captionsOn).dy));
@@ -102,10 +200,12 @@ void main() {
 
       expect(caption, findsNothing);
       expect(
-        find.text('자막을 끈 상태예요.\n필요하면 아래에서 켤 수 있어요.').hitTestable(),
+        find.text('자막이 꺼져 있어요.').hitTestable(),
         findsOneWidget,
       );
-      await tester.tap(find.text('자막 꺼짐').hitTestable());
+      await tester.tap(captionsOn);
+      await tester.pump();
+      await tester.ensureVisible(caption);
       await tester.pump();
       expect(caption.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -175,13 +275,14 @@ void main() {
           ),
         ));
         await tester.pump();
+        controller.markMicrophoneStarted();
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
         for (final label in [
           if (initiallyMuted) '음소거 해제' else '음소거',
-          '도움',
-          '통화 종료',
-          '자막 켜짐',
+          '도움말',
+          '연습 종료',
+          '자막',
         ]) {
           final finder = find.bySemanticsLabel(label);
           expect(finder, findsOneWidget);
@@ -191,17 +292,17 @@ void main() {
           expect(data.flagsCollection.isEnabled, Tristate.isTrue);
           expect(data.hasAction(SemanticsAction.tap), isTrue);
         }
-        await tester.tap(find.text('자막 켜짐'));
+        await tester.tap(find.text('자막'));
         await tester.pump();
-        expect(find.bySemanticsLabel('자막 꺼짐'), findsOneWidget);
+        expect(find.text('자막이 꺼져 있어요.'), findsOneWidget);
         expect(find.text('お名前を教えてください。'), findsNothing);
-        await tester.tap(find.text('자막 꺼짐'));
+        await tester.tap(find.text('자막'));
         await tester.pump();
-        expect(find.bySemanticsLabel('자막 켜짐'), findsOneWidget);
+        expect(find.text('お名前を教えてください。'), findsOneWidget);
         // The label itself is part of the button's pointer target.
-        await tester.ensureVisible(find.text('도움'));
+        await tester.ensureVisible(find.text('도움말'));
         await tester.pump();
-        await tester.tap(find.text('도움'));
+        await tester.tap(find.text('도움말'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(controller.state.isMuted, isTrue);
@@ -221,7 +322,7 @@ void main() {
         expect(controller.action, GeminiLiveHelpAction.repeat);
         expect(controller.targetText, 'お名前を教えてください。');
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('도움'));
+        await tester.tap(find.text('도움말'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         await tester.ensureVisible(find.text('대화로 돌아가기'));
@@ -232,13 +333,13 @@ void main() {
         controller.enterEnding();
         await tester.pump();
         final ended = tester
-            .getSemantics(find.bySemanticsLabel('통화 종료'))
+            .getSemantics(find.bySemanticsLabel('연습 종료'))
             .getSemanticsData();
         expect(ended.flagsCollection.isButton, isTrue);
         expect(ended.flagsCollection.isEnabled, isNot(Tristate.none));
         expect(ended.flagsCollection.isEnabled, Tristate.isFalse);
         expect(ended.hasAction(SemanticsAction.tap), isFalse);
-        await tester.tap(find.text('통화 종료'));
+        await tester.tap(find.bySemanticsLabel('연습 종료'));
         expect(controller.endCalls, 0);
         await tester.pumpWidget(const SizedBox());
         await tester.pump();
@@ -256,8 +357,22 @@ class _HelpController extends VoiceCallSessionController {
   String? targetText;
   int endCalls = 0;
   int resumeCalls = 0;
+  void markGreetingPlaying() {
+    state = state.copyWith(firstGreetingPlaying: true);
+  }
+
   void markGreetingPlaybackConfirmed() {
-    state = state.copyWith(firstGreetingPlaybackConfirmed: true);
+    state = state.copyWith(
+        firstGreetingPlaying: false, firstGreetingPlaybackConfirmed: true);
+  }
+
+  void markReconnecting() {
+    state = state.copyWith(
+      status: VoiceCallStatus.connecting,
+      microphoneStarted: false,
+      firstGreetingPlaying: false,
+      firstGreetingPlaybackConfirmed: false,
+    );
   }
 
   void markMicrophoneStarted() {

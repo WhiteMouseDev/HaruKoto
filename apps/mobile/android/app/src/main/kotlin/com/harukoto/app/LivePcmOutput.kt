@@ -35,7 +35,10 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
                     if (!worker.post { feed(bytes, result) }) result.success(false)
                 }
                 "playbackCompleted" -> {
-                    if (!worker.post { waitForPlayback(result) }) result.success(false)
+                    if (!worker.post { waitForPlayback(PlaybackMark.COMPLETE, result) }) result.success(false)
+                }
+                "playbackStarted" -> {
+                    if (!worker.post { waitForPlayback(PlaybackMark.START, result) }) result.success(false)
                 }
                 "release" -> {
                     if (!worker.post {
@@ -101,7 +104,6 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
                 }
             }
             audio.addOnRoutingChangedListener(output.routingListener, worker)
-            audio.play()
             current = output
             return true
         } catch (error: RuntimeException) {
@@ -151,6 +153,19 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
             failOutput(output, pending, written)
             return
         }
+        if (written > 0 && output.startedAtNanos == null) {
+            // Starting an empty track while the model generates its greeting
+            // can underrun it. Restarting the track then sends a route callback
+            // that invalidates playback confirmation on the first audio.
+            try {
+                output.startedAtNanos = System.nanoTime()
+                output.audio.play()
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "Unable to start live PCM output", error)
+                failOutput(output, pending, null)
+                return
+            }
+        }
         pending.offset += written
         output.writtenFrames += written / BYTES_PER_FRAME
         if (pending.offset == pending.bytes.size) {
@@ -173,28 +188,34 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
         output.pendingFeed = null
         if (!accepted) invalidateConfirmation(output)
         pending.result.success(accepted)
-        val wait = output.pendingWait
+        val wait = output.pendingWaits[PlaybackMark.COMPLETE]
         if (wait != null && wait.targetFrame == null) {
             snapshotAndPoll(output, wait)
         }
     }
 
-    private fun waitForPlayback(result: MethodChannel.Result) {
+    private fun waitForPlayback(mark: PlaybackMark, result: MethodChannel.Result) {
         val output = current
         if (output == null || !output.canConfirm) {
             result.success(false)
             return
         }
-        finishWait(output, false)
-        val wait = PlaybackWait(result, SystemClock.uptimeMillis() + PLAYBACK_TIMEOUT_MS)
-        output.pendingWait = wait
-        // Snapshot only after an earlier, partly accepted feed has finished.
-        if (output.pendingFeed == null) snapshotAndPoll(output, wait)
+        finishWait(output, mark, false)
+        val wait = PlaybackWait(mark, result, SystemClock.uptimeMillis() + PLAYBACK_TIMEOUT_MS)
+        output.pendingWaits[mark] = wait
+        if (mark == PlaybackMark.START) {
+            // Do not wait for the whole first write. It may outlast the onset.
+            wait.targetFrame = 1
+            pollPlayback(output, wait)
+        } else if (output.pendingFeed == null) {
+            // Completion snapshots after any partially accepted write finishes.
+            snapshotAndPoll(output, wait)
+        }
     }
 
     private fun snapshotAndPoll(output: OutputTrack, wait: PlaybackWait) {
         if (output.writtenFrames !in 1..MAX_TIMESTAMP_FRAME) {
-            finishWait(output, false)
+            finishWait(output, wait.mark, false)
             return
         }
         wait.targetFrame = output.writtenFrames
@@ -202,24 +223,26 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
     }
 
     private fun pollPlayback(output: OutputTrack, wait: PlaybackWait) {
-        if (current !== output || output.pendingWait !== wait) return
+        if (current !== output || output.pendingWaits[wait.mark] !== wait) return
         if (!output.canConfirm || SystemClock.uptimeMillis() >= wait.deadline) {
-            finishWait(output, false)
+            finishWait(output, wait.mark, false)
             return
         }
 
         val knownRoute = updateRoute(output)
-        if (output.pendingWait !== wait) return
+        if (output.pendingWaits[wait.mark] !== wait) return
         val timestamp = wait.timestamp
-        val completed = knownRoute && runCatching {
+        val targetFrame = requireNotNull(wait.targetFrame)
+        val startedAtNanos = output.startedAtNanos
+        val presented = knownRoute && startedAtNanos != null && output.writtenFrames >= targetFrame && runCatching {
             output.audio.playState == AudioTrack.PLAYSTATE_PLAYING &&
                 output.audio.getTimestamp(timestamp) &&
-                (timestamp.framePosition and MAX_TIMESTAMP_FRAME) >= requireNotNull(wait.targetFrame) &&
-                timestamp.nanoTime in output.startedAtNanos..System.nanoTime()
+                (timestamp.framePosition and MAX_TIMESTAMP_FRAME) >= targetFrame &&
+                timestamp.nanoTime in startedAtNanos..System.nanoTime()
         }.getOrDefault(false)
-        if (completed && updateRoute(output) && output.pendingWait === wait) {
-            finishWait(output, true)
-        } else if (output.pendingWait === wait) {
+        if (presented && updateRoute(output) && output.pendingWaits[wait.mark] === wait) {
+            finishWait(output, wait.mark, true)
+        } else if (output.pendingWaits[wait.mark] === wait) {
             worker.postDelayed({ pollPlayback(output, wait) }, PLAYBACK_POLL_MS)
         }
     }
@@ -236,19 +259,18 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
 
     private fun invalidateConfirmation(output: OutputTrack) {
         output.canConfirm = false
-        finishWait(output, false)
+        finishWait(output, PlaybackMark.START, false)
+        finishWait(output, PlaybackMark.COMPLETE, false)
     }
 
-    private fun finishWait(output: OutputTrack, completed: Boolean) {
-        val pending = output.pendingWait ?: return
-        output.pendingWait = null
-        pending.result.success(completed)
+    private fun finishWait(output: OutputTrack, mark: PlaybackMark, played: Boolean) {
+        output.pendingWaits.remove(mark)?.result?.success(played)
     }
 
     private fun release() {
         val output = current ?: return
         current = null
-        finishWait(output, false)
+        invalidateConfirmation(output)
         output.pendingFeed?.result?.success(false)
         output.pendingFeed = null
         runCatching { output.audio.removeOnRoutingChangedListener(output.routingListener) }
@@ -256,14 +278,14 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
     }
 
     private class OutputTrack(val audio: AudioTrack) {
-        val startedAtNanos = System.nanoTime()
+        var startedAtNanos: Long? = null
         lateinit var routingListener: AudioRouting.OnRoutingChangedListener
         var writtenFrames = 0L
         var routeId: Int? = null
         var receivedRoutingCallback = false
         var canConfirm = true
         var pendingFeed: PendingFeed? = null
-        var pendingWait: PlaybackWait? = null
+        val pendingWaits = mutableMapOf<PlaybackMark, PlaybackWait>()
     }
 
     private class PendingFeed(
@@ -274,11 +296,14 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
     )
 
     private class PlaybackWait(
+        val mark: PlaybackMark,
         val result: MethodChannel.Result,
         val deadline: Long,
         val timestamp: AudioTimestamp = AudioTimestamp(),
         var targetFrame: Long? = null,
     )
+
+    private enum class PlaybackMark { START, COMPLETE }
 
     private companion object {
         const val TAG = "HarukotoLivePcm"

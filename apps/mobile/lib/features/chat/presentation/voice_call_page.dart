@@ -9,6 +9,8 @@ import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/theme/haru_typography.dart';
+import '../../../shared/widgets/app_sheet_handle.dart';
+import '../../../shared/widgets/haru_button_styles.dart';
 import '../providers/voice_call_session_provider.dart';
 import '../data/models/conversation_journey_episode.dart';
 import '../data/models/scenario_model.dart';
@@ -18,6 +20,7 @@ import 'widgets/voice_call_help_sheet.dart';
 import 'call_analysis_launch.dart';
 import 'conversation_feedback_launch.dart';
 import 'widgets/call_waveform.dart';
+import 'widgets/scenario_voice_call_view.dart';
 
 class VoiceCallPage extends ConsumerStatefulWidget {
   final String? scenarioId;
@@ -43,6 +46,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
     with WidgetsBindingObserver {
   ProviderContainer? _container;
   bool _allowPop = false;
+  bool _confirmingEnd = false;
 
   @override
   void initState() {
@@ -136,10 +140,95 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
     openCallAnalysisPage(context, analysisRequest);
   }
 
+  Future<void> _confirmScenarioEnd() async {
+    final session = ref.read(voiceCallSessionProvider);
+    if (_confirmingEnd ||
+        session.status == VoiceCallStatus.ending ||
+        session.status == VoiceCallStatus.ended) {
+      return;
+    }
+    _confirmingEnd = true;
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
+    try {
+      final confirmed = await showModalBottomSheet<bool>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: false,
+        backgroundColor:
+            light ? AppColors.lightBackground : AppColors.darkBackground,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const AppSheetHandle.todayStudy(),
+                const SizedBox(height: 14),
+                const Text('연습을 종료할까요?', style: HaruTypography.krTitle3),
+                const SizedBox(height: 6),
+                Text(
+                  session.hasConnected
+                      ? '지금까지의 대화를 연습 기록에 저장해요.'
+                      : '연결을 중단하고 이전 화면으로 돌아가요.',
+                  style: HaruTypography.krBody3
+                      .copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: const StadiumBorder(),
+                          textStyle: HaruTypography.krRegularButton,
+                        ),
+                        child: const Text('계속 연습', textAlign: TextAlign.center),
+                      ),
+                    ),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(true),
+                        style: HaruButtonStyles.primary(sheetContext,
+                                size: HaruButtonSize.regular)
+                            .copyWith(
+                          backgroundColor: WidgetStatePropertyAll(light
+                              ? AppColors.primaryButton
+                              : const Color(0xFFB93153)),
+                          foregroundColor:
+                              const WidgetStatePropertyAll(Colors.white),
+                        ),
+                        child: const Text('연습 종료', textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (mounted && confirmed == true) await _endCall();
+    } finally {
+      _confirmingEnd = false;
+    }
+  }
+
   Future<void> _showHelp() async {
     final session = ref.read(voiceCallSessionProvider);
     if (!session.isConnected) return;
     final controller = ref.read(voiceCallSessionProvider.notifier);
+    final isPractice = widget.scenarioId != null;
+    final light = Theme.of(context).brightness == Brightness.light;
     final wasMuted = session.isMuted;
     controller.setMuted(true);
     final action = await showModalBottomSheet<GeminiLiveHelpAction>(
@@ -147,12 +236,21 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: isPractice ? false : null,
+      backgroundColor: isPractice
+          ? light
+              ? AppColors.lightBackground
+              : AppColors.darkBackground
+          : null,
+      shape: isPractice
+          ? const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            )
+          : null,
       builder: (_) => VoiceCallHelpSheet(
         caption: session.currentAiText,
-        isPractice: widget.scenarioId != null,
-        journeyEpisode: tokyoFirstDayEpisodes
-            .where((episode) => episode.scenarioId == widget.scenarioId)
-            .firstOrNull,
+        isPractice: isPractice,
+        journeyEpisode: tokyoFirstDayEpisodeFor(widget.scenarioId),
       ),
     );
     if (!mounted) return;
@@ -181,9 +279,42 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
 
   @override
   Widget build(BuildContext context) {
+    final session = ref.watch(voiceCallSessionProvider);
+    if (widget.scenarioId == null) return _buildFriendCall(context, session);
+    final light = Theme.of(context).brightness == Brightness.light;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+      child: PopScope(
+        canPop: _allowPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_confirmScenarioEnd());
+        },
+        child: ScenarioVoiceCallView(
+          session: session,
+          scenario: widget.scenario,
+          episode: tokyoFirstDayEpisodeFor(widget.scenarioId),
+          onToggleMute: () =>
+              ref.read(voiceCallSessionProvider.notifier).toggleMute(),
+          onHelp: _showHelp,
+          onToggleCaption: () =>
+              ref.read(voiceCallSessionProvider.notifier).toggleSubtitle(),
+          onEnd: _confirmScenarioEnd,
+          onResumeMicrophone: _resumeMicrophone,
+          onRetry: () =>
+              unawaited(ref.read(voiceCallSessionProvider.notifier).retry()),
+          onSave: _endCall,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFriendCall(
+    BuildContext context,
+    VoiceCallSessionState session,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final session = ref.watch(voiceCallSessionProvider);
     final light = theme.brightness == Brightness.light;
     final background = light ? AppColors.redesignSurface : colors.surface;
     final surface = light ? AppColors.lightCard : colors.surfaceContainerLow;

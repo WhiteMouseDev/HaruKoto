@@ -40,6 +40,7 @@ class GeminiLiveService {
   OnTranscriptEntry? onTranscriptEntry;
   OnError? onError;
   void Function(bool)? onFirstGreetingPlaybackChanged;
+  void Function(bool)? onFirstGreetingPlayingChanged;
   void Function()? onMicrophoneStarted;
   void Function()? onMicrophoneInterrupted;
 
@@ -88,6 +89,8 @@ class GeminiLiveService {
       emitError: (message) => onError?.call(message),
       onFirstGreetingPlaybackChanged: (confirmed) =>
           onFirstGreetingPlaybackChanged?.call(confirmed),
+      onFirstGreetingPlayingChanged: (playing) =>
+          onFirstGreetingPlayingChanged?.call(playing),
       onMicrophoneStarted: () => onMicrophoneStarted?.call(),
       onMicrophoneInterrupted: () => onMicrophoneInterrupted?.call(),
       characterName: characterName,

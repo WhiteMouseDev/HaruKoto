@@ -19,34 +19,41 @@ class GeminiLiveSetupCompleteHandler {
     required GeminiLiveGreetingSender greetingSender,
     required Future<bool> Function() preparePlayback,
     required Future<bool> Function() waitForPlaybackCompletion,
+    Future<bool> Function()? waitForPlaybackStart,
     required Future<void> Function() startRecording,
     required void Function(GeminiLiveState state) emitState,
     required bool Function() isActive,
     required void Function(bool) onFirstGreetingPlaybackChanged,
+    void Function(bool)? onFirstGreetingPlayingChanged,
     Duration greetingTimeout = const Duration(seconds: 8),
   })  : _reconnectCoordinator = reconnectCoordinator,
         _greetingSender = greetingSender,
         _preparePlayback = preparePlayback,
         _waitForPlaybackCompletion = waitForPlaybackCompletion,
+        _waitForPlaybackStart = waitForPlaybackStart,
         _startRecording = startRecording,
         _emitState = emitState,
         _isActive = isActive,
         _onFirstGreetingPlaybackChanged = onFirstGreetingPlaybackChanged,
+        _onFirstGreetingPlayingChanged = onFirstGreetingPlayingChanged,
         _greetingTimeout = greetingTimeout;
 
   final GeminiLiveReconnectCoordinator _reconnectCoordinator;
   final GeminiLiveGreetingSender _greetingSender;
   final Future<bool> Function() _preparePlayback;
   final Future<bool> Function() _waitForPlaybackCompletion;
+  final Future<bool> Function()? _waitForPlaybackStart;
   final Future<void> Function() _startRecording;
   final void Function(GeminiLiveState state) _emitState;
   final bool Function() _isActive;
   final void Function(bool) _onFirstGreetingPlaybackChanged;
+  final void Function(bool)? _onFirstGreetingPlayingChanged;
   final Duration _greetingTimeout;
   Timer? _greetingTimer;
   bool _recordingRequested = false;
   bool _canConfirmGreeting = true;
   bool _receivedGreetingAudio = false;
+  bool _greetingPlaying = false;
   _GreetingPhase _phase = _GreetingPhase.waitingForSetup;
 
   void handle() {
@@ -78,6 +85,9 @@ class GeminiLiveSetupCompleteHandler {
 
   void handleModelAudio() {
     if (_phase == _GreetingPhase.waitingForTurn) {
+      if (!_receivedGreetingAudio && _canConfirmGreeting) {
+        unawaited(_confirmGreetingPlaybackStart());
+      }
       _receivedGreetingAudio = true;
       return;
     }
@@ -94,6 +104,7 @@ class GeminiLiveSetupCompleteHandler {
   void handleLearnerRequest() {
     // An overlapping instruction makes the model turn ambiguous.
     _canConfirmGreeting = false;
+    _setGreetingPlaying(false);
     handleModelOutput();
   }
 
@@ -122,8 +133,33 @@ class GeminiLiveSetupCompleteHandler {
     }
     _cancelGreetingTimer();
     _phase = _GreetingPhase.confirmed;
+    _setGreetingPlaying(false);
     _onFirstGreetingPlaybackChanged(true);
     _startRecordingOnce();
+  }
+
+  Future<void> _confirmGreetingPlaybackStart() async {
+    final waitForPlaybackStart = _waitForPlaybackStart;
+    if (waitForPlaybackStart == null) return;
+    try {
+      final started = await waitForPlaybackStart();
+      if (started &&
+          _canConfirmGreeting &&
+          _isActive() &&
+          _reconnectCoordinator.isConnected &&
+          (_phase == _GreetingPhase.waitingForTurn ||
+              _phase == _GreetingPhase.waitingForPlayback)) {
+        _setGreetingPlaying(true);
+      }
+    } catch (_) {
+      // The listening cue requires a native render acknowledgement.
+    }
+  }
+
+  void _setGreetingPlaying(bool playing) {
+    if (_greetingPlaying == playing) return;
+    _greetingPlaying = playing;
+    _onFirstGreetingPlayingChanged?.call(playing);
   }
 
   void _startRecordingWithoutConfirmation() {
@@ -164,6 +200,7 @@ class GeminiLiveSetupCompleteHandler {
     }
     final wasConfirmed = _phase == _GreetingPhase.confirmed;
     _phase = _GreetingPhase.finished;
+    _setGreetingPlaying(false);
     if (wasConfirmed) _onFirstGreetingPlaybackChanged(false);
   }
 

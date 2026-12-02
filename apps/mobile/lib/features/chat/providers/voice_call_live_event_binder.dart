@@ -9,6 +9,7 @@ class VoiceCallLiveEventBinder {
     required this.onTranscriptEntry,
     required this.onError,
     this.onFirstGreetingPlaybackChanged,
+    this.onFirstGreetingPlayingChanged,
     this.onMicrophoneStarted,
     this.onMicrophoneInterrupted,
   });
@@ -20,6 +21,7 @@ class VoiceCallLiveEventBinder {
   final void Function(TranscriptEntry entry) onTranscriptEntry;
   final void Function(String message) onError;
   final void Function(bool)? onFirstGreetingPlaybackChanged;
+  final void Function(bool)? onFirstGreetingPlayingChanged;
   final void Function()? onMicrophoneStarted;
   final void Function()? onMicrophoneInterrupted;
 
@@ -46,6 +48,10 @@ class VoiceCallLiveEventBinder {
     service.onFirstGreetingPlaybackChanged = (confirmed) {
       if (!isActive()) return;
       onFirstGreetingPlaybackChanged?.call(confirmed);
+    };
+    service.onFirstGreetingPlayingChanged = (playing) {
+      if (!isActive()) return;
+      onFirstGreetingPlayingChanged?.call(playing);
     };
     service.onMicrophoneStarted = () {
       if (!isActive()) return;

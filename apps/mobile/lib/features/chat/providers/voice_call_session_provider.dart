@@ -74,9 +74,12 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
     _endCallHandler?.reset();
     _ending = false;
     _microphoneAttempt++;
-    if (state.microphoneStarted || state.firstGreetingPlaybackConfirmed) {
+    if (state.microphoneStarted ||
+        state.firstGreetingPlaybackConfirmed ||
+        state.firstGreetingPlaying) {
       state = state.copyWith(
         firstGreetingPlaybackConfirmed: false,
+        firstGreetingPlaying: false,
         microphoneStarted: false,
       );
     }
@@ -125,6 +128,19 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
                       state.copyWith(firstGreetingPlaybackConfirmed: confirmed);
                 }
               },
+              onFirstGreetingPlayingChanged: (playing) {
+                if (lifecycle.isStale(generation) ||
+                    request.scenarioId == null ||
+                    (playing &&
+                        (!state.isConnected ||
+                            !_appActive ||
+                            state.microphoneInterrupted))) {
+                  return;
+                }
+                if (state.firstGreetingPlaying != playing) {
+                  state = state.copyWith(firstGreetingPlaying: playing);
+                }
+              },
               onMicrophoneStarted: () {
                 // Explicit recovery updates readiness after its attempt check.
                 if (lifecycle.isStale(generation) ||
@@ -141,6 +157,7 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
                 _microphoneAttempt++;
                 state = state.copyWith(
                   firstGreetingPlaybackConfirmed: false,
+                  firstGreetingPlaying: false,
                   microphoneStarted: false,
                   microphoneInterrupted: true,
                   resumingMicrophone: false,
@@ -175,6 +192,7 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
     _microphoneAttempt++;
     state = state.copyWith(
       firstGreetingPlaybackConfirmed: false,
+      firstGreetingPlaying: false,
       microphoneStarted: false,
       microphoneInterrupted: true,
       resumingMicrophone: false,
@@ -257,6 +275,7 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
     state = state.copyWith(
       status: VoiceCallStatus.ending,
       firstGreetingPlaybackConfirmed: false,
+      firstGreetingPlaying: false,
       microphoneStarted: false,
     );
     final pendingStart = _pendingStart;

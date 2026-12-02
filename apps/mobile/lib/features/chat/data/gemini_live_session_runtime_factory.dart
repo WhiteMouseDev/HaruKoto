@@ -62,6 +62,7 @@ class GeminiLiveSessionRuntimeFactory {
     required void Function(TranscriptEntry entry) onTranscriptEntry,
     required void Function(String base64Data) onAudioChunk,
     required void Function(bool) onFirstGreetingPlaybackChanged,
+    void Function(bool)? onFirstGreetingPlayingChanged,
     Future<String> Function()? refreshToken,
   }) {
     final connectionInput = GeminiLiveConnectionInput(
@@ -77,10 +78,12 @@ class GeminiLiveSessionRuntimeFactory {
       greetingSender: greetingSender,
       preparePlayback: audioSession.preparePlayback,
       waitForPlaybackCompletion: audioSession.waitForPlaybackCompletion,
+      waitForPlaybackStart: audioSession.waitForPlaybackStart,
       startRecording: audioSession.startRecording,
       emitState: emitState,
       isActive: () => lifecycleController.isActive,
       onFirstGreetingPlaybackChanged: onFirstGreetingPlaybackChanged,
+      onFirstGreetingPlayingChanged: onFirstGreetingPlayingChanged,
     );
     void reconnect() {
       if (!lifecycleController.isActive) return;

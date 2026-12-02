@@ -50,6 +50,7 @@ class GeminiLiveServiceSessionFactory {
     required void Function(String message) emitError,
     Future<String> Function()? refreshToken,
     void Function(bool)? onFirstGreetingPlaybackChanged,
+    void Function(bool)? onFirstGreetingPlayingChanged,
     void Function()? onMicrophoneStarted,
     void Function()? onMicrophoneInterrupted,
     String? characterName,
@@ -131,6 +132,7 @@ class GeminiLiveServiceSessionFactory {
       onAudioChunk: audioSession.playBase64Pcm,
       onFirstGreetingPlaybackChanged: (confirmed) =>
           onFirstGreetingPlaybackChanged?.call(confirmed),
+      onFirstGreetingPlayingChanged: onFirstGreetingPlayingChanged,
     );
     final lifecycleRunner = (lifecycleRunnerFactory ??
             const GeminiLiveSessionLifecycleRunnerFactory())

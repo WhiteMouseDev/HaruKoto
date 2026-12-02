@@ -10,6 +10,86 @@ import 'package:harukoto_mobile/features/chat/data/gemini_live_transport.dart';
 
 void main() {
   group('GeminiLiveService', () {
+    testWidgets(
+      'listening requires native onset and stops when playback ends',
+      (tester) async {
+        final transport = _FakeGeminiLiveTransport();
+        final audio = _PlaybackCompletionAudioAdapter();
+        final confirmations = <bool>[];
+        final playing = <bool>[];
+        final service = await _connectForGreeting(
+          tester,
+          transport,
+          audio,
+          confirmations,
+        );
+        service.onFirstGreetingPlayingChanged = playing.add;
+
+        transport.emitMessage(_modelAudioFrame());
+        transport.emitMessage(_modelAudioFrame());
+        await tester.pump();
+        expect(audio.startWaitCalls, 1);
+        expect(playing, isEmpty);
+        expect(audio.startCalls, 0);
+
+        audio.onset.complete(true);
+        await tester.pump();
+        expect(playing, [true]);
+        expect(confirmations, isEmpty);
+        expect(audio.startCalls, 0);
+
+        transport.emitMessage('{"serverContent":{"turnComplete":true}}');
+        await tester.pump();
+        expect(playing, [true]);
+        audio.completion.complete(true);
+        await tester.pump();
+        expect(playing, [true, false]);
+        expect(confirmations, [true]);
+        expect(audio.startCalls, 1);
+        await service.end();
+      },
+    );
+
+    testWidgets('late onset after reconnection is ignored', (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final playing = <bool>[];
+      final service = await _connectForGreeting(tester, transport, audio, []);
+      service.onFirstGreetingPlayingChanged = playing.add;
+
+      transport.emitMessage(_modelAudioFrame());
+      await tester.pump();
+      expect(audio.startWaitCalls, 1);
+      transport.emitDone();
+      await tester.pump(const Duration(seconds: 1));
+      transport.emitMessage('{"setupComplete":{}}');
+      await tester.pump();
+      audio.onset.complete(true);
+      await tester.pump();
+
+      expect(playing, isEmpty);
+      expect(audio.startCalls, 1);
+      await service.end();
+    });
+
+    testWidgets('help dismisses the old first greeting status', (tester) async {
+      final transport = _FakeGeminiLiveTransport();
+      final audio = _PlaybackCompletionAudioAdapter();
+      final playing = <bool>[];
+      final service = await _connectForGreeting(tester, transport, audio, []);
+      service.onFirstGreetingPlayingChanged = playing.add;
+
+      transport.emitMessage(_modelAudioFrame());
+      await tester.pump();
+      audio.onset.complete(true);
+      await tester.pump();
+      expect(playing, [true]);
+
+      expect(await service.requestHelp(GeminiLiveHelpAction.repeat), isTrue);
+      expect(playing, [true, false]);
+      await service.end();
+    });
+
     testWidgets('waits for the last greeting PCM and clears on new model audio',
         (tester) async {
       final transport = _FakeGeminiLiveTransport();
@@ -510,10 +590,20 @@ String _modelAudioFrame({
 }
 
 class _PlaybackCompletionAudioAdapter extends _FakeGeminiLiveAudioAdapter
-    implements GeminiLiveAudioPlaybackCompletionSource {
+    implements
+        GeminiLiveAudioPlaybackCompletionSource,
+        GeminiLiveAudioPlaybackStartSource {
+  final onset = Completer<bool>();
   final completion = Completer<bool>();
+  int startWaitCalls = 0;
   int waitCalls = 0;
   List<String> audioAtWait = [];
+
+  @override
+  Future<bool> waitForPlaybackStart() {
+    startWaitCalls++;
+    return onset.future;
+  }
 
   @override
   Future<bool> waitForPlaybackCompletion() {
