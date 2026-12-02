@@ -21,6 +21,7 @@ class VoiceCallLiveSessionCallbacks {
     required this.onTranscriptEntry,
     required this.onError,
     this.onFirstGreetingPlaybackChanged,
+    this.onFirstGreetingPlayingChanged,
     this.onMicrophoneStarted,
     this.onMicrophoneInterrupted,
   });
@@ -30,6 +31,7 @@ class VoiceCallLiveSessionCallbacks {
   final void Function(TranscriptEntry entry) onTranscriptEntry;
   final void Function(String message) onError;
   final void Function(bool)? onFirstGreetingPlaybackChanged;
+  final void Function(bool)? onFirstGreetingPlayingChanged;
   final void Function()? onMicrophoneStarted;
   final void Function()? onMicrophoneInterrupted;
 }
@@ -116,6 +118,8 @@ class VoiceCallLiveSessionStarter {
         },
         onFirstGreetingPlaybackChanged:
             input.callbacks.onFirstGreetingPlaybackChanged,
+        onFirstGreetingPlayingChanged:
+            input.callbacks.onFirstGreetingPlayingChanged,
         onMicrophoneStarted: input.callbacks.onMicrophoneStarted,
         onMicrophoneInterrupted: input.callbacks.onMicrophoneInterrupted,
       ).bind();

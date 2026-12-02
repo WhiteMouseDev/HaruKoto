@@ -48,6 +48,11 @@ final class LivePCMOutputChannel {
     let result: FlutterResult
   }
 
+  private struct StartWait {
+    let id: UUID
+    let result: FlutterResult
+  }
+
   private let channel: FlutterMethodChannel
   private let session = AVAudioSession.sharedInstance()
   private var observers: [NSObjectProtocol] = []
@@ -55,6 +60,7 @@ final class LivePCMOutputChannel {
   private var prepared = false
   private var interrupted = false
   private var completionInvalidated = false
+  private var startWait: StartWait?
   private var waits: [UUID: CompletionWait] = [:]
 
   init(messenger: FlutterBinaryMessenger) {
@@ -145,6 +151,8 @@ final class LivePCMOutputChannel {
       result(feed(data))
     case "playbackCompleted":
       waitForPlayback(result)
+    case "playbackStarted":
+      waitForPlaybackStart(result)
     case "release":
       release()
       result(nil)
@@ -275,6 +283,45 @@ final class LivePCMOutputChannel {
     }
   }
 
+  private func waitForPlaybackStart(_ result: @escaping FlutterResult) {
+    guard let output, isUsable(output), !completionInvalidated,
+          !output.route.outputUIDs.isEmpty else {
+      result(false)
+      return
+    }
+    finishStartWait(false)
+    let id = UUID()
+    startWait = StartWait(id: id, result: result)
+    pollPlaybackStart(output, id: id, deadline: .now() + Self.completionTimeout)
+  }
+
+  private func pollPlaybackStart(_ output: Output, id: UUID, deadline: DispatchTime) {
+    guard startWait?.id == id else { return }
+    guard self.output === output, isUsable(output), !completionInvalidated,
+          DispatchTime.now() < deadline else {
+      finishStartWait(false)
+      return
+    }
+    // A scheduled buffer alone does not establish that the engine rendered it.
+    if output.scheduledBuffers > 0, output.player.isPlaying,
+       let renderTime = output.player.lastRenderTime,
+       let playerTime = output.player.playerTime(forNodeTime: renderTime),
+       playerTime.isSampleTimeValid, playerTime.sampleTime > 0 {
+      finishStartWait(true)
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(20)) { [weak self, weak output] in
+      guard let self, let output else { return }
+      self.pollPlaybackStart(output, id: id, deadline: deadline)
+    }
+  }
+
+  private func finishStartWait(_ started: Bool) {
+    let pending = startWait
+    startWait = nil
+    pending?.result(started)
+  }
+
   private func completePlaybackWaits(using played: UInt64) {
     guard !completionInvalidated else { return }
     let completed = waits.filter { $0.value.target <= played }.keys
@@ -283,6 +330,7 @@ final class LivePCMOutputChannel {
 
   private func invalidateCompletion() {
     completionInvalidated = true
+    finishStartWait(false)
     let pending = waits
     waits.removeAll()
     for wait in pending.values { wait.result(false) }
@@ -291,6 +339,7 @@ final class LivePCMOutputChannel {
   private func invalidateOutput() {
     let retiring = output
     output = nil
+    finishStartWait(false)
     if retiring?.scheduledBuffers ?? 0 > 0 { invalidateCompletion() }
     // stop() can deliver .dataPlayedBack for unplayed buffers. Clear the
     // current output first so their queued callbacks cannot acknowledge them.

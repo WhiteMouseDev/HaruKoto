@@ -13,6 +13,44 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('DefaultGeminiLiveAudioAdapter', () {
+    test('native start waits alongside a still pending PCM write', () async {
+      final feedStarted = Completer<void>();
+      final feedAccepted = Completer<bool>();
+      _mockNativePcm((call) async {
+        switch (call.method) {
+          case 'prepare':
+            return true;
+          case 'feed':
+            feedStarted.complete();
+            return feedAccepted.future;
+          case 'playbackStarted':
+            expect(feedAccepted.isCompleted, isFalse);
+            return true;
+          case 'release':
+            return null;
+        }
+        fail('Unexpected PCM method ${call.method}');
+      });
+      final adapter = DefaultGeminiLiveAudioAdapter(
+        recorder: _FakeAudioRecorder(),
+        useNativePlayback: true,
+      );
+      addTearDown(() async {
+        if (!feedAccepted.isCompleted) feedAccepted.complete(true);
+        await adapter.dispose();
+      });
+
+      await adapter.preparePlayback();
+      adapter.playBase64Pcm(base64Encode([1, 0]));
+      await feedStarted.future;
+      expect(
+        await adapter.waitForPlaybackStart().timeout(
+              const Duration(seconds: 1),
+            ),
+        isTrue,
+      );
+    });
+
     test('confirms native playback only after queued PCM is accepted',
         () async {
       final feedStarted = Completer<void>();

@@ -13,6 +13,7 @@ class VoiceCallSessionStateReducer {
     return state.copyWith(
       status: VoiceCallStatus.error,
       firstGreetingPlaybackConfirmed: false,
+      firstGreetingPlaying: false,
       microphoneStarted: false,
       errorMessage: errorMessage,
       canRetryConnection: canRetry,
@@ -36,6 +37,7 @@ class VoiceCallSessionStateReducer {
       status: transition.status,
       firstGreetingPlaybackConfirmed:
           connected && state.firstGreetingPlaybackConfirmed,
+      firstGreetingPlaying: connected && state.firstGreetingPlaying,
       // Reconnecting the transport alone does not stop native recording.
       microphoneStarted: state.microphoneStarted &&
           (connected || transition.status == VoiceCallStatus.connecting),

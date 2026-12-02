@@ -26,5 +26,9 @@ class GeminiLiveNativePcmOutput {
     return await _channel.invokeMethod<bool>('playbackCompleted') ?? false;
   }
 
+  Future<bool> waitForPlaybackStart() async {
+    return await _channel.invokeMethod<bool>('playbackStarted') ?? false;
+  }
+
   Future<void> release() => _channel.invokeMethod<void>('release');
 }

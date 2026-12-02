@@ -7,10 +7,12 @@ class ConversationJourneyScene extends StatelessWidget {
     super.key,
     required this.episodeNumber,
     this.height = 112,
+    this.alignment = Alignment.center,
   });
 
   final int episodeNumber;
   final double height;
+  final Alignment alignment;
 
   static const hubHeight = 120.0;
 
@@ -43,6 +45,7 @@ class ConversationJourneyScene extends StatelessWidget {
           : Image(
               image: image,
               fit: BoxFit.cover,
+              alignment: alignment,
               excludeFromSemantics: true,
               frameBuilder: (_, child, frame, loadedSynchronously) =>
                   loadedSynchronously || frame != null

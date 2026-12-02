@@ -48,6 +48,9 @@ void main() {
       await controller
           .initialize(const VoiceCallSessionRequest(characterId: 'first'));
       services.first.onFirstGreetingPlaybackChanged?.call(true);
+      services.first.onFirstGreetingPlayingChanged?.call(true);
+      expect(container.read(voiceCallSessionProvider).firstGreetingPlaying,
+          isFalse);
       expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
       services.first.emitState(GeminiLiveState.connecting);
       services.first.onMicrophoneStarted?.call();
@@ -66,6 +69,7 @@ void main() {
       services.first.emitState(GeminiLiveState.error);
       services.first.emitAiText('old generation');
       services.first.onFirstGreetingPlaybackChanged?.call(true);
+      services.first.onFirstGreetingPlayingChanged?.call(true);
       services.first.onMicrophoneStarted?.call();
       services.first.onMicrophoneInterrupted?.call();
       oldResumeResult.complete(true);
@@ -77,11 +81,20 @@ void main() {
               .read(voiceCallSessionProvider)
               .firstGreetingPlaybackConfirmed,
           isFalse);
+      expect(container.read(voiceCallSessionProvider).firstGreetingPlaying,
+          isFalse);
       expect(container.read(voiceCallSessionProvider).currentAiText, isEmpty);
       expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
           isFalse);
       expect(services.first.disposed, isTrue);
       expect(services.last.disposed, isFalse);
+      services.last.onFirstGreetingPlayingChanged?.call(true);
+      expect(container.read(voiceCallSessionProvider).firstGreetingPlaying,
+          isTrue);
+      services.last.emitState(GeminiLiveState.connecting);
+      expect(container.read(voiceCallSessionProvider).firstGreetingPlaying,
+          isFalse);
+      services.last.emitState(GeminiLiveState.connected);
       services.last.onFirstGreetingPlaybackChanged?.call(true);
       expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
       services.last.onMicrophoneStarted?.call();
