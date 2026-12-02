@@ -104,7 +104,6 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
                 }
             }
             audio.addOnRoutingChangedListener(output.routingListener, worker)
-            audio.play()
             current = output
             return true
         } catch (error: RuntimeException) {
@@ -153,6 +152,19 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
         if (written < 0 || written % BYTES_PER_FRAME != 0) {
             failOutput(output, pending, written)
             return
+        }
+        if (written > 0 && output.startedAtNanos == null) {
+            // Starting an empty track while the model generates its greeting
+            // can underrun it. Restarting the track then sends a route callback
+            // that invalidates playback confirmation on the first audio.
+            try {
+                output.startedAtNanos = System.nanoTime()
+                output.audio.play()
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "Unable to start live PCM output", error)
+                failOutput(output, pending, null)
+                return
+            }
         }
         pending.offset += written
         output.writtenFrames += written / BYTES_PER_FRAME
@@ -221,11 +233,12 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
         if (output.pendingWaits[wait.mark] !== wait) return
         val timestamp = wait.timestamp
         val targetFrame = requireNotNull(wait.targetFrame)
-        val presented = knownRoute && output.writtenFrames >= targetFrame && runCatching {
+        val startedAtNanos = output.startedAtNanos
+        val presented = knownRoute && startedAtNanos != null && output.writtenFrames >= targetFrame && runCatching {
             output.audio.playState == AudioTrack.PLAYSTATE_PLAYING &&
                 output.audio.getTimestamp(timestamp) &&
                 (timestamp.framePosition and MAX_TIMESTAMP_FRAME) >= targetFrame &&
-                timestamp.nanoTime in output.startedAtNanos..System.nanoTime()
+                timestamp.nanoTime in startedAtNanos..System.nanoTime()
         }.getOrDefault(false)
         if (presented && updateRoute(output) && output.pendingWaits[wait.mark] === wait) {
             finishWait(output, wait.mark, true)
@@ -265,7 +278,7 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
     }
 
     private class OutputTrack(val audio: AudioTrack) {
-        val startedAtNanos = System.nanoTime()
+        var startedAtNanos: Long? = null
         lateinit var routingListener: AudioRouting.OnRoutingChangedListener
         var writtenFrames = 0L
         var routeId: Int? = null
