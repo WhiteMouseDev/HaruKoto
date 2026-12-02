@@ -44,17 +44,21 @@ class _FeedbackTranscriptWidgetState extends State<FeedbackTranscriptWidget> {
       child: Padding(
         padding: const EdgeInsets.all(AppSizes.md),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSizes.sm,
+              runSpacing: AppSizes.xs,
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSizes.sm,
                   children: [
                     const Icon(LucideIcons.messageSquare,
                         size: 16, color: AppColors.hkBlueLight),
-                    const SizedBox(width: AppSizes.sm),
                     Text(
                       '대화 내역',
                       style: theme.textTheme.titleSmall

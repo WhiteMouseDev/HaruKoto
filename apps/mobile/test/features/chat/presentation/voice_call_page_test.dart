@@ -40,7 +40,7 @@ void main() {
       );
 
       await tester.pump();
-      await tester.tap(find.byIcon(LucideIcons.phoneOff));
+      await tester.tap(find.text('통화 종료'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
@@ -82,7 +82,7 @@ void main() {
 
       expect(find.text('회화 리포트'), findsNothing);
       expect(find.text('하루'), findsOneWidget);
-      expect(find.byIcon(LucideIcons.phoneOff), findsOneWidget);
+      expect(find.text('통화 종료'), findsOneWidget);
     });
   });
 }

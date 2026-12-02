@@ -123,7 +123,7 @@ void main() {
 
       expect(repository.calls, 1);
       expect(find.text('회화 리포트'), findsOneWidget);
-      expect(find.text('잘한 표현'), findsOneWidget);
+      expect(find.text('잘한 점'), findsOneWidget);
       expect(find.text('🦊'), findsNothing);
       expect(find.text('상세 점수 보기'), findsOneWidget);
     });
@@ -328,6 +328,78 @@ void main() {
       expect(repository.ids, ['pilot-call', 'pilot-call']);
       expect(find.text('피드백 다시 만들기'), findsOneWidget);
     });
+  });
+
+  testWidgets('feedback highlights precede expandable details at large text',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const ConversationFeedbackPage(
+            conversationId: 'feedback-report',
+            initialFeedback: FeedbackSummary(
+              overallScore: 75,
+              fluency: 70,
+              accuracy: 60,
+              vocabularyDiversity: 50,
+              naturalness: 40,
+              strengths: ['정중하게 부탁했어요.'],
+              improvements: ['찾아갈 시간도 물어보세요.'],
+              recommendedExpressions: [
+                RecommendedExpression(
+                  ja: '荷物を預けてもいいですか。',
+                  ko: '짐을 맡겨도 될까요?',
+                ),
+                RecommendedExpression(
+                  ja: '何時までですか。',
+                  ko: '몇 시까지인가요?',
+                ),
+              ],
+              corrections: [
+                GrammarCorrection(
+                  original: '荷物を預けていい。',
+                  corrected: '荷物を預けてもいいですか。',
+                  explanation: '정중한 질문 형태로 바꿨어요.',
+                ),
+              ],
+              translatedTranscript: [
+                TranslatedMessage(
+                  role: 'user',
+                  ja: '荷物を預けていい。',
+                  ko: '짐을 맡겨도 돼.',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final recall = find.text('혼자 다시 말해보기');
+    final save = find.text('단어장에 표현 저장');
+    expect(tester.getCenter(recall).dy, lessThan(tester.getCenter(save).dy));
+    await tester.scrollUntilVisible(find.text('잘한 점'), 120);
+    await tester.scrollUntilVisible(find.text('다음에 해볼 것'), 120);
+
+    final details = find.text('점수 · 교정 · 추가 표현');
+    await tester.scrollUntilVisible(details, 160);
+    expect(find.text('어휘 다양성'), findsNothing);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('어휘 다양성'), 160);
+    await tester.scrollUntilVisible(find.text('대화 내역'), 160);
+    await tester.scrollUntilVisible(find.text('何時までですか。'), 160);
+    expect(find.text('몇 시까지인가요?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

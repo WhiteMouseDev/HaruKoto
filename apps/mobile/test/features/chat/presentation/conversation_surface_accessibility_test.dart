@@ -150,10 +150,11 @@ void main() {
           (route! as ModalBottomSheetRoute<ChatEntryMode>).useSafeArea, isTrue);
       expect(tester.getTopLeft(preparation).dy, greaterThanOrEqualTo(44));
       expect(find.text('예약을 확인하고 체크인해 보세요.'), findsNothing);
-      expect(find.text('나의 역할: 투숙객\n상대 역할: 프런트 직원'), findsOneWidget);
-      final textPractice = find.widgetWithText(TextButton, '글로 연습');
-      await tester.ensureVisible(textPractice);
-      await tester.pumpAndSettle();
+      expect(find.text('미션 준비'), findsOneWidget);
+      expect(find.text('나  투숙객'), findsOneWidget);
+      expect(find.text('상대  프런트 직원'), findsOneWidget);
+      final textPractice = find.widgetWithText(OutlinedButton, '글로 연습');
+      expect(find.text('말하기로 연습').hitTestable(), findsOneWidget);
       expect(textPractice.hitTestable(), findsOneWidget);
       expect(tester.getSize(textPractice).height, greaterThanOrEqualTo(48));
       await tester.tap(textPractice);

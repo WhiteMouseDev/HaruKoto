@@ -22,6 +22,7 @@ class CallWaveformWidget extends StatefulWidget {
 
 class _CallWaveformWidgetState extends State<CallWaveformWidget>
     with SingleTickerProviderStateMixin {
+  static const _avatarRadius = 48.0;
   late final AnimationController _controller;
 
   @override
@@ -39,33 +40,39 @@ class _CallWaveformWidgetState extends State<CallWaveformWidget>
     super.dispose();
   }
 
-  Widget _buildAvatar() {
+  Widget _buildAvatar(Color surface) {
     final localPath = CharacterAssets.pathFor(widget.characterName);
     if (localPath != null) {
       return CircleAvatar(
-        radius: 64,
-        backgroundColor: AppColors.callSurface,
+        radius: _avatarRadius,
+        backgroundColor: surface,
         backgroundImage: AssetImage(localPath),
       );
     }
     if (widget.avatarUrl != null) {
       return CircleAvatar(
-        radius: 64,
-        backgroundColor: AppColors.callSurface,
+        radius: _avatarRadius,
+        backgroundColor: surface,
         backgroundImage: CachedNetworkImageProvider(widget.avatarUrl!),
         onBackgroundImageError: (_, __) {},
         child: null,
       );
     }
-    return const CircleAvatar(
-      radius: 64,
-      backgroundColor: AppColors.callSurface,
-      child: Text('\u{1F98A}', style: TextStyle(fontSize: 48)),
+    return CircleAvatar(
+      radius: _avatarRadius,
+      backgroundColor: surface,
+      child: const Text('\u{1F98A}', style: TextStyle(fontSize: 36)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
+    final surface = light
+        ? AppColors.redesignSurface
+        : theme.colorScheme.surfaceContainerHigh;
+    final accent = light ? AppColors.brandPink : AppColors.sakuraContainer;
     return SizedBox(
       width: 200,
       height: 200,
@@ -76,26 +83,13 @@ class _CallWaveformWidgetState extends State<CallWaveformWidget>
             painter: _WaveformPainter(
               progress: _controller.value,
               mode: widget.mode,
+              color: accent,
+              baseRadius: _avatarRadius,
             ),
             child: child,
           );
         },
-        child: Center(
-          child: Container(
-            width: 128,
-            height: 128,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.callAccent.withValues(alpha: 0.25),
-                  blurRadius: 24,
-                ),
-              ],
-            ),
-            child: _buildAvatar(),
-          ),
-        ),
+        child: Center(child: _buildAvatar(surface)),
       ),
     );
   }
@@ -104,18 +98,23 @@ class _CallWaveformWidgetState extends State<CallWaveformWidget>
 class _WaveformPainter extends CustomPainter {
   final double progress;
   final String mode;
+  final Color color;
+  final double baseRadius;
 
   static const _ringCount = 4;
   static const _baseScale = [1.3, 1.55, 1.8, 2.05];
   static const _baseOpacity = [0.25, 0.18, 0.12, 0.06];
 
-  _WaveformPainter({required this.progress, required this.mode});
+  _WaveformPainter({
+    required this.progress,
+    required this.mode,
+    required this.color,
+    required this.baseRadius,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    const baseRadius = 64.0; // half of avatar size
-
     for (var i = 0; i < _ringCount; i++) {
       double scale;
       double opacity;
@@ -134,8 +133,7 @@ class _WaveformPainter extends CustomPainter {
       }
 
       final paint = Paint()
-        ..color =
-            AppColors.callAccentLight.withValues(alpha: opacity.clamp(0.0, 1.0))
+        ..color = color.withValues(alpha: opacity.clamp(0.0, 1.0))
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0;
 
@@ -145,5 +143,8 @@ class _WaveformPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WaveformPainter old) =>
-      old.progress != progress || old.mode != mode;
+      old.progress != progress ||
+      old.mode != mode ||
+      old.color != color ||
+      old.baseRadius != baseRadius;
 }
