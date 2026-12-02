@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/constants/colors.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
 import 'package:harukoto_mobile/features/chat/data/models/feedback_model.dart';
@@ -128,6 +129,69 @@ void main() {
       expect(find.text('상세 점수 보기'), findsOneWidget);
     });
 
+    testWidgets('scenario save status retries with the same prepared ID',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final blocked = Completer<void>();
+      final repository = _FakeChatRepository(
+        response: const LiveFeedbackResponse(
+          conversationId: '',
+          xpEarned: 0,
+          events: [],
+        ),
+        nextResponse: LiveFeedbackResponse(
+          conversationId: 'prepared-call',
+          feedbackSummary: _buildFeedbackSummary(),
+          xpEarned: 0,
+          events: const [],
+        ),
+        blocker: blocked.future,
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const CallAnalyzingPage(
+            request: VoiceCallAnalysisRequest(
+              conversationId: 'prepared-call',
+              scenarioId: 'scenario-1',
+              transcript: [
+                {'role': 'user', 'text': 'こんにちは'},
+              ],
+              durationSeconds: 24,
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('연습 마무리'), findsOneWidget);
+      expect(find.text('대화를 정리하고 있어요'), findsOneWidget);
+      expect(find.text('대화 기록을 저장했어요'), findsNothing);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        AppColors.lightBackground,
+      );
+
+      blocked.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('저장 상태를 확인하지 못했어요'), findsOneWidget);
+      final retry = find.text('기록 다시 저장하기');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('회화 리포트'), findsOneWidget);
+      expect(repository.ids, ['prepared-call', 'prepared-call']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'social call saves first and analyzes only after an explicit request',
         (tester) async {
@@ -209,7 +273,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(repository.calls, 1);
-      expect(find.text('기록은 저장됐지만 피드백을 만들지 못했어요'), findsOneWidget);
+      expect(find.text('피드백을 만들지 못했어요'), findsOneWidget);
       expect(find.text('피드백 다시 만들기'), findsOneWidget);
       expect(find.text('돌아가기'), findsOneWidget);
     });
@@ -314,19 +378,77 @@ void main() {
         ),
       ));
       await tester.pump();
-      expect(find.text('기록은 저장됐지만 피드백을 만들지 못했어요'), findsOneWidget);
+      expect(find.text('피드백을 만들지 못했어요'), findsOneWidget);
       expect(find.text('피드백 다시 만들기'), findsNothing);
       expect(find.text('돌아가기'), findsNothing);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
       expect(find.text('내가 말해본 목표'), findsOneWidget);
-      await tester.ensureVisible(find.text('원할 때 피드백 보기'));
-      await tester.tap(find.text('원할 때 피드백 보기'));
+      expect(find.text('피드백을 만들지 못했어요'), findsOneWidget);
+      await tester.ensureVisible(find.text('피드백 다시 만들기'));
+      await tester.tap(find.text('피드백 다시 만들기'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(repository.ids, ['pilot-call', 'pilot-call']);
       expect(find.text('피드백 다시 만들기'), findsOneWidget);
+    });
+
+    testWidgets(
+        'after a retry the summary reopens its completed feedback without a request',
+        (tester) async {
+      final repository = _FakeChatRepository(
+        response: const LiveFeedbackResponse(
+          conversationId: 'pilot-call',
+          feedbackError: 'generation_failed',
+          xpEarned: 0,
+          events: [],
+        ),
+        nextResponse: LiveFeedbackResponse(
+          conversationId: 'pilot-call',
+          feedbackSummary: _buildFeedbackSummary(),
+          xpEarned: 0,
+          events: const [],
+        ),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          chatRepositoryProvider.overrideWithValue(repository),
+          currentAccountReaderProvider.overrideWithValue(() => null),
+        ],
+        child: MaterialApp(
+          home: CallAnalyzingPage(
+            request: VoiceCallAnalysisRequest(
+              conversationId: 'pilot-call',
+              scenarioId: tokyoFirstDayEpisodes[1].scenarioId,
+              transcript: const [
+                {'role': 'user', 'text': '荷物を預けてもいいですか。'},
+              ],
+              durationSeconds: 24,
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      final retry = find.text('피드백 다시 만들기');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(find.text('회화 리포트'), findsOneWidget);
+      await tester.tap(find.byTooltip('뒤로 가기'));
+      await tester.pumpAndSettle();
+      expect(retry, findsNothing);
+      final openFeedback = find.text('원할 때 피드백 보기');
+      await tester.ensureVisible(openFeedback);
+      await tester.tap(openFeedback);
+      await tester.pumpAndSettle();
+      expect(find.text('회화 리포트'), findsOneWidget);
+      expect(repository.ids, ['pilot-call', 'pilot-call']);
     });
   });
 
@@ -404,9 +526,11 @@ void main() {
 }
 
 class _FakeChatRepository extends ChatRepository {
-  _FakeChatRepository({required this.response, this.blocker});
+  _FakeChatRepository(
+      {required this.response, this.nextResponse, this.blocker});
 
   final LiveFeedbackResponse response;
+  final LiveFeedbackResponse? nextResponse;
   final Future<void>? blocker;
   int calls = 0;
   final analysisFlags = <bool>[];
@@ -421,11 +545,11 @@ class _FakeChatRepository extends ChatRepository {
     String? scenarioId,
     String? characterId,
   }) async {
-    calls++;
+    final attempt = ++calls;
     analysisFlags.add(analysisEnabled);
     ids.add(conversationId);
     await blocker;
-    return response;
+    return attempt == 1 ? response : nextResponse ?? response;
   }
 }
 

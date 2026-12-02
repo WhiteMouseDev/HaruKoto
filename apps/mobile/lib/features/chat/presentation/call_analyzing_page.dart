@@ -9,12 +9,13 @@ import '../../../core/constants/character_assets.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../data/models/conversation_journey_episode.dart';
+import '../data/models/feedback_model.dart';
 import '../providers/call_analysis_provider.dart';
 import '../providers/chat_provider.dart';
 import '../providers/voice_call_session_provider.dart';
 import 'conversation_feedback_launch.dart';
-import 'call_analysis_launch.dart';
 import 'voice_call_summary_page.dart';
+import 'widgets/scenario_call_result.dart';
 
 typedef CallAnalysisFeedbackLauncher = Future<void> Function(
   BuildContext context,
@@ -26,10 +27,12 @@ class CallAnalyzingPage extends ConsumerStatefulWidget {
     super.key,
     required this.request,
     this.feedbackLauncher,
+    this.onFeedbackReady,
   });
 
   final VoiceCallAnalysisRequest request;
   final CallAnalysisFeedbackLauncher? feedbackLauncher;
+  final ValueChanged<FeedbackSummary>? onFeedbackReady;
 
   @override
   ConsumerState<CallAnalyzingPage> createState() => _CallAnalyzingPageState();
@@ -77,6 +80,8 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   Future<void> _openFeedback(CallAnalysisState analysis) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted || analysis.conversationId == null) return;
+    final feedback = analysis.feedbackSummary;
+    if (feedback != null) widget.onFeedbackReady?.call(feedback);
     final launcher = widget.feedbackLauncher;
     if (launcher != null) {
       await launcher(context, analysis);
@@ -89,25 +94,11 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
     if (episode != null || !widget.request.analysisEnabled) {
       final saved = widget.request.withConversationId(analysis.conversationId!);
       unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-        builder: (summaryContext) => VoiceCallSummaryPage(
+        builder: (_) => VoiceCallSummaryPage(
           request: saved,
           journeyEpisode: episode,
-          onRequestFeedback: () {
-            if (episode == null) {
-              openCallAnalysisPage(summaryContext, saved.requestAnalysis());
-              return;
-            }
-            if (analysis.feedbackSummary != null) {
-              openConversationFeedbackPage(
-                summaryContext,
-                conversationId: analysis.conversationId!,
-                initialFeedback: analysis.feedbackSummary,
-              );
-              return;
-            }
-            unawaited(Navigator.of(summaryContext)
-                .push(callAnalysisRoute(saved.requestAnalysis())));
-          },
+          initialFeedback: feedback,
+          feedbackUnavailable: analysis.feedbackError == 'generation_failed',
         ),
       )));
       return;
@@ -117,7 +108,84 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
       conversationId: analysis.conversationId!,
       initialFeedback: analysis.feedbackSummary,
       initialFeedbackError: analysis.feedbackError,
+      isScenarioPractice: widget.request.scenarioId != null,
       replace: true,
+    );
+  }
+
+  void _leaveAnalysis() {
+    ref.invalidate(chatHistoryProvider);
+    Navigator.of(context).pop();
+  }
+
+  Widget _buildScenarioResult(CallAnalysisState analysis, bool waiting) {
+    final failed = analysis.status == CallAnalysisStatus.error;
+    final canAct = failed && !_showsSavedJourneySummary(analysis);
+    final isSaved = analysis.recordSaved;
+    final (icon, detail) = switch (analysis.status) {
+      CallAnalysisStatus.idle || CallAnalysisStatus.analyzing when isSaved => (
+          LucideIcons.lightbulb,
+          '저장한 대화를 바탕으로 피드백을 준비해요.',
+        ),
+      CallAnalysisStatus.idle || CallAnalysisStatus.analyzing => (
+          LucideIcons.save,
+          '기록을 저장하면 연습 결과를 볼 수 있어요.',
+        ),
+      CallAnalysisStatus.error when isSaved => (
+          LucideIcons.alertCircle,
+          '대화 기록은 저장했어요. 같은 대화의 피드백을 다시 만들 수 있어요.',
+        ),
+      CallAnalysisStatus.error => (
+          LucideIcons.alertCircle,
+          '연결을 확인하고 같은 기록을 다시 저장해 주세요.',
+        ),
+      CallAnalysisStatus.completed => (LucideIcons.check, ''),
+    };
+    return Scaffold(
+      backgroundColor: scenarioCallResultBackground(context),
+      appBar: scenarioCallResultAppBar(
+        context,
+        title: '연습 마무리',
+        showBack: canAct,
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: scenarioCallResultPadding,
+          children: [
+            ScenarioCallResultStatus(
+              title: analysis.feedbackError == 'generation_failed'
+                  ? '피드백을 만들지 못했어요'
+                  : analysis.statusMessage,
+              detail: detail,
+              icon: icon,
+              waiting: waiting,
+            ),
+            if (canAct) ...[
+              const SizedBox(height: AppSizes.md),
+              if (analysis.conversationId?.isNotEmpty == true) ...[
+                FilledButton(
+                  style: scenarioCallResultPrimaryStyle(context),
+                  onPressed: () {
+                    if (ref.read(callAnalysisProvider).status !=
+                        CallAnalysisStatus.error) {
+                      return;
+                    }
+                    unawaited(ref.read(callAnalysisProvider.notifier).retry());
+                  },
+                  child: Text(isSaved ? '피드백 다시 만들기' : '기록 다시 저장하기'),
+                ),
+                const SizedBox(height: AppSizes.sm),
+              ],
+              OutlinedButton(
+                style: scenarioCallResultSecondaryStyle(context),
+                onPressed: _leaveAnalysis,
+                child: const Text('돌아가기'),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -144,9 +212,15 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isScenarioPractice = widget.request.scenarioId != null;
     final currentAnalysis = ref.watch(callAnalysisProvider);
     final analysis = _analysisController == null
-        ? const CallAnalysisState()
+        ? isScenarioPractice && widget.request.recordSaved
+            ? const CallAnalysisState(
+                statusMessage: '피드백을 만들고 있어요',
+                recordSaved: true,
+              )
+            : const CallAnalysisState()
         : currentAnalysis;
     final waiting = analysis.status == CallAnalysisStatus.idle ||
         analysis.status == CallAnalysisStatus.analyzing;
@@ -160,6 +234,10 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
         return;
       }
     });
+
+    if (isScenarioPractice) {
+      return _buildScenarioResult(analysis, waiting);
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -209,10 +287,7 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
                       ),
                     ],
                     TextButton(
-                      onPressed: () {
-                        ref.invalidate(chatHistoryProvider);
-                        Navigator.of(context).pop();
-                      },
+                      onPressed: _leaveAnalysis,
                       child: const Text('돌아가기'),
                     ),
                   ],
