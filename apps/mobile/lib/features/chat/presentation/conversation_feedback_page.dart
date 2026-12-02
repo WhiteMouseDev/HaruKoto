@@ -188,7 +188,7 @@ class _FeedbackNoData extends StatelessWidget {
             OutlinedButton(
               style: scenarioCallResultSecondaryStyle(context),
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('대화 목록으로'),
+              child: const Text('돌아가기'),
             ),
           ],
         ),

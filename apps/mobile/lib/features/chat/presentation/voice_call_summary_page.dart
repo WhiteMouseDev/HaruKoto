@@ -21,6 +21,7 @@ class VoiceCallSummaryPage extends StatefulWidget {
     required this.request,
     this.onRequestFeedback,
     this.journeyEpisode,
+    this.isScenarioPractice = false,
     this.initialFeedback,
     this.feedbackUnavailable = false,
   });
@@ -28,6 +29,7 @@ class VoiceCallSummaryPage extends StatefulWidget {
   final VoiceCallAnalysisRequest request;
   final VoidCallback? onRequestFeedback;
   final ConversationJourneyEpisode? journeyEpisode;
+  final bool isScenarioPractice;
   final FeedbackSummary? initialFeedback;
   final bool feedbackUnavailable;
 
@@ -39,6 +41,9 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
   FeedbackSummary? _generatedFeedback;
   bool _openingFeedback = false;
 
+  bool get _isScenarioPractice =>
+      widget.isScenarioPractice || widget.request.scenarioId != null;
+
   Future<void> _openFeedback() async {
     if (_openingFeedback) return;
     final openCustomFeedback = widget.onRequestFeedback;
@@ -47,7 +52,7 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
       return;
     }
     final request = widget.request;
-    if (widget.journeyEpisode == null) {
+    if (!_isScenarioPractice) {
       openCallAnalysisPage(context, request.requestAnalysis());
       return;
     }
@@ -67,6 +72,7 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
       } else {
         await navigator.push(callAnalysisRoute(
           request.requestAnalysis(),
+          isScenarioPractice: _isScenarioPractice,
           onFeedbackReady: (feedback) {
             if (mounted) setState(() => _generatedFeedback = feedback);
           },
@@ -166,7 +172,7 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
     final detail = request.wasConnected
         ? '$minutes분 $seconds초 · 대화 기록 저장 완료'
         : '연결 기록을 저장했어요';
-    if (request.scenarioId != null) {
+    if (_isScenarioPractice) {
       return _buildScenarioSummary(
         context: context,
         hasUserSpeech: hasUserSpeech,

@@ -6,11 +6,13 @@ import 'call_analyzing_page.dart';
 
 MaterialPageRoute<void> callAnalysisRoute(
   VoiceCallAnalysisRequest request, {
+  bool isScenarioPractice = false,
   ValueChanged<FeedbackSummary>? onFeedbackReady,
 }) {
   return MaterialPageRoute(
     builder: (_) => CallAnalyzingPage(
       request: request,
+      isScenarioPractice: isScenarioPractice,
       onFeedbackReady: onFeedbackReady,
     ),
   );
@@ -18,7 +20,10 @@ MaterialPageRoute<void> callAnalysisRoute(
 
 void openCallAnalysisPage(
   BuildContext context,
-  VoiceCallAnalysisRequest request,
-) {
-  Navigator.of(context).pushReplacement(callAnalysisRoute(request));
+  VoiceCallAnalysisRequest request, {
+  bool isScenarioPractice = false,
+}) {
+  Navigator.of(context).pushReplacement(
+    callAnalysisRoute(request, isScenarioPractice: isScenarioPractice),
+  );
 }

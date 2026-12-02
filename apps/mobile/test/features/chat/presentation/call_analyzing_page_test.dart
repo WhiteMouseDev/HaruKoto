@@ -150,34 +150,50 @@ void main() {
         ),
         blocker: blocked.future,
       );
+      final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(ProviderScope(
         overrides: [chatRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
+          navigatorKey: navigator,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: const TextScaler.linear(2)),
             child: child!,
           ),
-          home: const CallAnalyzingPage(
-            request: VoiceCallAnalysisRequest(
-              conversationId: 'prepared-call',
-              scenarioId: 'scenario-1',
-              transcript: [
-                {'role': 'user', 'text': 'こんにちは'},
-              ],
-              durationSeconds: 24,
-            ),
-          ),
+          home: const Scaffold(body: Text('실전회화 홈')),
         ),
       ));
+      unawaited(navigator.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const CallAnalyzingPage(
+          request: VoiceCallAnalysisRequest(
+            conversationId: 'prepared-call',
+            scenarioId: 'scenario-1',
+            transcript: [
+              {'role': 'user', 'text': 'こんにちは'},
+            ],
+            durationSeconds: 24,
+          ),
+        ),
+      )));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('연습 마무리'), findsOneWidget);
       expect(find.text('대화를 정리하고 있어요'), findsOneWidget);
       expect(find.text('대화 기록을 저장했어요'), findsNothing);
+      final analyzingPage = find.byType(CallAnalyzingPage);
       expect(
-        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        tester
+            .widget<Scaffold>(find.descendant(
+              of: analyzingPage,
+              matching: find.byType(Scaffold),
+            ))
+            .backgroundColor,
         AppColors.lightBackground,
       );
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(analyzingPage, findsOneWidget);
+      expect(ModalRoute.of(tester.element(analyzingPage))?.isCurrent, isTrue);
 
       blocked.complete();
       await tester.pumpAndSettle();

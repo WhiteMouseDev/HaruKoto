@@ -27,11 +27,13 @@ class CallAnalyzingPage extends ConsumerStatefulWidget {
     super.key,
     required this.request,
     this.feedbackLauncher,
+    this.isScenarioPractice = false,
     this.onFeedbackReady,
   });
 
   final VoiceCallAnalysisRequest request;
   final CallAnalysisFeedbackLauncher? feedbackLauncher;
+  final bool isScenarioPractice;
   final ValueChanged<FeedbackSummary>? onFeedbackReady;
 
   @override
@@ -41,6 +43,9 @@ class CallAnalyzingPage extends ConsumerStatefulWidget {
 class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   bool _navigated = false;
   CallAnalysisController? _analysisController;
+
+  bool get _isScenarioPractice =>
+      widget.isScenarioPractice || widget.request.scenarioId != null;
 
   ConversationJourneyEpisode? get _journeyEpisode {
     final request = widget.request;
@@ -97,6 +102,7 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
         builder: (_) => VoiceCallSummaryPage(
           request: saved,
           journeyEpisode: episode,
+          isScenarioPractice: _isScenarioPractice,
           initialFeedback: feedback,
           feedbackUnavailable: analysis.feedbackError == 'generation_failed',
         ),
@@ -108,7 +114,7 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
       conversationId: analysis.conversationId!,
       initialFeedback: analysis.feedbackSummary,
       initialFeedbackError: analysis.feedbackError,
-      isScenarioPractice: widget.request.scenarioId != null,
+      isScenarioPractice: _isScenarioPractice,
       replace: true,
     );
   }
@@ -212,10 +218,9 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isScenarioPractice = widget.request.scenarioId != null;
     final currentAnalysis = ref.watch(callAnalysisProvider);
     final analysis = _analysisController == null
-        ? isScenarioPractice && widget.request.recordSaved
+        ? _isScenarioPractice && widget.request.recordSaved
             ? const CallAnalysisState(
                 statusMessage: '피드백을 만들고 있어요',
                 recordSaved: true,
@@ -235,8 +240,11 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
       }
     });
 
-    if (isScenarioPractice) {
-      return _buildScenarioResult(analysis, waiting);
+    if (_isScenarioPractice) {
+      return PopScope(
+        canPop: !waiting,
+        child: _buildScenarioResult(analysis, waiting),
+      );
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
