@@ -64,6 +64,19 @@ class GeminiLiveAudioSession {
     }
   }
 
+  Future<bool> waitForPlaybackCompletion() async {
+    final source = _audioAdapter;
+    final generation = _microphoneGeneration;
+    if (!_canRecord(generation) ||
+        !_isTransportConnected() ||
+        source is! GeminiLiveAudioPlaybackCompletionSource) {
+      return false;
+    }
+    final played = await (source as GeminiLiveAudioPlaybackCompletionSource)
+        .waitForPlaybackCompletion();
+    return played && _canRecord(generation) && _isTransportConnected();
+  }
+
   Future<void> startRecording() async {
     if (!_isActive() || _microphoneSuspended) return;
     await _startWithDeadline(_microphoneGeneration, reportUnavailable: true);

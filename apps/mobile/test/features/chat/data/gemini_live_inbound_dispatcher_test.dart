@@ -66,6 +66,18 @@ void main() {
       expect(inactiveRecorder.events, isEmpty);
       expect(recorder.events, isEmpty);
     });
+
+    test('dispatches interruption before completion in the same server frame',
+        () {
+      final recorder = _InboundEventRecorder();
+      final dispatcher = _dispatcher(recorder);
+
+      dispatcher.dispatch(
+        '{"serverContent":{"interrupted":true,"turnComplete":true}}',
+      );
+
+      expect(recorder.events, ['interrupted', 'turnComplete']);
+    });
   });
 }
 
@@ -86,6 +98,7 @@ GeminiLiveInboundDispatcher _dispatcher(
       recorder.events.add('transcript:${entry.role}:${entry.text}');
     },
     onAudioChunk: (base64Data) => recorder.events.add('audio:$base64Data'),
+    onModelInterrupted: () => recorder.events.add('interrupted'),
     onModelTurnComplete: () => recorder.events.add('turnComplete'),
   );
 }

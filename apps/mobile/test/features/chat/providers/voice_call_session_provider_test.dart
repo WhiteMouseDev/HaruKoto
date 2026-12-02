@@ -47,6 +47,7 @@ void main() {
       final controller = container.read(voiceCallSessionProvider.notifier);
       await controller
           .initialize(const VoiceCallSessionRequest(characterId: 'first'));
+      services.first.onFirstGreetingPlaybackChanged?.call(true);
       expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
       services.first.emitState(GeminiLiveState.connecting);
       services.first.onMicrophoneStarted?.call();
@@ -60,24 +61,39 @@ void main() {
       services.first.resumeMicrophoneBlocker = oldResumeResult.future;
       final oldResume = controller.resumeMicrophone();
       await controller
-          .initialize(const VoiceCallSessionRequest(characterId: 'second'));
+          .initialize(const VoiceCallSessionRequest(scenarioId: 'second'));
 
       services.first.emitState(GeminiLiveState.error);
       services.first.emitAiText('old generation');
+      services.first.onFirstGreetingPlaybackChanged?.call(true);
       services.first.onMicrophoneStarted?.call();
       services.first.onMicrophoneInterrupted?.call();
       oldResumeResult.complete(true);
       expect(await oldResume, isFalse);
       expect(container.read(voiceCallSessionProvider).isConnected, isTrue);
       expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
+      expect(
+          container
+              .read(voiceCallSessionProvider)
+              .firstGreetingPlaybackConfirmed,
+          isFalse);
       expect(container.read(voiceCallSessionProvider).currentAiText, isEmpty);
       expect(container.read(voiceCallSessionProvider).microphoneInterrupted,
           isFalse);
       expect(services.first.disposed, isTrue);
       expect(services.last.disposed, isFalse);
+      services.last.onFirstGreetingPlaybackChanged?.call(true);
+      expect(container.read(voiceCallSessionProvider).statusLabel, '연결됨');
       services.last.onMicrophoneStarted?.call();
       expect(container.read(voiceCallSessionProvider).isMicrophoneInputActive,
           isTrue);
+      expect(
+          container.read(voiceCallSessionProvider).statusLabel, '이제 말해도 좋아요');
+      services.last.onMicrophoneInterrupted?.call();
+      expect(container.read(voiceCallSessionProvider).statusLabel, '마이크 일시중지');
+      expect(await controller.resumeMicrophone(), isTrue);
+      expect(
+          container.read(voiceCallSessionProvider).statusLabel, '연결됨 · 마이크 켜짐');
       await controller.endCall();
       services.last.onMicrophoneStarted?.call();
       expect(

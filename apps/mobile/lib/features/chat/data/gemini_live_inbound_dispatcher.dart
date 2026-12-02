@@ -14,6 +14,7 @@ class GeminiLiveInboundDispatcher {
     required void Function(String text) onAiTextDelta,
     required void Function(TranscriptEntry entry) onTranscriptEntry,
     required void Function(String base64Data) onAudioChunk,
+    required void Function() onModelInterrupted,
     required void Function() onModelTurnComplete,
   })  : _messageHandler = messageHandler,
         _isActive = isActive,
@@ -23,6 +24,7 @@ class GeminiLiveInboundDispatcher {
         _onAiTextDelta = onAiTextDelta,
         _onTranscriptEntry = onTranscriptEntry,
         _onAudioChunk = onAudioChunk,
+        _onModelInterrupted = onModelInterrupted,
         _onModelTurnComplete = onModelTurnComplete;
 
   final GeminiLiveMessageHandler _messageHandler;
@@ -33,6 +35,7 @@ class GeminiLiveInboundDispatcher {
   final void Function(String text) _onAiTextDelta;
   final void Function(TranscriptEntry entry) _onTranscriptEntry;
   final void Function(String base64Data) _onAudioChunk;
+  final void Function() _onModelInterrupted;
   final void Function() _onModelTurnComplete;
 
   void dispatch(dynamic raw) {
@@ -76,6 +79,8 @@ class GeminiLiveInboundDispatcher {
       case GeminiLiveMessageActionType.audioChunk:
         final base64Data = action.text;
         if (base64Data != null) _onAudioChunk(base64Data);
+      case GeminiLiveMessageActionType.modelInterrupted:
+        _onModelInterrupted();
       case GeminiLiveMessageActionType.modelTurnComplete:
         _onModelTurnComplete();
     }

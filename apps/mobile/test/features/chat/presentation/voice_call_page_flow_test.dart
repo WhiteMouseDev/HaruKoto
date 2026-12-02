@@ -38,6 +38,28 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('a played greeting waits for the recorder and ignores failure',
+      (tester) async {
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: const MaterialApp(home: VoiceCallPage(scenarioId: 'hotel')),
+    ));
+    controller.markGreetingPlaybackConfirmed();
+    await tester.pump();
+    expect(find.text('이제 말해도 좋아요'), findsNothing);
+    expect(find.text('연결됨'), findsOneWidget);
+    controller.markMicrophoneStarted();
+    await tester.pump();
+    expect(find.text('이제 말해도 좋아요'), findsOneWidget);
+    controller.markMicrophoneFailed();
+    await tester.pump();
+    expect(find.text('이제 말해도 좋아요'), findsNothing);
+    expect(find.text('마이크 일시중지'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   for (final scale in [1.0, 2.0]) {
     testWidgets(
         'live caption stays above controls at 320px and text scale $scale',
@@ -234,8 +256,20 @@ class _HelpController extends VoiceCallSessionController {
   String? targetText;
   int endCalls = 0;
   int resumeCalls = 0;
+  void markGreetingPlaybackConfirmed() {
+    state = state.copyWith(firstGreetingPlaybackConfirmed: true);
+  }
+
   void markMicrophoneStarted() {
     state = state.copyWith(microphoneStarted: true);
+  }
+
+  void markMicrophoneFailed() {
+    state = state.copyWith(
+      firstGreetingPlaybackConfirmed: false,
+      microphoneStarted: false,
+      microphoneInterrupted: true,
+    );
   }
 
   void enterEnding() {

@@ -49,6 +49,7 @@ class GeminiLiveServiceSessionFactory {
     required void Function(TranscriptEntry entry) emitTranscriptEntry,
     required void Function(String message) emitError,
     Future<String> Function()? refreshToken,
+    void Function(bool)? onFirstGreetingPlaybackChanged,
     void Function()? onMicrophoneStarted,
     void Function()? onMicrophoneInterrupted,
     String? characterName,
@@ -86,6 +87,7 @@ class GeminiLiveServiceSessionFactory {
       messageHandler: dependencies.messageHandler,
       emitEntry: eventSink.emitTranscriptEntry,
     );
+    late final GeminiLiveSessionRuntime sessionRuntime;
     final sessionComponents =
         (sessionComponentsFactory ?? const GeminiLiveSessionComponentsFactory())
             .build(
@@ -101,13 +103,16 @@ class GeminiLiveServiceSessionFactory {
       emitError: eventSink.emitError,
       emitAudioUnavailable: eventSink.emitErrorState,
       onMicrophoneStarted: onMicrophoneStarted,
-      onMicrophoneInterrupted: onMicrophoneInterrupted,
+      onMicrophoneInterrupted: () {
+        sessionRuntime.cancelPendingGreeting();
+        onMicrophoneInterrupted?.call();
+      },
       voiceName: voiceName,
       characterName: characterName,
       scenarioGreeting: scenarioGreeting,
     );
     final audioSession = sessionComponents.audioSession;
-    final sessionRuntime = const GeminiLiveSessionRuntimeFactory().build(
+    sessionRuntime = const GeminiLiveSessionRuntimeFactory().build(
       wsUri: wsUri,
       token: token,
       model: model,
@@ -124,6 +129,8 @@ class GeminiLiveServiceSessionFactory {
       onAiTextDelta: eventSink.emitAiTextDelta,
       onTranscriptEntry: transcriptEmitter.emit,
       onAudioChunk: audioSession.playBase64Pcm,
+      onFirstGreetingPlaybackChanged: (confirmed) =>
+          onFirstGreetingPlaybackChanged?.call(confirmed),
     );
     final lifecycleRunner = (lifecycleRunnerFactory ??
             const GeminiLiveSessionLifecycleRunnerFactory())
@@ -156,9 +163,11 @@ class GeminiLiveServiceSessionFactory {
             !dependencies.reconnectCoordinator.isConnected) {
           return false;
         }
-        return dependencies.outboundSender.sendTextInstruction(
+        final sent = dependencies.outboundSender.sendTextInstruction(
           action.instruction(targetText: targetText),
         );
+        if (sent) sessionRuntime.handleLearnerRequest();
+        return sent;
       },
     );
   }

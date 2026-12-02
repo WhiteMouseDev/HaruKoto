@@ -2,13 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:record/record.dart';
 
-import 'gemini_live_audio_output_gate.dart';
-
 import 'gemini_live_audio_environment.dart';
+import 'gemini_live_audio_output_gate.dart';
+import 'gemini_live_native_pcm_output.dart';
 
 typedef GeminiLiveAudioOutputSetup = Future<void> Function({
   required int sampleRate,
@@ -50,9 +52,19 @@ abstract interface class GeminiLiveAudioInterruptionSource {
   set onMicrophoneInterrupted(void Function()? callback);
 }
 
+abstract interface class GeminiLiveAudioPlaybackCompletionSource {
+  Future<bool> waitForPlaybackCompletion();
+}
+
 class DefaultGeminiLiveAudioAdapter
-    implements GeminiLiveAudioAdapter, GeminiLiveAudioInterruptionSource {
+    implements
+        GeminiLiveAudioAdapter,
+        GeminiLiveAudioInterruptionSource,
+        GeminiLiveAudioPlaybackCompletionSource {
   static final _outputGate = GeminiLiveAudioOutputGate();
+  static const _sampleRate = 24000;
+  static const _channelCount = 1;
+
   DefaultGeminiLiveAudioAdapter({
     AudioRecorder? recorder,
     GeminiLiveAudioOutputSetup? setupOutput,
@@ -60,6 +72,7 @@ class DefaultGeminiLiveAudioAdapter
     GeminiLiveAudioOutputFeed? feedOutput,
     GeminiLiveAudioOutputRelease? releaseOutput,
     GeminiLiveAudioOutputSupportChecker? isOutputSupported,
+    bool useNativePlayback = false,
   })  : _recorder = recorder ?? AudioRecorder(),
         _setupOutput = setupOutput ??
             (({
@@ -75,7 +88,13 @@ class DefaultGeminiLiveAudioAdapter
         _feedOutput = feedOutput ?? FlutterPcmSound.feed,
         _releaseOutput = releaseOutput ?? FlutterPcmSound.release,
         _isOutputSupported =
-            isOutputSupported ?? isGeminiLivePcmOutputSupported;
+            isOutputSupported ?? isGeminiLivePcmOutputSupported,
+        _nativeOutput = useNativePlayback &&
+                !kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.android ||
+                    defaultTargetPlatform == TargetPlatform.iOS)
+            ? const GeminiLiveNativePcmOutput()
+            : null;
 
   final AudioRecorder _recorder;
   final GeminiLiveAudioOutputSetup _setupOutput;
@@ -83,6 +102,7 @@ class DefaultGeminiLiveAudioAdapter
   final GeminiLiveAudioOutputFeed _feedOutput;
   final GeminiLiveAudioOutputRelease _releaseOutput;
   final GeminiLiveAudioOutputSupportChecker _isOutputSupported;
+  final GeminiLiveNativePcmOutput? _nativeOutput;
   StreamSubscription<Uint8List>? _recorderSub;
   StreamSubscription<RecordState>? _recorderStateSub;
   bool _recordingExpected = false;
@@ -91,6 +111,8 @@ class DefaultGeminiLiveAudioAdapter
   void Function()? onMicrophoneInterrupted;
   Future<void> _playbackQueue = Future<void>.value();
   bool _outputReady = false;
+  bool _usingNativeOutput = false;
+  bool _nativePlaybackIntact = false;
   bool _disposed = false;
   Future<void>? _disposal;
 
@@ -111,11 +133,8 @@ class DefaultGeminiLiveAudioAdapter
 
       await _outputGate.prepare(
         this,
-        setup: () async {
-          await _setupOutput(sampleRate: 24000, channelCount: 1);
-          await _setFeedThreshold(8000);
-        },
-        release: _releaseOutput,
+        setup: _preparePlaybackOutput,
+        release: _releasePlaybackOutput,
       );
       if (_disposed) {
         await _releaseReadyOutput();
@@ -127,6 +146,50 @@ class DefaultGeminiLiveAudioAdapter
       _outputReady = false;
       debugPrint('[GeminiLive] Playback setup failed: $e');
       return GeminiLiveAudioPlaybackPrepareResult.unavailable;
+    }
+  }
+
+  Future<void> _preparePlaybackOutput() async {
+    final nativeOutput = _nativeOutput;
+    if (nativeOutput != null && await _tryPrepareNativeOutput(nativeOutput)) {
+      _usingNativeOutput = true;
+      _nativePlaybackIntact = true;
+      return;
+    }
+    await _prepareLegacyOutput();
+  }
+
+  Future<bool> _tryPrepareNativeOutput(
+    GeminiLiveNativePcmOutput nativeOutput,
+  ) async {
+    try {
+      if (await nativeOutput.prepare(
+        sampleRate: _sampleRate,
+        channelCount: _channelCount,
+      )) {
+        return true;
+      }
+    } on MissingPluginException {
+      return false;
+    } catch (error) {
+      debugPrint('[GeminiLive] Native PCM setup failed: $error');
+    }
+    await nativeOutput.release();
+    return false;
+  }
+
+  Future<void> _prepareLegacyOutput() async {
+    await _setupOutput(sampleRate: _sampleRate, channelCount: _channelCount);
+    await _setFeedThreshold(8000);
+  }
+
+  Future<void> _releasePlaybackOutput() async {
+    _nativePlaybackIntact = false;
+    if (_usingNativeOutput) {
+      await _nativeOutput!.release();
+      _usingNativeOutput = false;
+    } else {
+      await _releaseOutput();
     }
   }
 
@@ -226,22 +289,67 @@ class DefaultGeminiLiveAudioAdapter
 
     try {
       final bytes = base64Decode(base64Data);
-      final byteData = ByteData.sublistView(Uint8List.fromList(bytes));
-      final sampleCount = byteData.lengthInBytes ~/ 2;
-      final samples = List<int>.generate(
-        sampleCount,
-        (i) => byteData.getInt16(i * 2, Endian.little),
-      );
-      final buffer = PcmArrayInt16.fromList(samples);
+      if (bytes.isEmpty || bytes.lengthInBytes.isOdd) {
+        _nativePlaybackIntact = false;
+      }
       _playbackQueue = _playbackQueue.catchError((_) {}).then((_) async {
         if (_disposed || !_outputReady) return;
-        await _outputGate.feed(this, () => _feedOutput(buffer));
+        await _outputGate.feed(this, () => _feedPlaybackOutput(bytes));
       }).catchError((Object e) {
         _outputReady = false;
+        unawaited(_releaseReadyOutput());
         debugPrint('[GeminiLive] Audio playback error: $e');
       });
     } catch (e) {
+      _nativePlaybackIntact = false;
       debugPrint('[GeminiLive] Audio playback error: $e');
+    }
+  }
+
+  Future<void> _feedPlaybackOutput(Uint8List bytes) async {
+    if (_usingNativeOutput) {
+      try {
+        if (!await _nativeOutput!.feed(bytes)) {
+          // A route transition can reject a buffer while the native player
+          // remains usable. Keep its audio session and disqualify this greeting.
+          _nativePlaybackIntact = false;
+        }
+        return;
+      } catch (error) {
+        debugPrint('[GeminiLive] Native PCM feed failed: $error');
+      }
+      await _releasePlaybackOutput();
+      // A failed feed may have accepted part of this chunk. Use the fallback
+      // for subsequent chunks without replaying audio already accepted.
+      await _prepareLegacyOutput();
+      return;
+    }
+    final byteData = ByteData.sublistView(bytes);
+    final samples = List<int>.generate(
+      byteData.lengthInBytes ~/ 2,
+      (i) => byteData.getInt16(i * 2, Endian.little),
+    );
+    await _feedOutput(PcmArrayInt16.fromList(samples));
+  }
+
+  bool get _canConfirmPlayback =>
+      !_disposed &&
+      _outputReady &&
+      _usingNativeOutput &&
+      _nativePlaybackIntact &&
+      _outputGate.owns(this);
+
+  @override
+  Future<bool> waitForPlaybackCompletion() async {
+    if (!_canConfirmPlayback) return false;
+    await _playbackQueue;
+    if (!_canConfirmPlayback) return false;
+    try {
+      final completed = await _nativeOutput!.waitForPlaybackCompletion();
+      return completed && _canConfirmPlayback;
+    } catch (error) {
+      debugPrint('[GeminiLive] Native PCM completion unavailable: $error');
+      return false;
     }
   }
 

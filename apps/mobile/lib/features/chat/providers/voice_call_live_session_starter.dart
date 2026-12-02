@@ -20,6 +20,7 @@ class VoiceCallLiveSessionCallbacks {
     required this.onAiTextDelta,
     required this.onTranscriptEntry,
     required this.onError,
+    this.onFirstGreetingPlaybackChanged,
     this.onMicrophoneStarted,
     this.onMicrophoneInterrupted,
   });
@@ -28,6 +29,7 @@ class VoiceCallLiveSessionCallbacks {
   final void Function(String text) onAiTextDelta;
   final void Function(TranscriptEntry entry) onTranscriptEntry;
   final void Function(String message) onError;
+  final void Function(bool)? onFirstGreetingPlaybackChanged;
   final void Function()? onMicrophoneStarted;
   final void Function()? onMicrophoneInterrupted;
 }
@@ -112,6 +114,8 @@ class VoiceCallLiveSessionStarter {
           input.callbacks.onError(message);
           completeHandshake(VoiceCallLiveSessionStartResult.failure(message));
         },
+        onFirstGreetingPlaybackChanged:
+            input.callbacks.onFirstGreetingPlaybackChanged,
         onMicrophoneStarted: input.callbacks.onMicrophoneStarted,
         onMicrophoneInterrupted: input.callbacks.onMicrophoneInterrupted,
       ).bind();

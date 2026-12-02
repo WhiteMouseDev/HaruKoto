@@ -127,9 +127,12 @@ void main() {
         'serverContent': {'interrupted': true},
       });
 
-      expect(actions.single.type, GeminiLiveMessageActionType.transcriptEntry);
-      expect(actions.single.transcriptEntry?.role, 'assistant');
-      expect(actions.single.transcriptEntry?.text, '途中まで');
+      expect(actions.map((action) => action.type), [
+        GeminiLiveMessageActionType.transcriptEntry,
+        GeminiLiveMessageActionType.modelInterrupted,
+      ]);
+      expect(actions.first.transcriptEntry?.role, 'assistant');
+      expect(actions.first.transcriptEntry?.text, '途中まで');
     });
 
     test('flushPendingTranscript flushes buffered user and assistant text', () {

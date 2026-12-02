@@ -2,13 +2,198 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart'
+    show MethodCall, MethodChannel, PlatformException;
 import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_audio_adapter.dart';
 import 'package:record/record.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('DefaultGeminiLiveAudioAdapter', () {
+    test('confirms native playback only after queued PCM is accepted',
+        () async {
+      final feedStarted = Completer<void>();
+      final feedAccepted = Completer<bool>();
+      final events = <String>[];
+      _mockNativePcm((call) async {
+        events.add(call.method);
+        switch (call.method) {
+          case 'prepare':
+            expect(call.arguments, {'sampleRate': 24000, 'channelCount': 1});
+            return true;
+          case 'feed':
+            expect(call.arguments, isA<Uint8List>());
+            expect(call.arguments, [1, 0, 255, 255]);
+            feedStarted.complete();
+            return feedAccepted.future;
+          case 'playbackCompleted':
+            return true;
+          case 'release':
+            return null;
+        }
+        fail('Unexpected PCM method ${call.method}');
+      });
+      final adapter = DefaultGeminiLiveAudioAdapter(
+        recorder: _FakeAudioRecorder(),
+        useNativePlayback: true,
+        setupOutput: ({required sampleRate, required channelCount}) async =>
+            fail('Native output was prepared'),
+      );
+      addTearDown(adapter.dispose);
+
+      expect(await adapter.preparePlayback(),
+          GeminiLiveAudioPlaybackPrepareResult.ready);
+      adapter.playBase64Pcm(base64Encode([1, 0, 255, 255]));
+      final completion = adapter.waitForPlaybackCompletion();
+      await feedStarted.future;
+      expect(events, ['prepare', 'feed']);
+      feedAccepted.complete(true);
+      expect(await completion, isTrue);
+      await adapter.dispose();
+      expect(events, ['prepare', 'feed', 'playbackCompleted', 'release']);
+    });
+
+    test('disposal invalidates an outstanding native completion', () async {
+      final completionRequested = Completer<void>();
+      final nativeCompletion = Completer<bool>();
+      _mockNativePcm((call) async {
+        switch (call.method) {
+          case 'prepare':
+          case 'feed':
+            return true;
+          case 'playbackCompleted':
+            completionRequested.complete();
+            return nativeCompletion.future;
+          case 'release':
+            return null;
+        }
+        fail('Unexpected PCM method ${call.method}');
+      });
+      final adapter = DefaultGeminiLiveAudioAdapter(
+        recorder: _FakeAudioRecorder(),
+        useNativePlayback: true,
+      );
+      addTearDown(adapter.dispose);
+
+      await adapter.preparePlayback();
+      adapter.playBase64Pcm(base64Encode([1, 0]));
+      final completion = adapter.waitForPlaybackCompletion();
+      await completionRequested.future;
+      await adapter.dispose();
+      nativeCompletion.complete(true);
+      expect(await completion, isFalse);
+    });
+
+    for (final nativePrepared in [false, true]) {
+      test(
+          'keeps playback available after native ${nativePrepared ? 'feed' : 'setup'} fails',
+          () async {
+        final events = <String>[];
+        final legacyFed = Completer<void>();
+        _mockNativePcm((call) async {
+          events.add(call.method);
+          switch (call.method) {
+            case 'prepare':
+              return nativePrepared;
+            case 'feed':
+              throw PlatformException(code: 'lost_pcm_backend');
+            case 'release':
+              return null;
+          }
+          fail('Unexpected PCM method ${call.method}');
+        });
+        final adapter = DefaultGeminiLiveAudioAdapter(
+          recorder: _FakeAudioRecorder(),
+          useNativePlayback: true,
+          setupOutput: ({required sampleRate, required channelCount}) async =>
+              events.add('legacySetup'),
+          setFeedThreshold: (_) async {},
+          feedOutput: (buffer) async {
+            expect(buffer[0], 2);
+            events.add('legacyFeed');
+            legacyFed.complete();
+          },
+          releaseOutput: () async => events.add('legacyRelease'),
+        );
+        addTearDown(adapter.dispose);
+
+        expect(await adapter.preparePlayback(),
+            GeminiLiveAudioPlaybackPrepareResult.ready);
+        if (nativePrepared) adapter.playBase64Pcm(base64Encode([1, 0]));
+        adapter.playBase64Pcm(base64Encode([2, 0]));
+        expect(await adapter.waitForPlaybackCompletion(), isFalse);
+        await legacyFed.future;
+        await adapter.dispose();
+        expect(events, [
+          'prepare',
+          if (nativePrepared) 'feed',
+          'release',
+          'legacySetup',
+          'legacyFeed',
+          'legacyRelease',
+        ]);
+      });
+    }
+
+    test('a rejected native frame keeps the route and disables confirmation',
+        () async {
+      final events = <String>[];
+      final secondFeed = Completer<void>();
+      var feeds = 0;
+      _mockNativePcm((call) async {
+        events.add(call.method);
+        switch (call.method) {
+          case 'prepare':
+            return true;
+          case 'feed':
+            if (++feeds == 1) return false;
+            secondFeed.complete();
+            return true;
+          case 'release':
+            return null;
+        }
+        fail('Unexpected PCM method ${call.method}');
+      });
+      final adapter = DefaultGeminiLiveAudioAdapter(
+        recorder: _FakeAudioRecorder(),
+        useNativePlayback: true,
+        setupOutput: ({required sampleRate, required channelCount}) async =>
+            fail('The native audio session should remain prepared'),
+      );
+      addTearDown(adapter.dispose);
+
+      await adapter.preparePlayback();
+      adapter.playBase64Pcm(base64Encode([1, 0]));
+      adapter.playBase64Pcm(base64Encode([2, 0]));
+      expect(await adapter.waitForPlaybackCompletion(), isFalse);
+      await secondFeed.future;
+      await adapter.dispose();
+      expect(events, ['prepare', 'feed', 'feed', 'release']);
+    });
+
+    test('a corrupt greeting chunk prevents playback confirmation', () async {
+      final methods = <String>[];
+      _mockNativePcm((call) async {
+        methods.add(call.method);
+        return call.method == 'release' ? null : true;
+      });
+      final adapter = DefaultGeminiLiveAudioAdapter(
+        recorder: _FakeAudioRecorder(),
+        useNativePlayback: true,
+      );
+      addTearDown(adapter.dispose);
+
+      await adapter.preparePlayback();
+      adapter.playBase64Pcm(base64Encode([1, 0]));
+      adapter.playBase64Pcm('broken:pcm');
+      expect(await adapter.waitForPlaybackCompletion(), isFalse);
+      await adapter.dispose();
+      expect(methods, isNot(contains('playbackCompleted')));
+    });
+
     for (final dispose in [false, true]) {
       test(
           'a stream arriving after ${dispose ? 'dispose' : 'stop'} is cancelled',
@@ -446,6 +631,14 @@ void main() {
       expect(released, isTrue);
     });
   });
+}
+
+void _mockNativePcm(Future<Object?> Function(MethodCall) handler) {
+  const channel = MethodChannel('com.harukoto.app/live_pcm_output');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, handler);
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 }
 
 class _FakeAudioRecorder extends AudioRecorder {

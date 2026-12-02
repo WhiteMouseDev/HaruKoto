@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/settings/call_settings.dart';
+import '../data/gemini_live_audio_adapter.dart';
 import '../data/gemini_live_service.dart';
 import '../data/voice_call_bootstrap_service.dart';
 import 'chat_provider.dart';
@@ -80,6 +81,9 @@ final voiceCallLiveServiceFactoryProvider =
           userNickname: bootstrap.userNickname,
           silenceDurationMs: bootstrap.silenceDurationMs,
           jlptLevel: bootstrap.jlptLevel,
+          audioAdapter: request.scenarioId != null
+              ? DefaultGeminiLiveAudioAdapter(useNativePlayback: true)
+              : null,
         );
   },
 );

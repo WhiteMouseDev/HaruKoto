@@ -13,8 +13,8 @@ class GeminiLiveGreetingSender {
   final String? _characterName;
   final String? _scenarioGreeting;
 
-  void send() {
-    _outboundSender.sendGreeting(
+  bool send() {
+    return _outboundSender.sendGreeting(
       characterName: _characterName,
       scenarioGreeting: _scenarioGreeting,
     );
