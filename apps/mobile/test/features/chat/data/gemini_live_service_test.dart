@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -49,7 +50,9 @@ void main() {
       );
       addTearDown(service.dispose);
       var interruptions = 0;
+      var microphoneStarts = 0;
       service.onMicrophoneInterrupted = () => interruptions++;
+      service.onMicrophoneStarted = () => microphoneStarts++;
       final starting = service.start();
       await tester.pump();
       transport.emitMessage('{"setupComplete":{}}');
@@ -62,8 +65,10 @@ void main() {
       await tester.pump();
       expect(audio.startCalls, 0);
       expect(interruptions, 1);
+      expect(microphoneStarts, 0);
       expect(await service.resumeMicrophone(), isTrue);
       expect(audio.startCalls, 1);
+      expect(microphoneStarts, 1);
       expect(service.isMuted, isTrue);
       await service.end();
       expect(await service.resumeMicrophone(), isFalse);
@@ -160,10 +165,12 @@ void main() {
       expect(transport.sent, hasLength(sentCount));
     });
 
-    test('start sends setup and setupComplete starts greeting and recording',
+    test('a connected greeting reports readiness only after recording starts',
         () async {
       final transport = _FakeGeminiLiveTransport();
-      final audioAdapter = _FakeGeminiLiveAudioAdapter();
+      final recording = Completer<GeminiLiveAudioStartResult>();
+      final audioAdapter =
+          _FakeGeminiLiveAudioAdapter(startResult: recording.future);
       final service = GeminiLiveService(
         wsUri: 'wss://example.test/live',
         token: 'token/with/slash',
@@ -176,6 +183,8 @@ void main() {
       );
       final states = <GeminiLiveState>[];
       service.onStateChange = states.add;
+      var microphoneStarts = 0;
+      service.onMicrophoneStarted = () => microphoneStarts++;
 
       final connecting = service.start();
       await Future<void>.delayed(Duration.zero);
@@ -197,6 +206,7 @@ void main() {
       expect(states, [GeminiLiveState.connecting, GeminiLiveState.connected]);
       expect(audioAdapter.prepareCalls, 1);
       expect(audioAdapter.startCalls, 0);
+      expect(microphoneStarts, 0);
       expect(transport.sent, hasLength(2));
 
       final greeting = jsonDecode(transport.sent[1]) as Map<String, dynamic>;
@@ -207,6 +217,13 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(audioAdapter.startCalls, 1);
+      expect(microphoneStarts, 0);
+      recording.complete(GeminiLiveAudioStartResult.started);
+      await Future<void>.delayed(Duration.zero);
+      expect(microphoneStarts, 1);
+      transport.emitMessage('{"serverContent":{"turnComplete":true}}');
+      await Future<void>.delayed(Duration.zero);
+      expect(microphoneStarts, 1);
 
       audioAdapter.emitRecordedAudio(Uint8List.fromList([1, 2, 3]));
 
@@ -306,6 +323,9 @@ class _FakeGeminiLiveTransport implements GeminiLiveTransport {
 }
 
 class _FakeGeminiLiveAudioAdapter implements GeminiLiveAudioAdapter {
+  _FakeGeminiLiveAudioAdapter({this.startResult});
+
+  final Future<GeminiLiveAudioStartResult>? startResult;
   int prepareCalls = 0;
   int startCalls = 0;
   int stopCalls = 0;
@@ -325,7 +345,7 @@ class _FakeGeminiLiveAudioAdapter implements GeminiLiveAudioAdapter {
   }) async {
     startCalls++;
     _onData = onData;
-    return GeminiLiveAudioStartResult.started;
+    return await startResult ?? GeminiLiveAudioStartResult.started;
   }
 
   void emitRecordedAudio(Uint8List data) {

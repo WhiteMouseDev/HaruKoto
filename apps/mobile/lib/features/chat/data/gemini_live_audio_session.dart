@@ -14,6 +14,7 @@ class GeminiLiveAudioSession {
     required bool Function() isMuted,
     required void Function(String message) onError,
     required void Function() onUnavailable,
+    void Function()? onMicrophoneStarted,
     void Function()? onMicrophoneInterrupted,
   })  : _audioAdapter = audioAdapter,
         _outboundSender = outboundSender,
@@ -22,6 +23,7 @@ class GeminiLiveAudioSession {
         _isMuted = isMuted,
         _onError = onError,
         _onUnavailable = onUnavailable,
+        _onMicrophoneStarted = onMicrophoneStarted,
         _onMicrophoneInterrupted = onMicrophoneInterrupted {
     final source = _audioAdapter;
     if (source is GeminiLiveAudioInterruptionSource) {
@@ -37,6 +39,7 @@ class GeminiLiveAudioSession {
   final bool Function() _isMuted;
   final void Function(String message) _onError;
   final void Function() _onUnavailable;
+  final void Function()? _onMicrophoneStarted;
   final void Function()? _onMicrophoneInterrupted;
   bool _microphoneSuspended = false;
   bool _recording = false;
@@ -143,6 +146,7 @@ class GeminiLiveAudioSession {
     switch (result) {
       case GeminiLiveAudioStartResult.started:
         _recording = true;
+        _onMicrophoneStarted?.call();
         return true;
       case GeminiLiveAudioStartResult.permissionDenied:
         _onError('마이크 권한이 필요합니다');

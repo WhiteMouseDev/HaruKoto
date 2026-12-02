@@ -10,12 +10,16 @@ void main() {
 
     test('applies failure state with the provided error message', () {
       final next = reducer.fail(
-        const VoiceCallSessionState(status: VoiceCallStatus.connected),
+        const VoiceCallSessionState(
+          status: VoiceCallStatus.connected,
+          microphoneStarted: true,
+        ),
         'network error',
       );
 
       expect(next.status, VoiceCallStatus.error);
       expect(next.errorMessage, 'network error');
+      expect(next.microphoneStarted, isFalse);
     });
 
     test('applies non-retryable failure state', () {

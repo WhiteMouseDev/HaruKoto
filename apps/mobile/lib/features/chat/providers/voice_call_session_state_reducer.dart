@@ -12,6 +12,7 @@ class VoiceCallSessionStateReducer {
   }) {
     return state.copyWith(
       status: VoiceCallStatus.error,
+      microphoneStarted: false,
       errorMessage: errorMessage,
       canRetryConnection: canRetry,
     );
@@ -29,15 +30,15 @@ class VoiceCallSessionStateReducer {
     VoiceCallSessionState state,
     VoiceCallLiveStateTransition transition,
   ) {
-    if (transition.clearErrorMessage) {
-      return state.copyWith(
-        status: transition.status,
-        hasConnected: state.hasConnected ||
-            transition.status == VoiceCallStatus.connected,
-        errorMessage: null,
-      );
-    }
-    return state.copyWith(status: transition.status);
+    final connected = transition.status == VoiceCallStatus.connected;
+    return state.copyWith(
+      status: transition.status,
+      // Reconnecting the transport alone does not stop native recording.
+      microphoneStarted: state.microphoneStarted &&
+          (connected || transition.status == VoiceCallStatus.connecting),
+      hasConnected: state.hasConnected || connected,
+      errorMessage: transition.clearErrorMessage ? null : state.errorMessage,
+    );
   }
 
   VoiceCallSessionState appendAiTextDelta(

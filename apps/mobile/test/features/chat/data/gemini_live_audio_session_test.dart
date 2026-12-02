@@ -39,6 +39,7 @@ void main() {
       final started = Completer<GeminiLiveAudioStartResult>();
       final adapter = _FakeGeminiLiveAudioAdapter(startResult: started.future);
       var active = true;
+      var microphoneStarts = 0;
       final errors = <String>[];
       final session = GeminiLiveAudioSession(
         audioAdapter: adapter,
@@ -50,6 +51,7 @@ void main() {
         isMuted: () => false,
         onError: errors.add,
         onUnavailable: () => errors.add('unavailable'),
+        onMicrophoneStarted: () => microphoneStarts++,
       );
 
       final starting = session.startRecording();
@@ -61,6 +63,7 @@ void main() {
 
       expect(adapter.stopCalls, 2);
       expect(errors, isEmpty);
+      expect(microphoneStarts, 0);
     });
 
     test('interruption blocks automatic starts until an explicit resume',
@@ -247,20 +250,24 @@ void main() {
         () async {
       final errors = <String>[];
       var unavailableCalls = 0;
+      var microphoneStarts = 0;
       final permissionDenied = _newSession(
         result: GeminiLiveAudioStartResult.permissionDenied,
         onError: errors.add,
         onUnavailable: () => unavailableCalls++,
+        onMicrophoneStarted: () => microphoneStarts++,
       );
       final permissionCheckFailed = _newSession(
         result: GeminiLiveAudioStartResult.permissionCheckFailed,
         onError: errors.add,
         onUnavailable: () => unavailableCalls++,
+        onMicrophoneStarted: () => microphoneStarts++,
       );
       final unavailable = _newSession(
         result: GeminiLiveAudioStartResult.unavailable,
         onError: errors.add,
         onUnavailable: () => unavailableCalls++,
+        onMicrophoneStarted: () => microphoneStarts++,
       );
 
       await permissionDenied.startRecording();
@@ -272,6 +279,7 @@ void main() {
         '마이크를 사용할 수 없습니다. 기기를 확인해주세요.',
       ]);
       expect(unavailableCalls, 1);
+      expect(microphoneStarts, 0);
     });
 
     test('stop dispose and playback delegate to the audio adapter', () async {
@@ -326,6 +334,7 @@ GeminiLiveAudioSession _newSession({
       GeminiLiveAudioPlaybackPrepareResult.ready,
   required void Function(String message) onError,
   required void Function() onUnavailable,
+  void Function()? onMicrophoneStarted,
 }) {
   final audioAdapter = _FakeGeminiLiveAudioAdapter(
     result: result,
@@ -341,6 +350,7 @@ GeminiLiveAudioSession _newSession({
     isMuted: () => false,
     onError: onError,
     onUnavailable: onUnavailable,
+    onMicrophoneStarted: onMicrophoneStarted,
   );
 }
 

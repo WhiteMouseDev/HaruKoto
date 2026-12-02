@@ -73,6 +73,10 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
     final generation = lifecycle.begin(request);
     _endCallHandler?.reset();
     _ending = false;
+    _microphoneAttempt++;
+    if (state.microphoneStarted) {
+      state = state.copyWith(microphoneStarted: false);
+    }
 
     final pending = ref.read(voiceCallSessionStartCoordinatorProvider).start(
           VoiceCallSessionStartInput(
@@ -104,10 +108,22 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
               onAiTextDelta: liveEventHandler.appendAiTextDelta,
               onTranscriptEntry: liveEventHandler.handleTranscriptEntry,
               onError: liveEventHandler.setErrorMessage,
+              onMicrophoneStarted: () {
+                // Explicit recovery updates readiness after its attempt check.
+                if (lifecycle.isStale(generation) ||
+                    !_appActive ||
+                    state.microphoneInterrupted ||
+                    (!state.isConnected &&
+                        state.status != VoiceCallStatus.connecting)) {
+                  return;
+                }
+                state = state.copyWith(microphoneStarted: true);
+              },
               onMicrophoneInterrupted: () {
                 if (lifecycle.isStale(generation)) return;
                 _microphoneAttempt++;
                 state = state.copyWith(
+                  microphoneStarted: false,
                   microphoneInterrupted: true,
                   resumingMicrophone: false,
                 );
@@ -140,6 +156,7 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
   void _suspendMicrophone(VoiceCallSessionResources? resources) {
     _microphoneAttempt++;
     state = state.copyWith(
+      microphoneStarted: false,
       microphoneInterrupted: true,
       resumingMicrophone: false,
     );
@@ -174,6 +191,7 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
       return false;
     }
     state = state.copyWith(
+      microphoneStarted: resumed,
       microphoneInterrupted: !resumed,
       resumingMicrophone: false,
     );
@@ -217,7 +235,10 @@ class VoiceCallSessionController extends Notifier<VoiceCallSessionState> {
     if (_pendingStart != null) {
       unawaited(resources?.endService().catchError((Object _) {}));
     }
-    state = state.copyWith(status: VoiceCallStatus.ending);
+    state = state.copyWith(
+      status: VoiceCallStatus.ending,
+      microphoneStarted: false,
+    );
     final pendingStart = _pendingStart;
     if (pendingStart != null) {
       await pendingStart.timeout(const Duration(seconds: 2), onTimeout: () {});

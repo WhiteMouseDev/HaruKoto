@@ -34,6 +34,7 @@ class GeminiLiveSessionComponentsFactory {
     required bool Function() isSessionConnected,
     required void Function(String message) emitError,
     required void Function() emitAudioUnavailable,
+    void Function()? onMicrophoneStarted,
     void Function()? onMicrophoneInterrupted,
     String? voiceName,
     String? characterName,
@@ -62,6 +63,7 @@ class GeminiLiveSessionComponentsFactory {
         isMuted: () => lifecycleController.isMuted,
         onError: emitError,
         onUnavailable: emitAudioUnavailable,
+        onMicrophoneStarted: onMicrophoneStarted,
         onMicrophoneInterrupted: onMicrophoneInterrupted,
       ),
     );

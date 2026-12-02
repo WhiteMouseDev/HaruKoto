@@ -39,6 +39,7 @@ class GeminiLiveService {
   OnAiTextDelta? onAiTextDelta;
   OnTranscriptEntry? onTranscriptEntry;
   OnError? onError;
+  void Function()? onMicrophoneStarted;
   void Function()? onMicrophoneInterrupted;
 
   late final GeminiLiveServiceSession _session;
@@ -84,6 +85,7 @@ class GeminiLiveService {
       emitAiTextDelta: (text) => onAiTextDelta?.call(text),
       emitTranscriptEntry: (entry) => onTranscriptEntry?.call(entry),
       emitError: (message) => onError?.call(message),
+      onMicrophoneStarted: () => onMicrophoneStarted?.call(),
       onMicrophoneInterrupted: () => onMicrophoneInterrupted?.call(),
       characterName: characterName,
       voiceName: voiceName,
