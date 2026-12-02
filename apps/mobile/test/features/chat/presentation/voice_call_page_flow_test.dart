@@ -39,6 +39,119 @@ void main() {
     await tester.pump();
   });
 
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('friend reconnect keeps caption and controls at scale $scale', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+        final controller = _HelpController(false);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              voiceCallSessionProvider.overrideWith(() => controller)
+            ],
+            child: MaterialApp(
+              theme: scale == 1.0 ? AppTheme.light : AppTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const VoiceCallPage(characterName: '친구'),
+            ),
+          ),
+        );
+        controller.markMicrophoneStarted();
+        await tester.pump();
+
+        final waveform = find.byType(CallWaveformWidget);
+        final footer = find.byKey(const ValueKey('friend-call-footer'));
+        final caption = find.text('お名前を教えてください。');
+        final footerBefore = tester.getRect(footer);
+        final end = find.bySemanticsLabel('통화 종료');
+        final endBefore = tester.getCenter(end);
+        bool canTap(String label) => tester
+            .getSemantics(find.bySemanticsLabel(label))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap);
+
+        expect(find.text('통화 중 · 00:00'), findsOneWidget);
+        expect(caption.hitTestable(), findsOneWidget);
+        expect(tester.widget<CallWaveformWidget>(waveform).mode, 'listening');
+        expect(canTap('음소거'), isTrue);
+        expect(canTap('도움'), isTrue);
+
+        // The call can drop before its elapsed time reaches one second.
+        controller.markReconnecting();
+        await tester.pump();
+        expect(find.text('다시 연결하고 있어요').hitTestable(), findsOneWidget);
+        expect(find.text('경과 시간 · 00:00'), findsOneWidget);
+        expect(find.text('연결됨 · 마이크 켜짐'), findsNothing);
+        expect(caption.hitTestable(), findsOneWidget);
+        expect(tester.widget<CallWaveformWidget>(waveform).mode, 'idle');
+        expect(tester.getRect(footer), footerBefore);
+        expect(tester.getCenter(end), endBefore);
+        expect(canTap('음소거'), isFalse);
+        expect(canTap('도움'), isFalse);
+        expect(canTap('통화 종료'), isTrue);
+        expect(canTap('자막 켜짐'), isTrue);
+        await tester.tap(find.text('음소거'), warnIfMissed: false);
+        await tester.tap(find.text('도움'), warnIfMissed: false);
+        expect(controller.state.isMuted, isFalse);
+        expect(find.byType(VoiceCallHelpSheet), findsNothing);
+
+        await tester.tap(find.text('자막 켜짐'));
+        await tester.pump();
+        expect(caption, findsNothing);
+        expect(tester.getRect(footer), footerBefore);
+
+        controller.markReconnected();
+        await tester.pump();
+        expect(find.text('다시 연결하고 있어요'), findsNothing);
+        expect(caption, findsNothing);
+        expect(canTap('음소거'), isTrue);
+        expect(canTap('도움'), isTrue);
+        expect(tester.getCenter(end), endBefore);
+        expect(tester.widget<CallWaveformWidget>(waveform).mode, 'idle');
+        await tester.tap(find.text('자막 꺼짐'));
+        controller.markMicrophoneStarted();
+        await tester.pump();
+        expect(caption.hitTestable(), findsOneWidget);
+        expect(tester.widget<CallWaveformWidget>(waveform).mode, 'listening');
+
+        controller.markMicrophoneFailed();
+        await tester.pump();
+        expect(find.text('마이크 일시중지'), findsOneWidget);
+        expect(find.text('마이크 다시 연결').hitTestable(), findsOneWidget);
+        expect(canTap('음소거'), isFalse);
+        expect(caption.hitTestable(), findsOneWidget);
+        expect(tester.getCenter(end), endBefore);
+        await tester.tap(find.text('마이크 다시 연결'));
+        await tester.pump();
+        expect(controller.resumeCalls, 1);
+        expect(canTap('음소거'), isTrue);
+
+        controller.markReconnecting();
+        await tester.pump();
+        await tester.tap(find.text('통화 종료'));
+        expect(controller.endCalls, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
   testWidgets('a played greeting waits for the recorder and ignores failure',
       (tester) async {
     final controller = _HelpController(false);
@@ -373,6 +486,10 @@ class _HelpController extends VoiceCallSessionController {
       firstGreetingPlaying: false,
       firstGreetingPlaybackConfirmed: false,
     );
+  }
+
+  void markReconnected() {
+    state = state.copyWith(status: VoiceCallStatus.connected);
   }
 
   void markMicrophoneStarted() {
