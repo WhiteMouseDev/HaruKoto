@@ -113,6 +113,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
           conversationId:
               'local-voice-call-${DateTime.now().millisecondsSinceEpoch}',
           initialFeedbackError: feedbackError,
+          isScenarioPractice: widget.scenarioId != null,
           onRetryVoiceCall: () {
             navigator.pushReplacement(
               MaterialPageRoute<void>(

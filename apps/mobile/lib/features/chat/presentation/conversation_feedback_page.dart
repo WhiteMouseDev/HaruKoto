@@ -15,6 +15,7 @@ import 'widgets/conversation_status_mark.dart';
 import 'widgets/expression_practice_card.dart';
 import 'widgets/feedback_score_card.dart';
 import 'widgets/feedback_transcript.dart';
+import 'widgets/scenario_call_result.dart';
 
 const Size _feedbackNoDataActionSize = Size(220, 56);
 
@@ -26,6 +27,7 @@ class ConversationFeedbackPage extends ConsumerWidget {
     this.initialFeedbackError,
     this.onRetryVoiceCall,
     this.vocabulary,
+    this.isScenarioPractice = false,
   });
 
   final String conversationId;
@@ -33,6 +35,7 @@ class ConversationFeedbackPage extends ConsumerWidget {
   final String? initialFeedbackError;
   final VoidCallback? onRetryVoiceCall;
   final List<VocabularyItem>? vocabulary;
+  final bool isScenarioPractice;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,28 +49,34 @@ class ConversationFeedbackPage extends ConsumerWidget {
         : ref.watch(conversationFeedbackProvider(conversationId));
 
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: false,
-        titleSpacing: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          tooltip: '뒤로 가기',
-          icon: const Icon(LucideIcons.arrowLeft),
-        ),
-        title: Text(
-          '회화 리포트',
-          style: HaruTypography.krTitle2.copyWith(
-            color: light ? AppColors.redesignForeground : colors.onSurface,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(
-            height: 1,
-            color: light ? AppColors.redesignOutline : colors.outlineVariant,
-          ),
-        ),
-      ),
+      backgroundColor:
+          isScenarioPractice ? scenarioCallResultBackground(context) : null,
+      appBar: isScenarioPractice
+          ? scenarioCallResultAppBar(context, title: '회화 리포트')
+          : AppBar(
+              centerTitle: false,
+              titleSpacing: 0,
+              leading: IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                tooltip: '뒤로 가기',
+                icon: const Icon(LucideIcons.arrowLeft),
+              ),
+              title: Text(
+                '회화 리포트',
+                style: HaruTypography.krTitle2.copyWith(
+                  color:
+                      light ? AppColors.redesignForeground : colors.onSurface,
+                ),
+              ),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Divider(
+                  height: 1,
+                  color:
+                      light ? AppColors.redesignOutline : colors.outlineVariant,
+                ),
+              ),
+            ),
       body: feedbackAsync.when(
         loading: () => const AppSkeleton(
           itemCount: 3,
@@ -83,11 +92,30 @@ class ConversationFeedbackPage extends ConsumerWidget {
             return _FeedbackNoData(
               errorCode: initialFeedbackError,
               onRetryVoiceCall: onRetryVoiceCall,
+              isScenarioPractice: isScenarioPractice,
             );
           }
-          return _FeedbackContent(
+          final content = _FeedbackContent(
             feedback: feedback,
             vocabulary: vocabulary,
+            isScenarioPractice: isScenarioPractice,
+          );
+          if (!isScenarioPractice) return content;
+
+          return Theme(
+            data: theme.copyWith(
+              cardTheme: theme.cardTheme.copyWith(
+                color: light ? AppColors.lightCard : AppColors.darkCard,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: light ? AppColors.redesignOutline : colors.outline,
+                  ),
+                ),
+              ),
+            ),
+            child: content,
           );
         },
       ),
@@ -99,10 +127,12 @@ class _FeedbackNoData extends StatelessWidget {
   const _FeedbackNoData({
     this.errorCode,
     this.onRetryVoiceCall,
+    required this.isScenarioPractice,
   });
 
   final String? errorCode;
   final VoidCallback? onRetryVoiceCall;
+  final bool isScenarioPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +158,41 @@ class _FeedbackNoData extends StatelessWidget {
       default:
         title = '피드백 데이터를 불러올 수 없어요';
         detail = '';
+    }
+
+    if (isScenarioPractice) {
+      return SafeArea(
+        top: false,
+        child: ListView(
+          padding: scenarioCallResultPadding,
+          children: [
+            ScenarioCallResultStatus(
+              title: title,
+              detail: detail,
+              icon: switch (errorCode) {
+                'no_transcript' => LucideIcons.micOff,
+                'analysis_skipped' => LucideIcons.check,
+                _ => LucideIcons.alertCircle,
+              },
+              announce: false,
+            ),
+            const SizedBox(height: AppSizes.md),
+            if (onRetryVoiceCall != null) ...[
+              FilledButton(
+                style: scenarioCallResultPrimaryStyle(context),
+                onPressed: onRetryVoiceCall,
+                child: const Text('다시 통화하기'),
+              ),
+              const SizedBox(height: AppSizes.sm),
+            ],
+            OutlinedButton(
+              style: scenarioCallResultSecondaryStyle(context),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('돌아가기'),
+            ),
+          ],
+        ),
+      );
     }
 
     return Center(
@@ -212,10 +277,12 @@ class _FeedbackContent extends StatelessWidget {
   const _FeedbackContent({
     required this.feedback,
     this.vocabulary,
+    required this.isScenarioPractice,
   });
 
   final FeedbackSummary feedback;
   final List<VocabularyItem>? vocabulary;
+  final bool isScenarioPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -357,12 +424,14 @@ class _FeedbackContent extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(LucideIcons.shuffle, size: 16),
           label: const Text('마치기'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSizes.buttonRadius),
-            ),
-          ),
+          style: isScenarioPractice
+              ? scenarioCallResultSecondaryStyle(context)
+              : OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSizes.buttonRadius),
+                  ),
+                ),
         ),
       ],
     );

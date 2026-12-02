@@ -1,22 +1,63 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/sizes.dart';
 import '../../../shared/widgets/app_error_retry.dart';
 import '../data/models/conversation_model.dart';
+import '../data/models/feedback_model.dart';
 import '../providers/conversation_feedback_provider.dart';
 import '../providers/voice_call_analysis_request_factory.dart';
 import 'call_analysis_launch.dart';
 import 'conversation_feedback_launch.dart';
 
 /// Saved voice history never generates feedback merely by being opened.
-class VoiceCallRecordPage extends ConsumerWidget {
+class VoiceCallRecordPage extends ConsumerStatefulWidget {
   const VoiceCallRecordPage({super.key, required this.conversation});
   final ConversationModel conversation;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VoiceCallRecordPage> createState() =>
+      _VoiceCallRecordPageState();
+}
+
+class _VoiceCallRecordPageState extends ConsumerState<VoiceCallRecordPage> {
+  FeedbackSummary? _generatedFeedback;
+  bool _openingFeedback = false;
+
+  Future<void> _openScenarioFeedback(
+    VoiceCallAnalysisRequest request,
+    FeedbackSummary? feedback,
+  ) async {
+    if (_openingFeedback) return;
+    _openingFeedback = true;
+    final route = feedback == null
+        ? callAnalysisRoute(
+            request,
+            isScenarioPractice: true,
+            onFeedbackReady: (feedback) {
+              if (mounted) setState(() => _generatedFeedback = feedback);
+            },
+          )
+        : conversationFeedbackRoute(
+            conversationId: widget.conversation.id,
+            initialFeedback: feedback,
+            isScenarioPractice: true,
+          );
+    try {
+      await Navigator.of(context).push(route);
+    } finally {
+      _openingFeedback = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conversation = widget.conversation;
     final record = ref.watch(conversationDetailProvider(conversation.id));
+    final isScenarioPractice =
+        !conversation.isFriendCall && conversation.scenario != null;
     return Scaffold(
       appBar: AppBar(title: const Text('대화 기록')),
       body: record.when(
@@ -26,6 +67,7 @@ class VoiceCallRecordPage extends ConsumerWidget {
                 ref.invalidate(conversationDetailProvider(conversation.id))),
         data: (detail) {
           final ended = detail.endedAt != null;
+          final feedback = _generatedFeedback ?? detail.feedbackSummary;
           final transcript = detail.messages
               .where((message) =>
                   const ['user', 'assistant', 'ai'].contains(message.role) &&
@@ -66,15 +108,24 @@ class VoiceCallRecordPage extends ConsumerWidget {
                     '앱이 닫히기 전에 저장되지 않은 발화는 복원할 수 없어요. 이 기록을 정리하고 새 대화를 시작할 수 있어요.'),
                 const SizedBox(height: AppSizes.md),
                 FilledButton(
-                  onPressed: () => openCallAnalysisPage(context, request),
+                  onPressed: () => openCallAnalysisPage(
+                    context,
+                    request,
+                    isScenarioPractice: isScenarioPractice,
+                  ),
                   child: const Text('연결 준비 기록 정리하기'),
                 ),
-              ] else if (detail.feedbackSummary != null) ...[
+              ] else if (feedback != null) ...[
                 const SizedBox(height: AppSizes.md),
                 FilledButton(
-                  onPressed: () => openConversationFeedbackPage(context,
-                      conversationId: conversation.id,
-                      initialFeedback: detail.feedbackSummary),
+                  onPressed: isScenarioPractice
+                      ? () =>
+                          unawaited(_openScenarioFeedback(request, feedback))
+                      : () => openConversationFeedbackPage(
+                            context,
+                            conversationId: conversation.id,
+                            initialFeedback: feedback,
+                          ),
                   child: const Text('저장된 피드백 보기'),
                 ),
               ] else ...[
@@ -83,7 +134,9 @@ class VoiceCallRecordPage extends ConsumerWidget {
                 if (hasUserSpeech) ...[
                   const SizedBox(height: AppSizes.sm),
                   OutlinedButton(
-                    onPressed: () => openCallAnalysisPage(context, request),
+                    onPressed: isScenarioPractice
+                        ? () => unawaited(_openScenarioFeedback(request, null))
+                        : () => openCallAnalysisPage(context, request),
                     child: const Text('이 대화 피드백 요청하기'),
                   ),
                 ],

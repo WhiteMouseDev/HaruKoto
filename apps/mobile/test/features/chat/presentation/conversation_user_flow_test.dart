@@ -9,9 +9,11 @@ import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/chat_message_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
+import 'package:harukoto_mobile/features/chat/data/models/feedback_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_entry_mode.dart';
 import 'package:harukoto_mobile/features/chat/presentation/chat_hub_page.dart';
+import 'package:harukoto_mobile/features/chat/presentation/conversation_feedback_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/conversation_journey_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/conversation_theme_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_record_page.dart';
@@ -476,6 +478,108 @@ void main() {
     await tester.pump();
   });
 
+  for (final hasCachedFeedback in [true, false]) {
+    testWidgets(
+        'scenario history uses the redesigned report with cached feedback=$hasCachedFeedback',
+        (tester) async {
+      final repository = _RecordRepository(
+        ended: true,
+        hasCachedFeedback: hasCachedFeedback,
+        hasGeneratedFeedback: true,
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(
+          home: VoiceCallRecordPage(
+            conversation: ConversationModel(
+              id: 'saved-id',
+              type: 'VOICE',
+              createdAt: '2026-11-03T12:00:00Z',
+              messageCount: 2,
+              scenario: ConversationScenario(
+                title: '호텔 체크인',
+                titleJa: 'ホテル',
+                category: 'TRAVEL',
+                difficulty: 'N5',
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(repository.calls, 0);
+      final action = hasCachedFeedback ? '저장된 피드백 보기' : '이 대화 피드백 요청하기';
+      await tester.tap(find.text(action));
+      if (!hasCachedFeedback) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('연습 마무리'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ConversationFeedbackPage>(
+              find.byType(ConversationFeedbackPage),
+            )
+            .isScenarioPractice,
+        isTrue,
+      );
+      expect(repository.calls, hasCachedFeedback ? 0 : 1);
+      if (!hasCachedFeedback) expect(repository.id, 'saved-id');
+      await tester.tap(find.byTooltip('뒤로 가기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceCallRecordPage), findsOneWidget);
+      expect(find.text('이 대화 피드백 요청하기'), findsNothing);
+      await tester.tap(find.text('저장된 피드백 보기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationFeedbackPage), findsOneWidget);
+      expect(repository.calls, hasCachedFeedback ? 0 : 1);
+    });
+  }
+
+  testWidgets('a friend record with a legacy FREE scenario uses its own report',
+      (tester) async {
+    final repository = _RecordRepository(ended: true, hasCachedFeedback: true);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+      child: const MaterialApp(
+        home: VoiceCallRecordPage(
+          conversation: ConversationModel(
+            id: 'saved-id',
+            type: 'VOICE',
+            createdAt: '2026-11-03T12:00:00Z',
+            messageCount: 2,
+            scenario: ConversationScenario(
+              title: '자유주제',
+              titleJa: '自由会話',
+              category: 'FREE',
+              difficulty: 'N5',
+            ),
+            character: ConversationCharacter(
+              id: 'friend-id',
+              name: '친구',
+              nameJa: '友達',
+              avatarEmoji: '',
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장된 피드백 보기'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ConversationFeedbackPage>(
+            find.byType(ConversationFeedbackPage),
+          )
+          .isScenarioPractice,
+      isFalse,
+    );
+    expect(repository.calls, 0);
+  });
+
   testWidgets(
       'unfinished history explicitly closes a prepared id without analysis',
       (tester) async {
@@ -569,8 +673,21 @@ class _SessionController extends VoiceCallSessionController {
 }
 
 class _RecordRepository extends ChatRepository {
-  _RecordRepository({required this.ended});
+  _RecordRepository({
+    required this.ended,
+    this.hasCachedFeedback = false,
+    this.hasGeneratedFeedback = false,
+  });
+  static const _feedback = {
+    'overallScore': 80,
+    'fluency': 80,
+    'accuracy': 80,
+    'vocabularyDiversity': 80,
+    'naturalness': 80,
+  };
   final bool ended;
+  final bool hasCachedFeedback;
+  final bool hasGeneratedFeedback;
   int calls = 0;
   String? id;
   int? duration;
@@ -586,6 +703,7 @@ class _RecordRepository extends ChatRepository {
                 {'role': 'assistant', 'content': 'お名前は？'}
               ]
             : [],
+        if (hasCachedFeedback) 'feedbackSummary': _feedback,
       });
   @override
   Future<LiveFeedbackResponse> sendLiveFeedback(
@@ -599,10 +717,12 @@ class _RecordRepository extends ChatRepository {
     id = conversationId;
     duration = durationSeconds;
     this.analysisEnabled = analysisEnabled;
-    return const LiveFeedbackResponse(
+    return LiveFeedbackResponse(
         conversationId: 'saved-id',
         xpEarned: 0,
-        events: [],
-        feedbackError: 'no_transcript');
+        events: const [],
+        feedbackSummary:
+            hasGeneratedFeedback ? FeedbackSummary.fromJson(_feedback) : null,
+        feedbackError: hasGeneratedFeedback ? null : 'no_transcript');
   }
 }

@@ -10,6 +10,7 @@ MaterialPageRoute<void> conversationFeedbackRoute({
   String? initialFeedbackError,
   VoidCallback? onRetryVoiceCall,
   List<VocabularyItem>? vocabulary,
+  bool isScenarioPractice = false,
 }) {
   return MaterialPageRoute(
     builder: (_) => ConversationFeedbackPage(
@@ -18,6 +19,7 @@ MaterialPageRoute<void> conversationFeedbackRoute({
       initialFeedbackError: initialFeedbackError,
       onRetryVoiceCall: onRetryVoiceCall,
       vocabulary: vocabulary,
+      isScenarioPractice: isScenarioPractice,
     ),
   );
 }
@@ -29,6 +31,7 @@ void openConversationFeedbackPage(
   String? initialFeedbackError,
   VoidCallback? onRetryVoiceCall,
   List<VocabularyItem>? vocabulary,
+  bool isScenarioPractice = false,
   bool replace = false,
 }) {
   final route = conversationFeedbackRoute(
@@ -37,6 +40,7 @@ void openConversationFeedbackPage(
     initialFeedbackError: initialFeedbackError,
     onRetryVoiceCall: onRetryVoiceCall,
     vocabulary: vocabulary,
+    isScenarioPractice: isScenarioPractice,
   );
   final navigator = Navigator.of(context);
   if (replace) {
