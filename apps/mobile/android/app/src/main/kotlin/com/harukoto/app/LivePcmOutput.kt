@@ -144,10 +144,11 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
             )
         } catch (error: RuntimeException) {
             Log.w(TAG, "Unable to write live PCM frames", error)
-            AudioTrack.ERROR
+            failOutput(output, pending, null)
+            return
         }
         if (written < 0 || written % BYTES_PER_FRAME != 0) {
-            finishFeed(output, pending, false)
+            failOutput(output, pending, written)
             return
         }
         pending.offset += written
@@ -158,6 +159,14 @@ internal class LivePcmOutput(messenger: BinaryMessenger) {
             val delay = if (written == 0) WRITE_RETRY_MS else 0L
             worker.postDelayed({ writeFrames(output, pending) }, delay)
         }
+    }
+
+    private fun failOutput(output: OutputTrack, pending: PendingFeed, writeStatus: Int?) {
+        // Detach this feed before release settles the other pending operation.
+        // Dart treats a platform error as a request to use the fallback player.
+        output.pendingFeed = null
+        release()
+        pending.result.error("PCM_OUTPUT_UNAVAILABLE", "Unable to write live PCM frames", writeStatus)
     }
 
     private fun finishFeed(output: OutputTrack, pending: PendingFeed, accepted: Boolean) {
