@@ -331,6 +331,15 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
     final roleName =
         role != null && role.isNotEmpty ? role : widget.characterName ?? '하루';
     final scenarioTitle = widget.scenario?.title;
+    final hasCallControls = session.isConnected || session.hasConnected;
+    final reconnecting =
+        session.status == VoiceCallStatus.connecting && session.hasConnected;
+    final ending = session.status == VoiceCallStatus.ending ||
+        session.status == VoiceCallStatus.ended;
+    final needsMicrophoneRecovery =
+        session.isConnected && session.microphoneInterrupted;
+    final canRequestHelp = session.isConnected && session.isAppActive;
+    final canChangeMute = canRequestHelp && !needsMicrophoneRecovery;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
@@ -393,7 +402,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                                     ),
                                     const SizedBox(height: AppSizes.gap),
                                   ],
-                                  if (session.isConnected) ...[
+                                  if (hasCallControls) ...[
                                     Center(
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
@@ -406,7 +415,9 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                                               horizontal: AppSizes.gap,
                                               vertical: AppSizes.xs),
                                           child: Text(
-                                            '통화 중 · ${session.formattedDuration}',
+                                            session.isConnected
+                                                ? '통화 중 · ${session.formattedDuration}'
+                                                : '경과 시간 · ${session.formattedDuration}',
                                             textAlign: TextAlign.center,
                                             style: HaruTypography.krPillTab
                                                 .copyWith(
@@ -424,16 +435,17 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                                   Semantics(
                                     liveRegion: true,
                                     child: Text(
-                                      session.statusLabel,
+                                      reconnecting
+                                          ? '다시 연결하고 있어요'
+                                          : session.statusLabel,
                                       style: HaruTypography.krTitle3
                                           .copyWith(color: foreground),
                                       textAlign: TextAlign.center,
                                     ),
                                   ),
                                   const SizedBox(height: AppSizes.md),
-                                  if (session.isConnected &&
-                                      session.microphoneInterrupted)
-                                    _microphoneRecovery(session, muted)
+                                  if (needsMicrophoneRecovery)
+                                    _microphoneRecovery(muted)
                                   else
                                     DecoratedBox(
                                       decoration: BoxDecoration(
@@ -460,9 +472,25 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                               ),
                             ),
                           ),
-                          if (session.isConnected &&
-                              !session.microphoneInterrupted)
+                          if (needsMicrophoneRecovery)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(bottom: AppSizes.gap),
+                              child: Center(
+                                child: FilledButton(
+                                  onPressed: session.isAppActive &&
+                                          !session.resumingMicrophone
+                                      ? _resumeMicrophone
+                                      : null,
+                                  child: Text(session.resumingMicrophone
+                                      ? '마이크 연결 중...'
+                                      : '마이크 다시 연결'),
+                                ),
+                              ),
+                            ),
+                          if (hasCallControls)
                             ConstrainedBox(
+                              key: const ValueKey('friend-call-caption'),
                               constraints: BoxConstraints(
                                 maxHeight: min(180, constraints.maxHeight / 2),
                               ),
@@ -480,6 +508,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                   ),
                 ),
                 DecoratedBox(
+                  key: const ValueKey('friend-call-footer'),
                   decoration: BoxDecoration(
                     color: surface,
                     border: Border(top: BorderSide(color: outline)),
@@ -494,7 +523,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (session.isConnected) ...[
+                        if (hasCallControls) ...[
                           Expanded(
                             child: _ControlButton(
                               icon: session.isMuted ||
@@ -505,6 +534,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                               onTap: () => ref
                                   .read(voiceCallSessionProvider.notifier)
                                   .toggleMute(),
+                              enabled: canChangeMute,
                               color: session.isMuted ? selected : control,
                               iconColor: session.isMuted
                                   ? selectedForeground
@@ -520,6 +550,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                               icon: LucideIcons.lightbulb,
                               label: '도움',
                               onTap: _showHelp,
+                              enabled: canRequestHelp,
                               color: control,
                               iconColor: foreground,
                               labelColor: muted,
@@ -531,13 +562,13 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                             icon: Icons.call_end_rounded,
                             label: widget.scenario != null ? '연습 종료' : '통화 종료',
                             onTap: _endCall,
-                            enabled: session.status != VoiceCallStatus.ending,
+                            enabled: !ending,
                             color: AppColors.primaryButton,
                             iconColor: Colors.white,
                             labelColor: muted,
                           ),
                         ),
-                        if (session.isConnected)
+                        if (hasCallControls)
                           Expanded(
                             child: _ControlButton(
                               icon: LucideIcons.messageSquare,
@@ -545,6 +576,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
                               onTap: () => ref
                                   .read(voiceCallSessionProvider.notifier)
                                   .toggleSubtitle(),
+                              enabled: !ending,
                               color: session.showSubtitle ? selected : control,
                               iconColor: session.showSubtitle
                                   ? selectedForeground
@@ -567,7 +599,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
     );
   }
 
-  Widget _microphoneRecovery(VoiceCallSessionState session, Color muted) {
+  Widget _microphoneRecovery(Color muted) {
     return Column(
       children: [
         Icon(LucideIcons.micOff, color: muted, size: AppSizes.iconXl),
@@ -576,13 +608,6 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
           '마이크 입력이 멈췄어요.\n준비되면 다시 연결해 주세요.',
           textAlign: TextAlign.center,
           style: HaruTypography.krBody3.copyWith(color: muted),
-        ),
-        const SizedBox(height: AppSizes.md),
-        FilledButton(
-          onPressed: session.isAppActive && !session.resumingMicrophone
-              ? _resumeMicrophone
-              : null,
-          child: Text(session.resumingMicrophone ? '마이크 연결 중...' : '마이크 다시 연결'),
         ),
       ],
     );
@@ -696,6 +721,8 @@ class _ControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final disabledColor =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
     return Semantics(
       container: true,
       button: true,
@@ -721,13 +748,19 @@ class _ControlButton extends StatelessWidget {
                       color: enabled ? color : color.withValues(alpha: 0.4),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(icon, color: iconColor, size: AppSizes.iconLg),
+                    child: Icon(
+                      icon,
+                      color: enabled ? iconColor : disabledColor,
+                      size: AppSizes.iconLg,
+                    ),
                   ),
                   const SizedBox(height: AppSizes.sm),
                   Text(
                     label,
                     textAlign: TextAlign.center,
-                    style: HaruTypography.krBody3.copyWith(color: labelColor),
+                    style: HaruTypography.krBody3.copyWith(
+                      color: enabled ? labelColor : disabledColor,
+                    ),
                   ),
                 ],
               ),
