@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/theme/app_theme.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_service.dart';
+import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
 import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/call_waveform.dart';
@@ -109,6 +110,48 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '연습 종료'));
     await tester.pumpAndSettle();
     expect(controller.endCalls, 1);
+  });
+
+  testWidgets('the speech cue is visible at 320dp with large text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 56);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    final controller = _HelpController(false);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [voiceCallSessionProvider.overrideWith(() => controller)],
+      child: MaterialApp(
+        theme: AppTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: VoiceCallPage(scenarioId: tokyoFirstDayEpisodes[1].scenarioId),
+      ),
+    ));
+    await tester.pump();
+    controller.markGreetingPlaybackConfirmed();
+    controller.markMicrophoneStarted();
+    await tester.pump();
+
+    final status = find.byKey(const ValueKey('scenario-call-status'));
+    final caption = find.byKey(const ValueKey('scenario-call-caption'));
+    final footer = find.byKey(const ValueKey('scenario-call-footer'));
+    final originalFooter = tester.getRect(footer);
+    expect(find.text('이제 말해도 좋아요').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(status).dy,
+        lessThan(tester.getTopLeft(caption).dy));
+    expect(find.text('연습\n종료').hitTestable(), findsOneWidget);
+
+    controller.markReconnecting();
+    await tester.pump();
+    expect(find.text('다시 연결하고 있어요').hitTestable(), findsOneWidget);
+    expect(tester.getRect(footer), originalFooter);
+    expect(tester.takeException(), isNull);
   });
 
   for (final scale in [1.0, 2.0]) {
@@ -296,7 +339,7 @@ void main() {
         expect(ended.flagsCollection.isEnabled, isNot(Tristate.none));
         expect(ended.flagsCollection.isEnabled, Tristate.isFalse);
         expect(ended.hasAction(SemanticsAction.tap), isFalse);
-        await tester.tap(find.text('연습 종료'));
+        await tester.tap(find.bySemanticsLabel('연습 종료'));
         expect(controller.endCalls, 0);
         await tester.pumpWidget(const SizedBox());
         await tester.pump();

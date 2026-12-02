@@ -55,12 +55,19 @@ class ScenarioVoiceCallView extends StatelessWidget {
     final ending = session.status == VoiceCallStatus.ending ||
         session.status == VoiceCallStatus.ended;
     final action = _recoveryAction();
+    final suppliedTitle = episode?.title ?? scenario?.title.trim() ?? '';
+    final title = suppliedTitle.isEmpty ? '회화 연습' : suppliedTitle;
+    final turnCard = _TurnCard(palette: palette, copy: turn, action: action);
     final overview = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Scene(palette: palette, scenario: scenario, episode: episode),
+        _Scene(
+            palette: palette,
+            title: title,
+            scenario: scenario,
+            episode: episode),
         const SizedBox(height: 16),
-        _TurnCard(palette: palette, copy: turn, action: action),
+        turnCard,
       ],
     );
     final caption = _CaptionCard(
@@ -88,12 +95,30 @@ class ScenarioVoiceCallView extends StatelessWidget {
                     const top = EdgeInsets.only(top: 16);
                     const bottom = SizedBox(height: 20);
                     const gap = SizedBox(height: 12);
-                    if (constraints.maxHeight < 180) {
+                    final largeText =
+                        MediaQuery.textScalerOf(context).scale(16) >= 24;
+                    final compact =
+                        constraints.maxHeight < (largeText ? 640 : 450);
+                    if (compact) {
+                      // Keep the live turn in view when the scene art and an
+                      // enlarged caption would crowd it out of the viewport.
                       return SingleChildScrollView(
                         padding: top,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [overview, gap, caption, bottom],
+                          children: [
+                            turnCard,
+                            gap,
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 180),
+                              child: caption,
+                            ),
+                            gap,
+                            Text(title,
+                                style: HaruTypography.krBody3
+                                    .copyWith(color: palette.muted)),
+                            bottom,
+                          ],
                         ),
                       );
                     }
@@ -298,16 +323,19 @@ class _CallHeader extends StatelessWidget {
 
 class _Scene extends StatelessWidget {
   const _Scene(
-      {required this.palette, required this.scenario, required this.episode});
+      {required this.palette,
+      required this.title,
+      required this.scenario,
+      required this.episode});
 
   final _CallPalette palette;
+  final String title;
   final ScenarioModel? scenario;
   final ConversationJourneyEpisode? episode;
 
   @override
   Widget build(BuildContext context) {
     final scene = episode;
-    final scenarioTitle = scenario?.title.trim() ?? '';
     final situation = scenario?.situation.trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,7 +364,7 @@ class _Scene extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            scene?.title ?? (scenarioTitle.isEmpty ? '회화 연습' : scenarioTitle),
+            title,
             style: HaruTypography.krTitle2.copyWith(color: palette.ink),
           ),
         ),
@@ -668,6 +696,10 @@ class _CallControlState extends State<_CallControl> {
             ? palette.selected
             : palette.control;
     final animate = !MediaQuery.disableAnimationsOf(context);
+    final compactLabel = MediaQuery.sizeOf(context).width < 360 &&
+        MediaQuery.textScalerOf(context).scale(12) >= 18;
+    final label =
+        compactLabel ? widget.label.replaceFirst(' ', '\n') : widget.label;
     return Semantics(
       container: true,
       button: true,
@@ -714,7 +746,7 @@ class _CallControlState extends State<_CallControl> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    widget.label,
+                    label,
                     textAlign: TextAlign.center,
                     style: HaruTypography.krPillTab.copyWith(
                       fontSize: 12,
