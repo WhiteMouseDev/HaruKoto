@@ -417,8 +417,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('호텔 체크인'));
     await tester.pumpAndSettle();
-    expect(find.text('나의 역할: 투숙객\n상대 역할: 프런트 직원'), findsOneWidget);
+    expect(find.text('나  투숙객'), findsOneWidget);
+    expect(find.text('상대  프런트 직원'), findsOneWidget);
     expect(find.text('予約しています。'), findsOneWidget);
+    await tester.tap(find.byTooltip('준비 닫기'));
+    await tester.pumpAndSettle();
+    expect(selectedText, isNull);
+    await tester.tap(find.text('호텔 체크인'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('글로 연습'));
     await tester.pumpAndSettle();
     expect(selectedText?.id, hotel.id);

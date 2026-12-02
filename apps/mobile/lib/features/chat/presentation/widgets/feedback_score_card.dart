@@ -96,19 +96,26 @@ class FeedbackScoreCard extends StatelessWidget {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSizes.sm,
+                      runSpacing: AppSizes.xs,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Icon(item.icon,
                                 size: 16, color: colorScheme.onSurface),
-                            const SizedBox(width: 6),
                             Text(item.label, style: theme.textTheme.bodySmall),
                           ],
                         ),
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               _getScoreLabel(item.score),
@@ -117,7 +124,6 @@ class FeedbackScoreCard extends StatelessWidget {
                                     .withValues(alpha: 0.5),
                               ),
                             ),
-                            const SizedBox(width: 6),
                             Text(
                               '${item.score}%',
                               style: theme.textTheme.bodySmall

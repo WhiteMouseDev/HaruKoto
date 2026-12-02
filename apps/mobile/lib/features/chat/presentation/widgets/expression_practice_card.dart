@@ -3,8 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/theme/haru_typography.dart';
+import '../../../../shared/widgets/app_card.dart';
+import '../../../../shared/widgets/app_sheet_handle.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../../study/presentation/wordbook_page.dart';
 import '../../providers/conversation_expression_service.dart';
 
@@ -79,60 +84,106 @@ class _ExpressionPracticeCardState
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSizes.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('기억할 표현 하나', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSizes.sm),
-            Opacity(
-              opacity: _recalling ? 0 : 1,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(widget.expression,
-                      style: Theme.of(context).textTheme.titleLarge),
-                  if (widget.meaning.isNotEmpty) Text(widget.meaning),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSizes.md),
-            Wrap(
-              spacing: AppSizes.sm,
+    final theme = Theme.of(context);
+    final light = theme.brightness == Brightness.light;
+    final colors = theme.colorScheme;
+    final foreground = light ? AppColors.redesignForeground : colors.onSurface;
+    final buttonStyle = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, AppSizes.buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
+      backgroundColor: colors.surface,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.gap,
+        vertical: AppSizes.sm,
+      ),
+      side:
+          BorderSide(color: light ? AppColors.redesignOutline : colors.outline),
+      shape: const StadiumBorder(),
+      textStyle: HaruTypography.krRegularButton,
+    );
+
+    return AppCard.compactSurface(
+      darkSurface: colors.surfaceContainerHigh,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '기억할 표현 하나',
+            style: HaruTypography.krTitle3.copyWith(color: foreground),
+          ),
+          const SizedBox(height: AppSizes.gap),
+          Opacity(
+            opacity: _recalling ? 0 : 1,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                OutlinedButton.icon(
-                  onPressed: _recalling ? null : _openRecall,
-                  icon: const Icon(LucideIcons.messageSquare, size: 16),
-                  label: const Text('혼자 다시 말해보기'),
+                Text(
+                  widget.expression,
+                  style: _japaneseExpressionStyle.copyWith(color: foreground),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _saving || _saved ? null : _save,
-                  icon: Icon(_saved ? LucideIcons.check : LucideIcons.bookmark,
-                      size: 16),
-                  label: Text(_saving
-                      ? '저장 중…'
-                      : _saved
-                          ? '저장된 표현'
-                          : '단어장에 표현 저장'),
-                ),
+                if (widget.meaning.isNotEmpty) ...[
+                  const SizedBox(height: AppSizes.xs),
+                  Text(
+                    widget.meaning,
+                    style: HaruTypography.krBody3.copyWith(
+                      color: light
+                          ? AppColors.redesignMutedForeground
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
-            if (_saved)
-              TextButton(
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const WordbookPage())),
-                child: const Text('단어장에서 보기'),
+          ),
+          const SizedBox(height: AppSizes.md),
+          OutlinedButton.icon(
+            onPressed: _recalling ? null : _openRecall,
+            style: buttonStyle.copyWith(
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    states.contains(WidgetState.disabled) ? null : foreground,
               ),
-          ],
-        ),
+            ),
+            icon: const Icon(LucideIcons.messageSquare, size: AppSizes.iconSm),
+            label: const Text('혼자 다시 말해보기', textAlign: TextAlign.center),
+          ),
+          const SizedBox(height: AppSizes.sm),
+          OutlinedButton.icon(
+            onPressed: _saving || _saved ? null : _save,
+            style: buttonStyle,
+            icon: Icon(
+              _saved ? LucideIcons.check : LucideIcons.bookmark,
+              size: AppSizes.iconSm,
+            ),
+            label: Text(
+              _saving
+                  ? '저장 중…'
+                  : _saved
+                      ? '저장된 표현'
+                      : '단어장에 표현 저장',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          if (_saved)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const WordbookPage()),
+              ),
+              child: const Text('단어장에서 보기'),
+            ),
+        ],
       ),
     );
   }
 }
+
+final _japaneseExpressionStyle = HaruTypography.jpBody3.copyWith(
+  fontSize: 20,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.5,
+);
 
 class _RecallSheet extends StatefulWidget {
   const _RecallSheet({required this.expression, required this.meaning});
@@ -148,33 +199,63 @@ class _RecallSheetState extends State<_RecallSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSizes.lg),
+        padding: const EdgeInsets.fromLTRB(
+          AppSizes.pageHorizontal,
+          AppSizes.sm,
+          AppSizes.pageHorizontal,
+          AppSizes.md,
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('표현을 보지 않고 말해볼까요?',
-                style: Theme.of(context).textTheme.titleLarge),
+            const AppSheetHandle(),
+            const SizedBox(height: AppSizes.lg),
+            Text(
+              '표현을 보지 않고 말해볼까요?',
+              style: HaruTypography.krTitle3.copyWith(color: colors.onSurface),
+            ),
             const SizedBox(height: AppSizes.md),
-            Text(widget.meaning.isEmpty
-                ? '방금 본 표현을 떠올려 말해보세요.'
-                : widget.meaning),
+            Text(
+              widget.meaning.isEmpty ? '방금 본 표현을 떠올려 말해보세요.' : widget.meaning,
+              style: HaruTypography.krTitle2.copyWith(color: colors.onSurface),
+            ),
             const SizedBox(height: AppSizes.md),
-            if (_revealed)
-              Text(widget.expression,
-                  style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppSizes.md),
-            const Text('마이크를 켜거나 녹음하지 않아요. 표현을 펼쳐 스스로 확인하는 연습이에요.'),
+            AppCard.compactSurface(
+              darkSurface: colors.surfaceContainerHigh,
+              child: Text(
+                _revealed ? widget.expression : '일본어 표현 가림',
+                textAlign: TextAlign.center,
+                style: _revealed
+                    ? _japaneseExpressionStyle.copyWith(color: colors.onSurface)
+                    : HaruTypography.krBody3.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+              ),
+            ),
             const SizedBox(height: AppSizes.md),
             FilledButton(
               onPressed: () => setState(() => _revealed = !_revealed),
+              style: HaruButtonStyles.primary(context,
+                  size: HaruButtonSize.regular),
               child: Text(_revealed ? '다시 가리고 연습' : '표현 펼쳐서 확인'),
             ),
+            const SizedBox(height: AppSizes.sm),
+            Text(
+              '마이크를 켜거나 녹음하지 않아요. 표현을 펼쳐 스스로 확인하는 연습이에요.',
+              textAlign: TextAlign.center,
+              style: HaruTypography.krBody3.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
             TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('마치기')),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('마치기'),
+            ),
           ],
         ),
       ),

@@ -4,15 +4,17 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/theme/haru_typography.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_error_retry.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../data/models/chat_message_model.dart';
 import '../data/models/feedback_model.dart';
 import '../providers/conversation_feedback_provider.dart';
 import 'widgets/conversation_status_mark.dart';
+import 'widgets/expression_practice_card.dart';
 import 'widgets/feedback_score_card.dart';
 import 'widgets/feedback_transcript.dart';
-import 'widgets/expression_practice_card.dart';
 
 const Size _feedbackNoDataActionSize = Size(220, 56);
 
@@ -35,6 +37,8 @@ class ConversationFeedbackPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final light = theme.brightness == Brightness.light;
     final hasInitialAnalysisResult =
         initialFeedback != null || initialFeedbackError != null;
     final feedbackAsync = hasInitialAnalysisResult
@@ -43,14 +47,25 @@ class ConversationFeedbackPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: false,
+        titleSpacing: 0,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
+          tooltip: '뒤로 가기',
           icon: const Icon(LucideIcons.arrowLeft),
         ),
         title: Text(
           '회화 리포트',
-          style:
-              theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          style: HaruTypography.krTitle2.copyWith(
+            color: light ? AppColors.redesignForeground : colors.onSurface,
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            color: light ? AppColors.redesignOutline : colors.outlineVariant,
+          ),
         ),
       ),
       body: feedbackAsync.when(
@@ -207,83 +222,71 @@ class _FeedbackContent extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final brightness = theme.brightness;
-    final fb = feedback;
+    final light = brightness == Brightness.light;
+    final foreground =
+        light ? AppColors.redesignForeground : colorScheme.onSurface;
+    final muted = light
+        ? AppColors.redesignMutedForeground
+        : colorScheme.onSurfaceVariant;
+    final expressions = feedback.recommendedExpressions
+        .where((expression) => expression.ja.trim().isNotEmpty)
+        .toList();
 
     return ListView(
-      padding: const EdgeInsets.all(AppSizes.md),
+      padding: EdgeInsets.fromLTRB(
+        AppSizes.pageHorizontal,
+        AppSizes.lg,
+        AppSizes.pageHorizontal,
+        AppSizes.lg + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
-        Text('오늘의 대화를 돌아봐요', style: theme.textTheme.titleLarge),
+        Semantics(
+          header: true,
+          child: Text(
+            '오늘의 대화를 돌아봐요',
+            style: HaruTypography.krTitle2.copyWith(color: foreground),
+          ),
+        ),
         const SizedBox(height: AppSizes.sm),
-        const Text('아래 내용은 대화 전사문을 바탕으로 한 AI 제안이에요.'),
-        if (fb.recommendedExpressions.isNotEmpty) ...[
+        Text(
+          '음성을 옮긴 텍스트에 기반한 AI 제안이에요.',
+          style: HaruTypography.krBody3.copyWith(color: muted),
+        ),
+        if (expressions.isNotEmpty) ...[
           const SizedBox(height: AppSizes.md),
           ExpressionPracticeCard(
-            expression: fb.recommendedExpressions.first.ja,
-            meaning: fb.recommendedExpressions.first.ko,
+            key: ValueKey((expressions.first.ja, expressions.first.ko)),
+            expression: expressions.first.ja,
+            meaning: expressions.first.ko,
           ),
         ],
-        ExpansionTile(
-          title: const Text('상세 점수 보기'),
-          children: [
-            FeedbackScoreCard(
-              overallScore: fb.overallScore,
-              fluency: fb.fluency,
-              accuracy: fb.accuracy,
-              vocabularyDiversity: fb.vocabularyDiversity,
-              naturalness: fb.naturalness,
-            )
-          ],
-        ),
-        const SizedBox(height: AppSizes.md),
-        if (fb.strengths.isNotEmpty) ...[
-          _FeedbackListCard(
+        if (feedback.strengths.isNotEmpty) ...[
+          const SizedBox(height: AppSizes.md),
+          _FeedbackHighlight(
             icon: LucideIcons.checkCircle2,
-            iconColor: AppColors.success(brightness),
-            title: '잘한 표현',
-            items: fb.strengths.take(1).toList(),
-            itemIcon: LucideIcons.check,
-            itemColor: AppColors.success(brightness),
+            iconColor: light
+                ? AppColors.quizCorrectText
+                : AppColors.quizCorrectTextDark,
+            title: '잘한 점',
+            detail: feedback.strengths.first,
           ),
-          const SizedBox(height: AppSizes.md),
         ],
-        if (fb.improvements.isNotEmpty) ...[
-          _FeedbackListCard(
+        if (feedback.improvements.isNotEmpty) ...[
+          const SizedBox(height: AppSizes.gap),
+          _FeedbackHighlight(
             icon: LucideIcons.lightbulb,
-            iconColor: AppColors.hkYellowLight,
-            title: '개선 포인트',
-            items: fb.improvements.take(1).toList(),
-            itemIcon: LucideIcons.lightbulb,
-            itemColor: AppColors.hkYellowLight,
+            iconColor: light ? AppColors.sakuraOn : AppColors.primaryContainer,
+            title: '다음에 해볼 것',
+            detail: feedback.improvements.first,
           ),
-          const SizedBox(height: AppSizes.md),
         ],
-        if (fb.translatedTranscript.isNotEmpty) ...[
-          ExpansionTile(
-            title: const Text('대화 내용과 교정 자세히 보기'),
-            children: [
-              FeedbackTranscriptWidget(
-                translatedTranscript: fb.translatedTranscript,
-                corrections: fb.corrections,
-              )
-            ],
-          ),
-          const SizedBox(height: AppSizes.md),
-        ],
-        if (fb.recommendedExpressions.length > 1) ...[
-          ExpansionTile(
-            title: const Text('다른 추천 표현'),
-            children: fb.recommendedExpressions
-                .skip(1)
-                .map(
-                  (expression) => ListTile(
-                      title: Text(expression.ja),
-                      subtitle: Text(expression.ko)),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: AppSizes.md),
-        ],
+        const SizedBox(height: AppSizes.md),
+        _FeedbackDetails(
+          feedback: feedback,
+          additionalExpressions: expressions.skip(1).toList(),
+        ),
         if (vocabulary != null && vocabulary!.isNotEmpty) ...[
+          const SizedBox(height: AppSizes.md),
           Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppSizes.cardRadius),
@@ -319,25 +322,18 @@ class _FeedbackContent extends StatelessWidget {
                             .withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(AppSizes.radiusSm),
                       ),
-                      child: Row(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSizes.gap,
+                        runSpacing: AppSizes.xs,
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                item.word,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '(${item.reading})',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.onSurface
-                                      .withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            '${item.word} (${item.reading})',
+                            style: HaruTypography.jpBody3.copyWith(
+                              color: foreground,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                           if (item.meaningKo.isNotEmpty)
                             Text(
@@ -355,9 +351,8 @@ class _FeedbackContent extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSizes.md),
         ],
-        const SizedBox(height: AppSizes.sm),
+        const SizedBox(height: AppSizes.md),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(LucideIcons.shuffle, size: 16),
@@ -369,76 +364,118 @@ class _FeedbackContent extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: AppSizes.lg),
       ],
     );
   }
 }
 
-class _FeedbackListCard extends StatelessWidget {
-  const _FeedbackListCard({
+class _FeedbackHighlight extends StatelessWidget {
+  const _FeedbackHighlight({
     required this.icon,
     required this.iconColor,
     required this.title,
-    required this.items,
-    required this.itemIcon,
-    required this.itemColor,
+    required this.detail,
   });
 
   final IconData icon;
   final Color iconColor;
   final String title;
-  final List<String> items;
-  final IconData itemIcon;
-  final Color itemColor;
+  final String detail;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.cardRadius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSizes.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: iconColor),
-                const SizedBox(width: AppSizes.sm),
-                Text(
+    return AppCard(
+      padding: const EdgeInsets.all(AppSizes.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: AppSizes.iconSm, color: iconColor),
+              const SizedBox(width: AppSizes.sm),
+              Expanded(
+                child: Text(
                   title,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSizes.sm),
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(itemIcon, size: 16, color: itemColor),
-                    ),
-                    const SizedBox(width: AppSizes.sm),
-                    Expanded(
-                      child: Text(
-                        item,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
+                  style: HaruTypography.krRegularButton.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: AppSizes.xs),
+          Text(
+            detail,
+            style: HaruTypography.krBody3.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedbackDetails extends StatelessWidget {
+  const _FeedbackDetails({
+    required this.feedback,
+    required this.additionalExpressions,
+  });
+
+  final FeedbackSummary feedback;
+  final List<RecommendedExpression> additionalExpressions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasTranscript = feedback.translatedTranscript.isNotEmpty;
+    final hasCorrections = feedback.corrections.isNotEmpty;
+    final sections = [
+      '점수',
+      if (hasCorrections) '교정' else if (hasTranscript) '대화 내용',
+      if (additionalExpressions.isNotEmpty) '추가 표현',
+    ];
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        childrenPadding: const EdgeInsets.only(bottom: AppSizes.sm),
+        title: Text(
+          sections.length == 1 ? '상세 점수 보기' : sections.join(' · '),
+          style: HaruTypography.krRegularButton.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
         ),
+        children: [
+          FeedbackScoreCard(
+            overallScore: feedback.overallScore,
+            fluency: feedback.fluency,
+            accuracy: feedback.accuracy,
+            vocabularyDiversity: feedback.vocabularyDiversity,
+            naturalness: feedback.naturalness,
+          ),
+          if (hasTranscript)
+            FeedbackTranscriptWidget(
+              translatedTranscript: feedback.translatedTranscript,
+              corrections: feedback.corrections,
+            )
+          else
+            ...feedback.corrections.map(
+              (correction) => ListTile(
+                title:
+                    Text(correction.corrected, style: HaruTypography.jpBody3),
+                subtitle: Text(correction.explanation),
+              ),
+            ),
+          ...additionalExpressions.map(
+            (expression) => ListTile(
+              title: Text(expression.ja, style: HaruTypography.jpBody3),
+              subtitle: Text(expression.ko),
+            ),
+          ),
+        ],
       ),
     );
   }

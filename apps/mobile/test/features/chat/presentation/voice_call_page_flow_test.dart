@@ -3,12 +3,66 @@ import 'dart:ui' show SemanticsAction, Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/theme/app_theme.dart';
 import 'package:harukoto_mobile/features/chat/data/gemini_live_service.dart';
+import 'package:harukoto_mobile/features/chat/data/models/scenario_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/voice_call_help_sheet.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_session_provider.dart';
 
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+        'live caption stays above controls at 320px and text scale $scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          voiceCallSessionProvider.overrideWith(() => _HelpController(false)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: VoiceCallPage(
+            scenario: ScenarioModel.fromJson({
+              'id': 'hotel',
+              'title': '체크인 전 짐 맡기기',
+              'aiRole': '호텔 프런트 직원',
+            }),
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      final caption = find.text('お名前を教えてください。');
+      final captionsOn = find.text('자막 켜짐').hitTestable();
+      expect(caption.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(caption).dy,
+          lessThan(tester.getTopLeft(captionsOn).dy));
+      await tester.tap(captionsOn);
+      await tester.pump();
+
+      expect(caption, findsNothing);
+      expect(
+        find.text('자막을 끈 상태예요.\n필요하면 아래에서 켤 수 있어요.').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('자막 꺼짐').hitTestable());
+      await tester.pump();
+      expect(caption.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('foreground recovery is explicit after app interruption at 320px',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -78,7 +132,7 @@ void main() {
           if (initiallyMuted) '음소거 해제' else '음소거',
           '도움',
           '통화 종료',
-          '자막'
+          '자막 켜짐',
         ]) {
           final finder = find.bySemanticsLabel(label);
           expect(finder, findsOneWidget);
@@ -88,6 +142,13 @@ void main() {
           expect(data.flagsCollection.isEnabled, Tristate.isTrue);
           expect(data.hasAction(SemanticsAction.tap), isTrue);
         }
+        await tester.tap(find.text('자막 켜짐'));
+        await tester.pump();
+        expect(find.bySemanticsLabel('자막 꺼짐'), findsOneWidget);
+        expect(find.text('お名前を教えてください。'), findsNothing);
+        await tester.tap(find.text('자막 꺼짐'));
+        await tester.pump();
+        expect(find.bySemanticsLabel('자막 켜짐'), findsOneWidget);
         // The label itself is part of the button's pointer target.
         await tester.ensureVisible(find.text('도움'));
         await tester.pump();
@@ -164,6 +225,11 @@ class _HelpController extends VoiceCallSessionController {
       currentAiText: 'お名前を教えてください。');
   @override
   Future<void> initialize(VoiceCallSessionRequest request) async {}
+  @override
+  void toggleSubtitle() {
+    state = state.copyWith(showSubtitle: !state.showSubtitle);
+  }
+
   @override
   Future<bool> resumeMicrophone() async {
     resumeCalls++;

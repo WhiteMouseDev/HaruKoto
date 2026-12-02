@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +8,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/services/haptic_service.dart';
+import '../../../core/theme/haru_typography.dart';
 import '../providers/voice_call_session_provider.dart';
 import '../data/models/conversation_journey_episode.dart';
 import '../data/models/scenario_model.dart';
@@ -181,331 +182,354 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final session = ref.watch(voiceCallSessionProvider);
-    const bgColor = AppColors.callBackground;
+    final light = theme.brightness == Brightness.light;
+    final background = light ? AppColors.redesignSurface : colors.surface;
+    final surface = light ? AppColors.lightCard : colors.surfaceContainerLow;
+    final foreground = light ? AppColors.redesignForeground : colors.onSurface;
+    final muted =
+        light ? AppColors.redesignMutedForeground : colors.onSurfaceVariant;
+    final outline = light ? AppColors.redesignOutline : colors.outline;
+    final control =
+        light ? AppColors.redesignControl : colors.surfaceContainerHigh;
+    final selected = light ? AppColors.sakuraTrack : AppColors.sakuraContainer;
+    const selectedForeground = AppColors.sakuraOn;
+    final role = widget.scenario?.aiRole;
+    final roleName =
+        role != null && role.isNotEmpty ? role : widget.characterName ?? '하루';
+    final scenarioTitle = widget.scenario?.title;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: PopScope(
         canPop: _allowPop,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) unawaited(_endCall());
         },
         child: Scaffold(
-          backgroundColor: bgColor,
+          backgroundColor: background,
           body: SafeArea(
-            child: Stack(
+            child: Column(
               children: [
-                // ── Main layout (자막에 영향받지 않음) ──
-                LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints:
-                          BoxConstraints(minHeight: constraints.maxHeight),
-                      child: IntrinsicHeight(
-                        child: Column(
-                          children: [
-                            // Top bar
-                            Padding(
-                              padding: const EdgeInsets.all(AppSizes.md),
-                              child: Row(
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: '뒤로',
+                      onPressed: _endCall,
+                      icon: Icon(LucideIcons.arrowLeft, color: foreground),
+                    ),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          roleName,
+                          style: HaruTypography.krTitle2
+                              .copyWith(color: foreground),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: kMinInteractiveDimension),
+                  ],
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSizes.pageHorizontal,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                top: AppSizes.xs,
+                                bottom: AppSizes.md,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  IconButton(
-                                    onPressed: _endCall,
-                                    icon: const Icon(LucideIcons.arrowLeft,
-                                        color: AppColors.onGradientMuted),
-                                  ),
-                                  const Spacer(),
-                                  if (session.isConnected)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.onGradient
-                                            .withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        session.formattedDuration,
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: AppColors.onGradientMuted,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures()
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  const Spacer(),
-                                  const SizedBox(width: 48),
-                                ],
-                              ),
-                            ),
-
-                            const Spacer(flex: 2),
-
-                            if (widget.scenario != null) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSizes.lg),
-                                child: Text(
-                                  widget.scenario!.title,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: AppColors.onGradientMuted),
-                                ),
-                              ),
-                              const SizedBox(height: AppSizes.sm),
-                            ],
-                            // Character name + status
-                            Text(
-                              widget.scenario?.aiRole.isNotEmpty == true
-                                  ? widget.scenario!.aiRole
-                                  : widget.characterName ?? '하루',
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                color: AppColors.onGradient,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: AppSizes.sm),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                session.statusLabel,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.onGradient
-                                      .withValues(alpha: 0.54),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: AppSizes.xl),
-
-                            // Waveform / Avatar
-                            if (session.isConnected &&
-                                session.microphoneInterrupted)
-                              ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(minHeight: 200),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 24),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(LucideIcons.micOff,
-                                          color: AppColors.onGradient,
-                                          size: 32),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        '마이크 입력이 멈췄어요.\n준비되면 다시 연결해 주세요.',
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                                color:
-                                                    AppColors.onGradientMuted),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      FilledButton(
-                                        onPressed: session.isAppActive &&
-                                                !session.resumingMicrophone
-                                            ? _resumeMicrophone
-                                            : null,
-                                        child: Text(session.resumingMicrophone
-                                            ? '마이크 연결 중...'
-                                            : '마이크 다시 연결'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            else
-                              CallWaveformWidget(
-                                mode: session.isConnected && !session.isMuted
-                                    ? 'listening'
-                                    : 'idle',
-                                avatarUrl: widget.avatarUrl,
-                                characterName: widget.characterName,
-                              ),
-
-                            const Spacer(flex: 3),
-
-                            // Error
-                            if (session.errorMessage != null)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSizes.lg),
-                                child: Column(
-                                  children: [
+                                  if (scenarioTitle != null &&
+                                      scenarioTitle.isNotEmpty) ...[
                                     Text(
-                                      session.errorMessage!,
-                                      style:
-                                          theme.textTheme.bodySmall?.copyWith(
-                                        color: AppColors.onGradient
-                                            .withValues(alpha: 0.7),
-                                      ),
+                                      scenarioTitle,
+                                      style: HaruTypography.krBody3
+                                          .copyWith(color: muted),
                                       textAlign: TextAlign.center,
                                     ),
-                                    if (session.hasConnected) ...[
-                                      const SizedBox(height: 12),
-                                      FilledButton(
-                                          onPressed: _endCall,
-                                          child: const Text('지금까지의 대화 저장')),
-                                    ],
-                                    if (session.canRetry &&
-                                        !session.hasConnected) ...[
-                                      const SizedBox(height: 12),
-                                      FilledButton(
-                                        onPressed: () => unawaited(
-                                          ref
-                                              .read(voiceCallSessionProvider
-                                                  .notifier)
-                                              .retry(),
-                                        ),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: AppColors.callAccent,
-                                          foregroundColor: AppColors.onGradient,
-                                        ),
-                                        child: const Text('다시 연결'),
-                                      ),
-                                    ],
+                                    const SizedBox(height: AppSizes.gap),
                                   ],
-                                ),
-                              ),
-
-                            // Controls
-                            Padding(
-                              padding: const EdgeInsets.all(AppSizes.xl),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
-                                children: [
-                                  for (final control in [
-                                    // Mute button
-                                    if (session.isConnected)
-                                      _ControlButton(
-                                        icon: session.isMuted ||
-                                                session.microphoneInterrupted
-                                            ? LucideIcons.micOff
-                                            : LucideIcons.mic,
-                                        label:
-                                            session.isMuted ? '음소거 해제' : '음소거',
-                                        onTap: () => ref
-                                            .read(voiceCallSessionProvider
-                                                .notifier)
-                                            .toggleMute(),
-                                        color: session.isMuted
-                                            ? AppColors.warning(
-                                                theme.brightness)
-                                            : AppColors.callSurface,
+                                  if (session.isConnected) ...[
+                                    Center(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: control,
+                                          borderRadius: BorderRadius.circular(
+                                              AppSizes.radiusFull),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: AppSizes.gap,
+                                              vertical: AppSizes.xs),
+                                          child: Text(
+                                            '통화 중 · ${session.formattedDuration}',
+                                            textAlign: TextAlign.center,
+                                            style: HaruTypography.krPillTab
+                                                .copyWith(
+                                              color: muted,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures()
+                                              ],
+                                            ),
+                                          ),
+                                        ),
                                       ),
-
-                                    if (session.isConnected)
-                                      _ControlButton(
-                                        icon: LucideIcons.lightbulb,
-                                        label: '도움',
-                                        onTap: _showHelp,
-                                        color: AppColors.callSurface,
-                                      ),
-
-                                    // End call button
-                                    _ControlButton(
-                                      icon: LucideIcons.phoneOff,
-                                      label: widget.scenario != null
-                                          ? '연습 종료'
-                                          : '통화 종료',
-                                      onTap: _endCall,
-                                      enabled: session.status !=
-                                          VoiceCallStatus.ending,
-                                      color: AppColors.error(
-                                          Theme.of(context).brightness),
-                                      size: 64,
                                     ),
-
-                                    // Subtitle toggle
-                                    if (session.isConnected)
-                                      _ControlButton(
-                                        icon: LucideIcons.messageSquare,
-                                        label: '자막',
-                                        onTap: () => ref
-                                            .read(voiceCallSessionProvider
-                                                .notifier)
-                                            .toggleSubtitle(),
-                                        color: session.showSubtitle
-                                            ? AppColors.callAccent
-                                            : AppColors.callSurface,
+                                    const SizedBox(height: AppSizes.md),
+                                  ],
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      session.statusLabel,
+                                      style: HaruTypography.krTitle3
+                                          .copyWith(color: foreground),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSizes.md),
+                                  if (session.isConnected &&
+                                      session.microphoneInterrupted)
+                                    _microphoneRecovery(session, muted)
+                                  else
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: surface,
+                                        border: Border.all(color: outline),
+                                        borderRadius: BorderRadius.circular(
+                                            AppSizes.radiusMd),
                                       ),
-                                  ])
-                                    Flexible(child: control),
+                                      child: Center(
+                                        child: CallWaveformWidget(
+                                          mode: session.isConnected &&
+                                                  !session.isMuted
+                                              ? 'listening'
+                                              : 'idle',
+                                          avatarUrl: widget.avatarUrl,
+                                          characterName: widget.characterName,
+                                        ),
+                                      ),
+                                    ),
+                                  if (session.errorMessage != null) ...[
+                                    const SizedBox(height: AppSizes.md),
+                                    _connectionError(session, muted),
+                                  ],
                                 ],
                               ),
                             ),
-                            const SizedBox(height: AppSizes.lg),
-                          ],
-                        ),
+                          ),
+                          if (session.isConnected &&
+                              !session.microphoneInterrupted)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: min(180, constraints.maxHeight / 2),
+                              ),
+                              child: _caption(
+                                session,
+                                foreground,
+                                muted,
+                                surface,
+                                outline,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-
-                // ── Subtitle overlay (하단 고정, 메인 레이아웃과 독립) ──
-                if (session.showSubtitle &&
-                    session.isConnected &&
-                    !session.microphoneInterrupted)
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: MediaQuery.paddingOf(context).bottom + 188,
-                    child: AnimatedOpacity(
-                      opacity: session.currentAiText.isNotEmpty ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 200),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 14),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.35),
-                                  Colors.black.withValues(alpha: 0.45),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
-                              ),
-                            ),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 180),
-                              child: SingleChildScrollView(
-                                  child: Text(
-                                session.currentAiText,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white,
-                                  height: 1.4,
-                                  shadows: [
-                                    Shadow(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.28),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
-                                    ),
-                                  ],
-                                ),
-                                textAlign: TextAlign.center,
-                              )),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: surface,
+                    border: Border(top: BorderSide(color: outline)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSizes.gap,
+                      AppSizes.gap,
+                      AppSizes.gap,
+                      AppSizes.sm,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (session.isConnected) ...[
+                          Expanded(
+                            child: _ControlButton(
+                              icon: session.isMuted ||
+                                      session.microphoneInterrupted
+                                  ? LucideIcons.micOff
+                                  : LucideIcons.mic,
+                              label: session.isMuted ? '음소거 해제' : '음소거',
+                              onTap: () => ref
+                                  .read(voiceCallSessionProvider.notifier)
+                                  .toggleMute(),
+                              color: session.isMuted ? selected : control,
+                              iconColor: session.isMuted
+                                  ? selectedForeground
+                                  : foreground,
+                              labelColor: session.isMuted && light
+                                  ? selectedForeground
+                                  : muted,
+                              toggled: session.isMuted,
                             ),
                           ),
+                          Expanded(
+                            child: _ControlButton(
+                              icon: LucideIcons.lightbulb,
+                              label: '도움',
+                              onTap: _showHelp,
+                              color: control,
+                              iconColor: foreground,
+                              labelColor: muted,
+                            ),
+                          ),
+                        ],
+                        Expanded(
+                          child: _ControlButton(
+                            icon: Icons.call_end_rounded,
+                            label: widget.scenario != null ? '연습 종료' : '통화 종료',
+                            onTap: _endCall,
+                            enabled: session.status != VoiceCallStatus.ending,
+                            color: AppColors.primaryButton,
+                            iconColor: Colors.white,
+                            labelColor: muted,
+                          ),
                         ),
-                      ),
+                        if (session.isConnected)
+                          Expanded(
+                            child: _ControlButton(
+                              icon: LucideIcons.messageSquare,
+                              label: session.showSubtitle ? '자막 켜짐' : '자막 꺼짐',
+                              onTap: () => ref
+                                  .read(voiceCallSessionProvider.notifier)
+                                  .toggleSubtitle(),
+                              color: session.showSubtitle ? selected : control,
+                              iconColor: session.showSubtitle
+                                  ? selectedForeground
+                                  : foreground,
+                              labelColor: session.showSubtitle && light
+                                  ? selectedForeground
+                                  : muted,
+                              toggled: session.showSubtitle,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _microphoneRecovery(VoiceCallSessionState session, Color muted) {
+    return Column(
+      children: [
+        Icon(LucideIcons.micOff, color: muted, size: AppSizes.iconXl),
+        const SizedBox(height: AppSizes.gap),
+        Text(
+          '마이크 입력이 멈췄어요.\n준비되면 다시 연결해 주세요.',
+          textAlign: TextAlign.center,
+          style: HaruTypography.krBody3.copyWith(color: muted),
+        ),
+        const SizedBox(height: AppSizes.md),
+        FilledButton(
+          onPressed: session.isAppActive && !session.resumingMicrophone
+              ? _resumeMicrophone
+              : null,
+          child: Text(session.resumingMicrophone ? '마이크 연결 중...' : '마이크 다시 연결'),
+        ),
+      ],
+    );
+  }
+
+  Widget _connectionError(VoiceCallSessionState session, Color muted) {
+    return Column(
+      children: [
+        Text(
+          session.errorMessage!,
+          style: HaruTypography.krBody3.copyWith(color: muted),
+          textAlign: TextAlign.center,
+        ),
+        if (session.hasConnected) ...[
+          const SizedBox(height: AppSizes.gap),
+          FilledButton(onPressed: _endCall, child: const Text('지금까지의 대화 저장')),
+        ],
+        if (session.canRetry && !session.hasConnected) ...[
+          const SizedBox(height: AppSizes.gap),
+          FilledButton(
+            onPressed: () =>
+                unawaited(ref.read(voiceCallSessionProvider.notifier).retry()),
+            child: const Text('다시 연결'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _caption(
+    VoiceCallSessionState session,
+    Color foreground,
+    Color muted,
+    Color surface,
+    Color outline,
+  ) {
+    if (!session.showSubtitle) {
+      return SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.symmetric(vertical: AppSizes.md),
+        child: Text(
+          '자막을 끈 상태예요.\n필요하면 아래에서 켤 수 있어요.',
+          textAlign: TextAlign.center,
+          style: HaruTypography.krBody3.copyWith(color: muted),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSizes.sm),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border.all(color: outline),
+          borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+        ),
+        child: SingleChildScrollView(
+          primary: false,
+          padding: const EdgeInsets.all(AppSizes.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('상대의 말',
+                  style: HaruTypography.krPillTab.copyWith(color: muted)),
+              const SizedBox(height: AppSizes.sm),
+              if (session.currentAiText.isNotEmpty)
+                Text(
+                  session.currentAiText,
+                  style: HaruTypography.jpBody3.copyWith(
+                    color: foreground,
+                    fontSize: 16,
+                    letterSpacing: -0.4,
+                  ),
+                )
+              else
+                Text('아직 표시할 자막이 없어요.',
+                    style: HaruTypography.krBody3.copyWith(color: muted)),
+            ],
           ),
         ),
       ),
@@ -514,24 +538,27 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage>
 }
 
 class _ControlButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color color;
-  final double size;
-  final bool enabled;
-
   const _ControlButton({
     required this.icon,
     required this.label,
     required this.onTap,
     required this.color,
-    this.size = 52,
+    required this.iconColor,
+    required this.labelColor,
     this.enabled = true,
+    this.toggled,
   });
 
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+  final Color iconColor;
+  final Color labelColor;
+  final bool enabled;
+  final bool? toggled;
+
   void _activate() {
-    if (!enabled) return;
     unawaited(HapticService().light());
     onTap();
   }
@@ -543,42 +570,37 @@ class _ControlButton extends StatelessWidget {
       button: true,
       label: label,
       enabled: enabled,
+      toggled: toggled,
       onTap: enabled ? _activate : null,
       child: ExcludeSemantics(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: enabled ? _activate : null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: Ink(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+            onTap: enabled ? _activate : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSizes.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Ink(
+                    width: AppSizes.buttonHeight,
+                    height: AppSizes.buttonHeight,
+                    decoration: BoxDecoration(
+                      color: enabled ? color : color.withValues(alpha: 0.4),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, color: iconColor, size: AppSizes.iconLg),
                   ),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: enabled ? _activate : null,
-                    child: Icon(icon,
-                        color: AppColors.onGradient, size: size * 0.4),
+                  const SizedBox(height: AppSizes.sm),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: HaruTypography.krBody3.copyWith(color: labelColor),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: AppColors.onGradient.withValues(alpha: 0.6),
-                    fontSize: 11),
-              ),
-            ],
+            ),
           ),
         ),
       ),
