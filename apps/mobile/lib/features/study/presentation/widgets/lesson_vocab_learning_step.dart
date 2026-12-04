@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
+import '../../../../core/constants/sizes.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_learning_card.dart';
@@ -126,7 +127,9 @@ class _LessonVocabLearningStepState extends State<LessonVocabLearningStep> {
                 : TtsPlayButton(
                     vocabId: vocabId.isEmpty ? null : vocabId,
                     text: vocabId.isEmpty ? pronunciation : null,
+                    iconSize: AppSizes.iconLg,
                     iconColor: AppColors.brandPink,
+                    idleIconAsset: 'assets/icons/figma-quiz-speaker.png',
                   ),
             onPrevious: index > 0 ? () => _goTo(index - 1) : null,
             onNext: isLast ? null : () => _goTo(index + 1),

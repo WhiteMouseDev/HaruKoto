@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/app_sheet_handle.dart';
 import '../../data/learning_goals.dart';
@@ -198,13 +199,9 @@ class _LessonMetadata extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
-    final muted = light
-        ? AppColors.redesignMutedForeground
-        : theme.colorScheme.onSurfaceVariant;
-    final style = theme.textTheme.bodySmall?.copyWith(
-      fontFamily: redesignFontFamily,
-      color: muted,
-    );
+    final colors = theme.colorScheme;
+    final muted = light ? const Color(0xFF505050) : colors.onSurfaceVariant;
+    final style = HaruTypography.krBody3.copyWith(color: muted);
     final label = stationNo != null && stationNo! > 0 && chapterLessonNo > 0
         ? '$stationNo번 역 · $chapterLessonNo번째 레슨'
         : lessonNo > 0
@@ -213,7 +210,6 @@ class _LessonMetadata extends StatelessWidget {
     final selectedLevel = level?.trim();
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Wrap(
@@ -222,23 +218,26 @@ class _LessonMetadata extends StatelessWidget {
             runSpacing: AppSizes.xs,
             children: [
               if (selectedLevel != null && selectedLevel.isNotEmpty)
-                DecoratedBox(
+                Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 32, minHeight: 21),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSizes.sm, vertical: 2),
                   decoration: BoxDecoration(
                     color: light
                         ? AppColors.redesignVocabulary
-                        : theme.colorScheme.primaryContainer,
+                        : colors.primaryContainer,
                     borderRadius: BorderRadius.circular(AppSizes.radiusFull),
                   ),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
                     child: Text(
                       selectedLevel,
-                      style: style?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: light
-                            ? AppColors.sakuraOn
-                            : theme.colorScheme.onPrimaryContainer,
+                      style: HaruTypography.krPillTab.copyWith(
+                        fontSize: 12,
+                        letterSpacing: -0.3,
+                        color: light ? Colors.white : colors.onPrimaryContainer,
                       ),
                     ),
                   ),
@@ -252,8 +251,19 @@ class _LessonMetadata extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.clock, size: 14, color: muted),
-              const SizedBox(width: AppSizes.xs),
+              SizedBox.square(
+                dimension: AppSizes.iconSm,
+                child: Center(
+                  child: Image.asset(
+                    'assets/icons/figma-study-recommendation-clock.png',
+                    width: 14,
+                    height: 14,
+                    color: light ? null : muted,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
               Text('$minutes분', style: style),
             ],
           ),
@@ -280,11 +290,11 @@ class _LessonGoalCard extends StatelessWidget {
     );
     final goal = getLearningGoal(topic.trim());
     final emphasis = topic.trim();
-    final accent = light ? AppColors.sakuraOn : colors.onPrimaryContainer;
+    final accent = light ? AppColors.brandPink : colors.onPrimaryContainer;
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: light ? const Color(0xFFFAEEF0) : colors.primaryContainer,
+        color: light ? const Color(0xFFFEF0F2) : colors.primaryContainer,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Padding(

@@ -26,9 +26,21 @@ void main() {
       ),
     );
 
-    final button = tester.widget<TtsPlayButton>(find.byType(TtsPlayButton));
+    final ttsButton = find.byType(TtsPlayButton);
+    final button = tester.widget<TtsPlayButton>(ttsButton);
     expect(button.vocabId, 'vocab-1');
     expect(button.text, isNull);
+    final speaker =
+        find.descendant(of: ttsButton, matching: find.byType(Image));
+    expect(
+      tester.widget<Image>(speaker).image,
+      const AssetImage('assets/icons/figma-quiz-speaker.png'),
+    );
+    expect(tester.getSize(speaker), const Size.square(24));
+    final tapTarget =
+        find.descendant(of: ttsButton, matching: find.byType(IconButton));
+    expect(tester.getSize(tapTarget).shortestSide, greaterThanOrEqualTo(48));
+    expect(find.byTooltip('음성 듣기'), findsOneWidget);
   });
 
   testWidgets(
