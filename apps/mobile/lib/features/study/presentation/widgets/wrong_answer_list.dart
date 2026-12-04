@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
-import '../../../../core/theme/text_theme.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
 import '../../data/models/quiz_result_model.dart';
 import 'quiz_result_wrong_icon.dart';
@@ -73,23 +73,28 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                 borderRadius: corners,
                 onTap: () => setState(() => _expanded = !_expanded),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: redesigned
+                      ? const EdgeInsets.fromLTRB(16, 14, 16, 14)
+                      : const EdgeInsets.all(16),
                   child: Row(
                     children: [
                       if (redesigned)
-                        const QuizResultWrongIcon(size: 20)
+                        const QuizResultWrongIcon(size: 16)
                       else
                         Icon(LucideIcons.trophy,
                             size: 16, color: AppColors.error(theme.brightness)),
-                      const SizedBox(width: 8),
+                      SizedBox(width: redesigned ? 6 : 8),
                       Expanded(
                         child: Text(
                           '틀린 $answerLabel ${widget.wrongAnswers.length}개',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontFamily: redesigned ? redesignFontFamily : null,
-                            color: foreground,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: redesigned
+                              ? HaruTypography.krCompactButton.copyWith(
+                                  color: foreground,
+                                )
+                              : theme.textTheme.bodyMedium?.copyWith(
+                                  color: foreground,
+                                  fontWeight: FontWeight.w600,
+                                ),
                         ),
                       ),
                       AnimatedRotation(
@@ -111,12 +116,69 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
           if (_expanded) ...[
             ...widget.wrongAnswers.map((item) {
               final isSaved = widget.savedWords.contains(item.questionId);
+              final saveButton = widget.quizType == 'VOCABULARY'
+                  ? IconButton(
+                      tooltip: isSaved ? '단어장에 저장됨' : '단어장에 저장',
+                      icon: Icon(
+                        isSaved ? LucideIcons.check : LucideIcons.bookmarkPlus,
+                        size: 16,
+                        color: isSaved
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface
+                                .withValues(alpha: 0.5),
+                      ),
+                      constraints: redesigned ? null : const BoxConstraints(),
+                      padding: const EdgeInsets.all(4),
+                      onPressed: isSaved
+                          ? null
+                          : () => widget.onSaveToWordbook?.call(item),
+                    )
+                  : null;
+              final heading = Wrap(
+                spacing: redesigned ? 6 : 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    item.word,
+                    style: redesigned
+                        ? HaruTypography.jpBody3.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.4,
+                            color: foreground,
+                          )
+                        : theme.textTheme.bodyLarge?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w600,
+                          ),
+                  ),
+                  if (item.reading case final reading?)
+                    Text(
+                      reading,
+                      style: redesigned
+                          ? HaruTypography.jpBody3.copyWith(
+                              fontSize: 12,
+                              letterSpacing: -0.3,
+                              color: muted,
+                            )
+                          : theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                ],
+              );
+              final meaning = Text(
+                item.meaningKo,
+                style: redesigned
+                    ? HaruTypography.krBody3.copyWith(
+                        color: light ? const Color(0xFF505050) : muted,
+                      )
+                    : theme.textTheme.bodySmall?.copyWith(color: muted),
+              );
               return Padding(
                 padding: EdgeInsets.symmetric(
                     horizontal: 16, vertical: redesigned ? 0 : 4),
                 child: Container(
                   padding: redesigned
-                      ? const EdgeInsets.symmetric(vertical: 10)
+                      ? const EdgeInsets.only(bottom: 8)
                       : const EdgeInsets.all(12),
                   decoration: redesigned
                       ? BoxDecoration(
@@ -132,67 +194,31 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                       Row(
                         children: [
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      item.word,
-                                      style:
-                                          theme.textTheme.bodyLarge?.copyWith(
-                                        color: foreground,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    if (item.reading case final reading?)
-                                      Text(
-                                        reading,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(color: muted),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  item.meaningKo,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: muted,
-                                    fontFamily:
-                                        redesigned ? redesignFontFamily : null,
+                            child: redesigned
+                                ? heading
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      heading,
+                                      const SizedBox(height: 4),
+                                      meaning,
+                                    ],
                                   ),
-                                ),
-                              ],
-                            ),
                           ),
+                          if (redesigned && saveButton != null) saveButton,
                           TtsPlayButton(
                             vocabId: item.questionId,
                             iconSize: redesigned ? 24 : 16,
                             iconColor: audioColor,
+                            idleIconAsset: redesigned
+                                ? 'assets/icons/figma-quiz-speaker.png'
+                                : null,
                           ),
-                          if (widget.quizType == 'VOCABULARY')
-                            IconButton(
-                              tooltip: isSaved ? '단어장에 저장됨' : '단어장에 저장',
-                              icon: Icon(
-                                isSaved
-                                    ? LucideIcons.check
-                                    : LucideIcons.bookmarkPlus,
-                                size: 16,
-                                color: isSaved
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.5),
-                              ),
-                              constraints: const BoxConstraints(),
-                              padding: const EdgeInsets.all(4),
-                              onPressed: isSaved
-                                  ? null
-                                  : () => widget.onSaveToWordbook?.call(item),
-                            ),
+                          if (!redesigned && saveButton != null) saveButton,
                         ],
                       ),
+                      if (redesigned) meaning,
                       if (item.exampleSentence != null) ...[
                         const SizedBox(height: 8),
                         Container(

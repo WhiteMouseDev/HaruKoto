@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/colors.dart';
-import '../../../core/theme/text_theme.dart';
+import '../../../core/theme/haru_typography.dart';
+import '../../../shared/widgets/haru_button_styles.dart';
 import '../../home/providers/home_provider.dart';
 import '../data/models/quiz_result_model.dart';
 import '../providers/quiz_result_provider.dart';
@@ -169,12 +170,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
     final light = theme.brightness == Brightness.light;
     final foreground =
         light ? AppColors.redesignForeground : theme.colorScheme.onSurface;
-    const actionText = TextStyle(
-      fontFamily: redesignFontFamily,
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      height: 1.4,
-    );
+    const actionText = HaruTypography.krRegularButton;
     final r = widget.result;
     final loadedState = ref.watch(quizResultProvider(widget.sessionId));
     final resultState = loadedState.sessionId == widget.sessionId
@@ -192,7 +188,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.fromLTRB(4, 8, 20, 0),
               child: Row(
                 children: [
                   if (navigator.canPop())
@@ -200,11 +196,13 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       onPressed: navigator.maybePop,
                       tooltip:
                           MaterialLocalizations.of(context).backButtonTooltip,
-                      icon: const Icon(LucideIcons.arrowLeft),
+                      icon: const Icon(LucideIcons.arrowLeft, size: 20),
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 11),
                       color: foreground,
                     )
                   else
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 16),
                   Expanded(
                     child: Semantics(
                       header: true,
@@ -212,8 +210,8 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           '퀴즈 결과',
-                          style: actionText.copyWith(
-                              fontSize: 20, color: foreground),
+                          style: HaruTypography.krTitle2
+                              .copyWith(color: foreground),
                         ),
                       ),
                     ),
@@ -223,7 +221,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
                 children: [
                   ResultScoreDisplay(
                     redesigned: true,
@@ -300,12 +298,9 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       errorBuilder: (context, error, stackTrace) =>
                           const Icon(LucideIcons.rotateCcw, size: 20),
                     ),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      backgroundColor: light ? AppColors.brandPink : null,
-                      foregroundColor: light ? Colors.white : null,
-                      shape: const StadiumBorder(),
-                      textStyle: actionText,
+                    style: HaruButtonStyles.primary(
+                      context,
+                      size: HaruButtonSize.regular,
                     ),
                     label: const Text('한 번 더 도전', textAlign: TextAlign.center),
                   ),
