@@ -125,6 +125,26 @@ void main() {
       expect(find.text('N4'), findsOneWidget);
       expect(find.text('2번 역 · 1번째 레슨'), findsOneWidget);
       expect(find.text('10분'), findsOneWidget);
+      final levelStyle = tester.widget<Text>(find.text('N4')).style!;
+      expect(levelStyle.color, Colors.white);
+      expect(levelStyle.fontWeight, FontWeight.w500);
+      expect(levelStyle.fontSize, 12);
+      final location = find.text('2번 역 · 1번째 레슨');
+      final duration = find.text('10분');
+      expect(tester.widget<Text>(location).style,
+          tester.widget<Text>(duration).style);
+      expect(
+          tester.widget<Text>(duration).style?.color, const Color(0xFF505050));
+      final clock = find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image ==
+                const AssetImage(
+                    'assets/icons/figma-study-recommendation-clock.png'),
+      );
+      expect(tester.getSize(clock), const Size.square(14));
+      expect(tester.getCenter(clock).dy, tester.getCenter(location).dy);
+      expect(tester.getRect(duration).left - tester.getRect(clock).right, 3);
       expect(find.text('이번 레슨에서는'), findsOneWidget);
       expect(find.text('핵심 단어 미리보기'), findsOneWidget);
       expect(find.text('총 6개'), findsOneWidget);
