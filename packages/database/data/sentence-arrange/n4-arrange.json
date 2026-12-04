@@ -163,18 +163,16 @@
     "order": 10
   },
   {
-    "koreanSentence": "전철을 타기 전에 표를 삽니다",
-    "japaneseSentence": "でんしゃにのるまえにきっぷをかいます",
+    "koreanSentence": "자기 전에 읽는 책입니다",
+    "japaneseSentence": "ねるまえによむほんです",
     "tokens": [
-      { "text": "でんしゃ", "type": "noun", "meaning": "전철", "order": 0 },
-      { "text": "に", "type": "particle", "meaning": "에", "order": 1 },
-      { "text": "のる", "type": "verb", "meaning": "타다", "order": 2 },
-      { "text": "まえに", "type": "noun", "meaning": "전에", "order": 3 },
-      { "text": "きっぷ", "type": "noun", "meaning": "표", "order": 4 },
-      { "text": "を", "type": "particle", "meaning": "을/를", "order": 5 },
-      { "text": "かいます", "type": "verb", "meaning": "삽니다", "order": 6 }
+      { "text": "ねる", "type": "verb", "meaning": "자다", "order": 0 },
+      { "text": "まえに", "type": "noun", "meaning": "전에", "order": 1 },
+      { "text": "よむ", "type": "verb", "meaning": "읽다", "order": 2 },
+      { "text": "ほん", "type": "noun", "meaning": "책", "order": 3 },
+      { "text": "です", "type": "suffix", "meaning": "입니다", "order": 4 }
     ],
-    "explanation": "~まえに는 동사 사전형+まえに로 '~하기 전에'입니다.",
+    "explanation": "동사의 사전형 뒤에 まえに를 붙이면 '~하기 전에'가 됩니다. ねるまえに よむ ほん은 '자기 전에 읽는 책'입니다.",
     "grammarPoint": "~まえに (~하기 전에)",
     "jlptLevel": "N4",
     "difficulty": 2,
@@ -418,18 +416,16 @@
     "order": 25
   },
   {
-    "koreanSentence": "선생님은 학생에게 책을 읽게 했습니다",
-    "japaneseSentence": "せんせいはがくせいにほんをよませました",
+    "koreanSentence": "가장 어린 학생을 일어서게 했습니다",
+    "japaneseSentence": "いちばんわかいせいとをたたせました",
     "tokens": [
-      { "text": "せんせい", "type": "noun", "meaning": "선생님", "order": 0 },
-      { "text": "は", "type": "particle", "meaning": "은/는", "order": 1 },
-      { "text": "がくせい", "type": "noun", "meaning": "학생", "order": 2 },
-      { "text": "に", "type": "particle", "meaning": "에게", "order": 3 },
-      { "text": "ほん", "type": "noun", "meaning": "책", "order": 4 },
-      { "text": "を", "type": "particle", "meaning": "을/를", "order": 5 },
-      { "text": "よませました", "type": "verb", "meaning": "읽게 했습니다", "order": 6 }
+      { "text": "いちばん", "type": "adverb", "meaning": "가장", "order": 0 },
+      { "text": "わかい", "type": "adjective", "meaning": "어리다", "order": 1 },
+      { "text": "せいと", "type": "noun", "meaning": "학생", "order": 2 },
+      { "text": "を", "type": "particle", "meaning": "을/를", "order": 3 },
+      { "text": "たたせました", "type": "verb", "meaning": "일어서게 했습니다", "order": 4 }
     ],
-    "explanation": "~させる는 사역형으로 '~하게 하다/시키다'입니다.",
+    "explanation": "일어서다는 立つ(たつ), 일어서게 하다는 사역형 立たせる(たたせる)입니다. 生徒を立たせる는 '학생을 일어서게 하다'라는 뜻입니다.",
     "grammarPoint": "~させる (사역)",
     "jlptLevel": "N4",
     "difficulty": 3,
@@ -553,16 +549,15 @@
   },
   {
     "koreanSentence": "이 그림은 진품 같습니다",
-    "japaneseSentence": "このえはほんもののみたいです",
+    "japaneseSentence": "このえはほんものみたいです",
     "tokens": [
       { "text": "この", "type": "noun", "meaning": "이", "order": 0 },
       { "text": "え", "type": "noun", "meaning": "그림", "order": 1 },
       { "text": "は", "type": "particle", "meaning": "은/는", "order": 2 },
       { "text": "ほんもの", "type": "noun", "meaning": "진품", "order": 3 },
-      { "text": "の", "type": "particle", "meaning": "의", "order": 4 },
-      { "text": "みたいです", "type": "suffix", "meaning": "같습니다", "order": 5 }
+      { "text": "みたいです", "type": "suffix", "meaning": "같습니다", "order": 4 }
     ],
-    "explanation": "~みたいです는 '~같다/~처럼 보이다'를 나타내는 구어체 추측입니다.",
+    "explanation": "명사 뒤에 みたいです를 붙이면 '~인 것 같습니다'라는 뜻입니다. 本物(ほんもの)みたいです는 '진품인 것 같습니다'입니다.",
     "grammarPoint": "~みたいです (유사/추측)",
     "jlptLevel": "N4",
     "difficulty": 2,
