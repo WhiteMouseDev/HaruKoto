@@ -155,7 +155,7 @@ void main() {
 
     final previousItem = find.widgetWithText(OutlinedButton, '이전 단어');
     final nextItem = find.widgetWithText(OutlinedButton, '다음 단어');
-    final advance = find.widgetWithText(FilledButton, '다음학습');
+    final advance = find.widgetWithText(FilledButton, '다음 학습');
 
     final count = find.text('단어 1 / 2');
     expect(count, findsOneWidget);
@@ -165,7 +165,7 @@ void main() {
     expect(tester.widget<FilledButton>(advance).onPressed, isNull);
     final advanceSurface =
         find.descendant(of: advance, matching: find.byType(Material));
-    expect(tester.getSize(advanceSurface).height, 42);
+    expect(tester.getSize(advanceSurface).height, 48);
     expect(tester.getSize(advance).height, 48);
 
     await tester.tap(nextItem);

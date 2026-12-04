@@ -164,7 +164,7 @@ void main() {
       await tester.tap(find.text('이전'));
       await tester.pumpAndSettle();
       expect(before.state.step, LessonStep.guidedReading);
-      await tester.tap(find.text('다음학습'));
+      await tester.tap(find.text('다음 학습'));
       await tester.pumpAndSettle();
       expect(find.text('다음 문제'), findsOneWidget);
       await before.controller.flush();

@@ -136,8 +136,7 @@ class _LessonVocabLearningStepState extends State<LessonVocabLearningStep> {
           ),
         ),
         LessonStageActions(
-          nextLabel: '다음학습',
-          compact: true,
+          nextLabel: '다음 학습',
           onPrevious: widget.onBackToPrev,
           onNext: isLast ? widget.onNext : null,
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/services/tts_service.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../data/models/lesson_models.dart';
@@ -94,7 +95,7 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppSizes.pageHorizontal,
-              AppSizes.lg,
+              AppSizes.md,
               AppSizes.pageHorizontal,
               AppSizes.lg,
             ),
@@ -120,13 +121,10 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
                   child: Text(
                     scene,
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontFamily: redesignFontFamily,
-                      color: foreground,
-                    ),
+                    style: HaruTypography.krBody3.copyWith(color: foreground),
                   ),
                 ),
-                const SizedBox(height: AppSizes.lg),
+                const SizedBox(height: AppSizes.md),
               ],
               if (lines.isNotEmpty || reading.audioUrl != null)
                 Row(
@@ -147,6 +145,10 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
                               '번역',
                               style: theme.textTheme.labelMedium?.copyWith(
                                 fontFamily: redesignFontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4,
+                                letterSpacing: -0.3,
                                 color: foreground,
                               ),
                             ),
@@ -156,6 +158,16 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
                               activeTrackColor: light
                                   ? AppColors.redesignVocabulary
                                   : colors.primary,
+                              inactiveTrackColor:
+                                  light ? AppColors.redesignControl : null,
+                              activeThumbColor: light ? Colors.white : null,
+                              inactiveThumbColor: light ? Colors.white : null,
+                              trackOutlineColor: light
+                                  ? const WidgetStatePropertyAll(
+                                      Colors.transparent,
+                                    )
+                                  : null,
+                              padding: EdgeInsets.zero,
                               onChanged: (value) =>
                                   setState(() => _showTranslation = value),
                             ),
@@ -186,7 +198,7 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
           ),
         ),
         LessonStageActions(
-          nextLabel: '다음학습',
+          nextLabel: '다음 학습',
           onPrevious: widget.onPrevious,
           onNext: widget.onNext,
           showPrevious: true,
