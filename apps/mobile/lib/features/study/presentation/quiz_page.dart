@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/network/api_exception.dart';
-import '../../../core/theme/text_theme.dart';
+import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/bottom_nav.dart';
+import '../../../shared/widgets/haru_button_styles.dart';
 import '../providers/quiz_progress_refresh_provider.dart';
 import '../providers/quiz_runtime_coordinators.dart';
 import '../providers/quiz_session_provider.dart';
@@ -343,15 +344,6 @@ class _QuizExitDialog extends StatelessWidget {
     final colors = theme.colorScheme;
     final light = theme.brightness == Brightness.light;
     final ink = light ? AppColors.redesignForeground : colors.onSurface;
-    const buttonText = TextStyle(
-      fontFamily: redesignFontFamily,
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      height: 1.4,
-    );
-    const buttonShape = StadiumBorder();
-    const buttonPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
-
     return Dialog(
       constraints: const BoxConstraints(maxWidth: 335),
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -371,13 +363,7 @@ class _QuizExitDialog extends StatelessWidget {
               child: Text(
                 '퀴즈를 종료할까요?',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: redesignFontFamily,
-                  color: ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  height: 1.4,
-                ),
+                style: HaruTypography.krTitle2.copyWith(color: ink),
               ),
             ),
             const SizedBox(height: 6),
@@ -385,12 +371,11 @@ class _QuizExitDialog extends StatelessWidget {
               '저장된 답안부터 이어서 학습할 수 있어요.\n'
               '저장하지 못한 답안은 다시 풀어야 해요.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: redesignFontFamily,
+              style: HaruTypography.krBody3.copyWith(
                 color:
                     light ? const Color(0xFF505050) : colors.onSurfaceVariant,
                 fontSize: 14,
-                height: 1.5,
+                letterSpacing: -0.35,
               ),
             ),
             const SizedBox(height: 16),
@@ -407,9 +392,9 @@ class _QuizExitDialog extends StatelessWidget {
                             light ? AppColors.redesignOutline : colors.outline,
                       ),
                       minimumSize: const Size(0, 48),
-                      padding: buttonPadding,
-                      shape: buttonShape,
-                      textStyle: buttonText,
+                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 11),
+                      shape: const StadiumBorder(),
+                      textStyle: HaruTypography.krRegularButton,
                     ),
                     child: const Text('종료', textAlign: TextAlign.center),
                   ),
@@ -418,13 +403,9 @@ class _QuizExitDialog extends StatelessWidget {
                 Expanded(
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(false),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: light ? AppColors.brandPink : null,
-                      foregroundColor: light ? Colors.white : null,
-                      minimumSize: const Size(0, 48),
-                      padding: buttonPadding,
-                      shape: buttonShape,
-                      textStyle: buttonText,
+                    style: HaruButtonStyles.primary(
+                      context,
+                      size: HaruButtonSize.regular,
                     ),
                     child: const Text('취소', textAlign: TextAlign.center),
                   ),

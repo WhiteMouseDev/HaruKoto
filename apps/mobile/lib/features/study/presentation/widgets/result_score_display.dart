@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import 'quiz_result_wrong_icon.dart';
 
@@ -404,41 +405,53 @@ class _RedesignedScore extends StatelessWidget {
         : theme.colorScheme.surfaceContainerHighest;
     final outline =
         light ? AppColors.redesignOutline : theme.colorScheme.outline;
+    final isLesson = result._isLesson;
     final labelStyle = TextStyle(
       fontFamily: redesignFontFamily,
       fontSize: 12,
       height: 1.4,
+      letterSpacing: isLesson ? null : -0.3,
       color: muted,
     );
-    final valueStyle = labelStyle.copyWith(
-      fontSize: 18,
-      height: 1.3,
-      fontWeight: FontWeight.w600,
-      color: foreground,
-    );
+    final valueStyle = isLesson
+        ? labelStyle.copyWith(
+            fontSize: 18,
+            height: 1.3,
+            fontWeight: FontWeight.w600,
+            color: foreground,
+          )
+        : HaruTypography.krTitle3.copyWith(color: foreground);
     final format = MaterialLocalizations.of(context).formatDecimal;
     final expectedAccuracy = result.accuracy.clamp(0, 100);
-    final isLesson = result._isLesson;
     final percentageStyle = valueStyle.copyWith(
-      fontSize: isLesson ? 24 : 32,
-      height: 1.25,
+      fontSize: 24,
+      height: isLesson ? 1.25 : 1.4,
+      letterSpacing: isLesson ? null : -0.6,
     );
-    final countSuffix = isLesson ? '' : '개';
-    String separateCountSuffix(String tile) =>
-        isLesson && tile != 'xp' ? '개' : '';
+    final countStyle = valueStyle.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      letterSpacing: isLesson ? null : -0.3,
+    );
+    TextSpan metricValue(String name, String value) => TextSpan(
+          text: value,
+          style: valueStyle,
+          children:
+              name == 'xp' ? null : [TextSpan(text: '개', style: countStyle)],
+        );
     final xpValue = '${isLesson ? '+' : ''}${format(result.xpEarned)}';
     final xpLabel = result._isReviewReward ? '복습 보상 XP' : '획득 XP';
     final tiles = [
       (
         'correct',
-        '${format(result.correct)}$countSuffix',
+        format(result.correct),
         '정답',
         Icons.check_circle,
         AppColors.quizCorrectButton,
       ),
       (
         'wrong',
-        '${format(result.total - result.correct)}$countSuffix',
+        format(result.total - result.correct),
         '오답',
         Icons.cancel,
         AppColors.brandPink,
@@ -471,10 +484,7 @@ class _RedesignedScore extends StatelessWidget {
             (constraints.maxWidth - (tiles.length - 1)) / tiles.length - 12;
         final stackTiles = tiles.any((tile) {
           final painter = TextPainter(
-            text: TextSpan(
-              text: '${tile.$2}${separateCountSuffix(tile.$1)}',
-              style: valueStyle,
-            ),
+            text: metricValue(tile.$1, tile.$2),
             textDirection: Directionality.of(context),
             textScaler: fontScale,
             maxLines: 1,
@@ -489,7 +499,7 @@ class _RedesignedScore extends StatelessWidget {
               key: ValueKey('result-stat-$name'),
               container: isLesson,
               excludeSemantics: true,
-              label: '$label $value${separateCountSuffix(name)}',
+              label: '$label $value${name == 'xp' ? '' : '개'}',
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
@@ -516,25 +526,13 @@ class _RedesignedScore extends StatelessWidget {
                               ),
                             ),
                     ),
-                    const SizedBox(height: 6),
-                    if (!isLesson || name == 'xp')
+                    SizedBox(height: isLesson ? 6 : 5),
+                    if (name == 'xp')
                       Text(value,
                           style: valueStyle, textAlign: TextAlign.center)
                     else
                       Text.rich(
-                        TextSpan(
-                          text: value,
-                          children: [
-                            TextSpan(
-                              text: separateCountSuffix(name),
-                              style: valueStyle.copyWith(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ],
-                        ),
-                        style: valueStyle,
+                        metricValue(name, value),
                         textAlign: TextAlign.center,
                       ),
                     Text(label, style: labelStyle, textAlign: TextAlign.center),
@@ -585,7 +583,7 @@ class _RedesignedScore extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(height: isLesson ? 16 : 24),
+            const SizedBox(height: 16),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: light
@@ -612,8 +610,8 @@ class _RedesignedScore extends StatelessWidget {
                             if (index > 0)
                               VerticalDivider(
                                   width: 1,
-                                  indent: 12,
-                                  endIndent: 12,
+                                  indent: isLesson ? 12 : 8,
+                                  endIndent: isLesson ? 12 : 8,
                                   color: outline),
                             Expanded(child: cells[index]),
                           ],
@@ -625,7 +623,7 @@ class _RedesignedScore extends StatelessWidget {
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: outline),
@@ -637,7 +635,8 @@ class _RedesignedScore extends StatelessWidget {
                       value: (result.currentXp / result.xpForNext).clamp(0, 1),
                       minHeight: 6,
                       borderRadius: BorderRadius.circular(3),
-                      backgroundColor: accentTrack,
+                      backgroundColor:
+                          light ? AppColors.redesignDetailTrack : accentTrack,
                       color: pink,
                       semanticsLabel:
                           '레벨 경험치 ${result.currentXp} / ${result.xpForNext} XP',
@@ -650,7 +649,10 @@ class _RedesignedScore extends StatelessWidget {
                       children: [
                         Text(
                           '다음 레벨까지 ${format(max(0, result.xpForNext - result.currentXp))}XP',
-                          style: labelStyle,
+                          style: labelStyle.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                         Text(
                           '${format(result.currentXp)}/${format(result.xpForNext)} XP',
