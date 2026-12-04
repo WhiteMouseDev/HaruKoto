@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/theme/haru_typography.dart';
@@ -314,8 +315,13 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                   ],
                   const SizedBox(height: 8),
                   TextButton.icon(
-                    onPressed: () =>
-                        navigator.popUntil((route) => route.isFirst),
+                    onPressed: () {
+                      final router = GoRouter.of(context);
+                      // The quiz routes sit above the tab shell and must close
+                      // before the shell switches to the Home tab.
+                      navigator.popUntil((route) => route.isFirst);
+                      router.go('/home');
+                    },
                     icon: Image.asset(
                       'assets/icons/home-nav-home.png',
                       width: 16,
