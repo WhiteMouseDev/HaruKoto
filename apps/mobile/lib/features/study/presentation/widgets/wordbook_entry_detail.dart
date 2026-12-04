@@ -146,18 +146,20 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
       builder: (context, snapshot) {
         final loading = snapshot.connectionState != ConnectionState.done;
         final entry = loading ? null : snapshot.data;
+        final exampleContent = _exampleContent(context, snapshot);
         final bodyTextSize = MediaQuery.textScalerOf(context).scale(
           HaruTypography.krBody3.fontSize!,
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The list already supplies the note. Only the linked example
-            // needs a network-dependent slot; long examples scroll in place.
-            SizedBox(
-              height: bodyTextSize * 6 + AppSizes.gap,
-              child: _exampleContent(context, snapshot),
-            ),
+            // Reserve space for a pending example so a late example does not
+            // move the saved note or the next list row.
+            if (exampleContent != null)
+              SizedBox(
+                height: bodyTextSize * 6 + AppSizes.gap,
+                child: exampleContent,
+              ),
             if (widget.entry.note?.trim() case final note? when note.isNotEmpty)
               _note(context, note),
             Visibility(
@@ -173,7 +175,7 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
     );
   }
 
-  Widget _exampleContent(
+  Widget? _exampleContent(
     BuildContext context,
     AsyncSnapshot<WordbookEntryModel> snapshot,
   ) {
@@ -201,7 +203,7 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
     final Widget content;
     if (snapshot.data case final entry?) {
       final example = entry.exampleSentence?.trim() ?? '';
-      if (example.isEmpty) return const SizedBox.shrink();
+      if (example.isEmpty) return null;
       final translation = entry.exampleTranslation?.trim() ?? '';
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,

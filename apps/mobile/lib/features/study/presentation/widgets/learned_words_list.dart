@@ -30,12 +30,15 @@ class LearnedWordsList extends StatelessWidget {
       children: [
         Expanded(
           child: ListView.builder(
+            key: const ValueKey('learned-words-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
 
               return Padding(
+                key: ValueKey(entry.id),
                 padding: const EdgeInsets.only(bottom: 8),
                 child: WordCard(
                   word: entry,

@@ -112,20 +112,23 @@ void main() {
     expect(find.text('삭제'), findsOneWidget);
   });
 
-  for (final (width, textScale) in [(375.0, 1.0), (320.0, 2.0)]) {
+  for (final (width, textScale, source) in [
+    (375.0, 1.0, 'QUIZ'),
+    (320.0, 2.0, 'MANUAL'),
+  ]) {
     testWidgets(
-        'late example keeps the next row and saved note in place at width $width and scale $textScale',
+        'late example for $source keeps the next row and note in place at width $width and scale $textScale',
         (tester) async {
       tester.view.physicalSize = Size(width, 812);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      const summary = WordbookEntryModel(
+      final summary = WordbookEntryModel(
         id: 'delayed-example',
         word: '旅行',
         reading: 'りょこう',
         meaningKo: '여행',
-        source: 'QUIZ',
+        source: source,
         note: '예전에 저장한 메모',
         createdAt: '',
       );
@@ -174,6 +177,51 @@ void main() {
       }
       expect(tester.getTopLeft(nextRow), nextRowTop);
       expect(translation.hitTestable(), findsOneWidget);
+    });
+  }
+
+  for (final (source, example) in [('MANUAL', null), ('QUIZ', '  ')]) {
+    testWidgets('confirmed absent example removes the gap for $source',
+        (tester) async {
+      final entry = WordbookEntryModel(
+        id: 'no-example',
+        word: '単語',
+        reading: 'たんご',
+        meaningKo: '단어',
+        source: source,
+        note: '예전에 저장한 메모',
+        createdAt: '',
+      );
+      final repository = _WordbookRepository(entries: [entry, _manualEntry]);
+      final detail =
+          repository.pendingDetailRead = Completer<WordbookEntryModel>();
+      await _pumpPage(tester, repository);
+      await tester.tap(find.text(entry.word));
+      await tester.pump();
+
+      final nextRow = find.text(_manualEntry.word);
+      final note = find.text(entry.note!);
+      final rowTop = tester.getTopLeft(nextRow).dy;
+      final noteTop = tester.getTopLeft(note).dy;
+
+      detail.complete(WordbookEntryModel(
+        id: entry.id,
+        word: entry.word,
+        reading: entry.reading,
+        meaningKo: entry.meaningKo,
+        source: entry.source,
+        note: entry.note,
+        exampleSentence: example,
+        createdAt: entry.createdAt,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('예문'), findsNothing);
+      expect(tester.getTopLeft(nextRow).dy, closeTo(rowTop - 90, 0.01));
+      expect(tester.getTopLeft(note).dy, closeTo(noteTop - 90, 0.01));
+      expect(find.widgetWithText(OutlinedButton, '삭제'), findsOneWidget);
+      expect(
+          find.text('수정'), source == 'MANUAL' ? findsOneWidget : findsNothing);
     });
   }
 
