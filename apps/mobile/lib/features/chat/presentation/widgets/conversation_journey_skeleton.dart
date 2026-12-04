@@ -15,92 +15,117 @@ import 'conversation_journey_scene.dart';
 
 /// Holds the recommendation slot while the catalog resolves or is unavailable.
 class ConversationJourneyPlaceholder extends StatelessWidget {
-  const ConversationJourneyPlaceholder.loading({super.key})
-      : message = null,
+  const ConversationJourneyPlaceholder.loading({
+    super.key,
+    required this.onViewThemes,
+  })  : message = null,
         onRetry = null;
 
   const ConversationJourneyPlaceholder.unavailable({
     super.key,
     required String this.message,
+    required this.onViewThemes,
     this.onRetry,
   });
 
   final String? message;
+  final VoidCallback onViewThemes;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final message = this.message;
-    if (message == null) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 34),
-        child: Semantics(
-          container: true,
-          liveRegion: true,
-          label: '추천 회화 불러오는 중',
-          child: const ExcludeSemantics(child: _JourneySkeleton()),
-        ),
-      );
-    }
-    final colors = Theme.of(context).colorScheme;
-    final retry = onRetry;
     return Padding(
       padding: const EdgeInsets.only(bottom: 34),
       child: Stack(
         fit: StackFit.passthrough,
-        alignment: Alignment.center,
         children: [
-          const _LayoutProbe(child: _JourneySkeleton()),
-          Positioned.fill(
-            child: AppCard.compactSurface(
-              padding: EdgeInsets.zero,
-              darkSurface: colors.surfaceContainerHigh,
-              child: const SizedBox.expand(),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.xl,
-              vertical: AppSizes.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+          if (message == null)
+            Semantics(
+              container: true,
+              liveRegion: true,
+              label: '추천 회화 불러오는 중',
+              child: const ExcludeSemantics(child: _JourneySkeleton()),
+            )
+          else
+            _buildUnavailable(context, message),
+          PositionedDirectional(
+            top: 0,
+            start: 0,
+            end: 0,
+            child: Stack(
               children: [
-                Icon(
-                  retry == null
-                      ? LucideIcons.messagesSquare
-                      : LucideIcons.cloudOff,
-                  size: 32,
-                  color: colors.onSurfaceVariant,
+                const _LayoutProbe(child: _JourneyHeaderSkeleton()),
+                PositionedDirectional(
+                  end: 0,
+                  bottom: 0,
+                  child: ConversationThemeMenuButton(onPressed: onViewThemes),
                 ),
-                const SizedBox(height: AppSizes.gap),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: HaruTypography.krTitle3.copyWith(
-                      color: colors.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSizes.xs),
-                Text(
-                  '아래에서 상황별 회화 연습을 시작할 수 있어요.',
-                  textAlign: TextAlign.center,
-                  style: HaruTypography.krBody3.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                if (retry != null) ...[
-                  const SizedBox(height: AppSizes.sm),
-                  TextButton(onPressed: retry, child: const Text('다시 시도')),
-                ],
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildUnavailable(BuildContext context, String message) {
+    final colors = Theme.of(context).colorScheme;
+    final retry = onRetry;
+    return Stack(
+      fit: StackFit.passthrough,
+      alignment: Alignment.center,
+      children: [
+        const _LayoutProbe(child: _JourneySkeleton()),
+        Positioned.fill(
+          child: AppCard.compactSurface(
+            padding: EdgeInsets.zero,
+            darkSurface: colors.surfaceContainerHigh,
+            child: const SizedBox.expand(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.xl,
+            vertical: AppSizes.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                retry == null
+                    ? LucideIcons.messagesSquare
+                    : LucideIcons.cloudOff,
+                size: 32,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(height: AppSizes.gap),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: HaruTypography.krTitle3.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSizes.xs),
+              Text(
+                '아래에서 상황별 회화 연습을 시작할 수 있어요.',
+                textAlign: TextAlign.center,
+                style: HaruTypography.krBody3.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              if (retry != null) ...[
+                const SizedBox(height: AppSizes.sm),
+                TextButton(onPressed: retry, child: const Text('다시 시도')),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -132,29 +157,7 @@ class _JourneySkeleton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: AppSkeletonBlock(
-            width: 84,
-            height: scale.scale(12) * 1.4 + 4,
-            radius: AppSizes.radiusFull,
-          ),
-        ),
-        const SizedBox(height: AppSizes.sm),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: LayoutBuilder(
-            builder: (context, constraints) => AppSkeletonBlock(
-              width: 158,
-              height: conversationJourneyTextHeight(
-                context,
-                tokyoFirstDayTitle,
-                HaruTypography.krTitle2,
-                math.max(0, constraints.maxWidth - 48),
-              ),
-            ),
-          ),
-        ),
+        const _JourneyHeaderSkeleton(),
         const SizedBox(height: AppSizes.sm),
         const Stack(
           children: [
@@ -238,6 +241,37 @@ class _JourneySkeleton extends StatelessWidget {
           height:
               math.max(kMinInteractiveDimension, scale.scale(13) * 1.4 + 12),
           radius: AppSizes.radiusFull,
+        ),
+      ],
+    );
+  }
+}
+
+class _JourneyHeaderSkeleton extends StatelessWidget {
+  const _JourneyHeaderSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppSkeletonBlock(
+          width: 84,
+          height: scale.scale(12) * 1.4 + 4,
+          radius: AppSizes.radiusFull,
+        ),
+        const SizedBox(height: AppSizes.sm),
+        LayoutBuilder(
+          builder: (context, constraints) => AppSkeletonBlock(
+            width: 158,
+            height: conversationJourneyTextHeight(
+              context,
+              tokyoFirstDayTitle,
+              HaruTypography.krTitle2,
+              math.max(0, constraints.maxWidth - 48),
+            ),
+          ),
         ),
       ],
     );

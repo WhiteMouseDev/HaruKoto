@@ -209,32 +209,62 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
     try {
       await Navigator.of(context, rootNavigator: true).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => Consumer(builder: (context, ref, _) {
-            final isCurrent = ref.watch(currentAccountIdProvider) == accountId;
-            final available = isCurrent
-                ? _availableJourneyScenarios(
-                    ref.watch(scenariosProvider('TRAVEL')))
-                : null;
-            final practicedIds = available != null
-                ? ref
-                    .watch(conversationJourneyProgressProvider(accountId))
-                    .value
-                : null;
-            return ConversationThemePage(
-              practicedCount: practicedIds?.length ?? 0,
-              totalCount: tokyoFirstDayEpisodes.length,
-              onOpenTheme: practicedIds == null || available == null
-                  ? null
-                  : () => _openJourney(
-                        accountId,
-                        available,
-                        practicedIds,
-                        _recommendEpisode(practicedIds),
-                        showAll: true,
-                        themeRoute: ModalRoute.of<void>(context),
-                      ),
-            );
-          }),
+          builder: (_) => Consumer(
+            builder: (context, ref, _) {
+              if (ref.watch(currentAccountIdProvider) != accountId ||
+                  ref.read(currentAccountReaderProvider)() != accountId) {
+                return const ConversationThemePage.accountChanged();
+              }
+              final catalogProvider = scenariosProvider('TRAVEL');
+              final progressProvider = conversationJourneyProgressProvider(
+                accountId,
+              );
+              final catalog = ref.watch(catalogProvider);
+              final progress = ref.watch(progressProvider);
+              final available = _availableJourneyScenarios(catalog);
+              final catalogFailed = catalog.hasError && !catalog.isLoading;
+              final progressFailed = progress.hasError && !progress.isLoading;
+              void retry() {
+                if (ref.read(currentAccountReaderProvider)() != accountId) {
+                  return;
+                }
+                if (catalogFailed) ref.invalidate(catalogProvider);
+                if (progressFailed) ref.invalidate(progressProvider);
+              }
+
+              if (available == null) {
+                if (catalog.isLoading) {
+                  return const ConversationThemePage.loading();
+                }
+                if (catalogFailed) {
+                  return ConversationThemePage.error(onRetry: retry);
+                }
+                return catalog.hasValue
+                    ? const ConversationThemePage.empty()
+                    : const ConversationThemePage.loading();
+              }
+
+              final practicedIds = progress.value;
+              if (practicedIds == null) {
+                return progressFailed
+                    ? ConversationThemePage.error(onRetry: retry)
+                    : const ConversationThemePage.loading();
+              }
+              return ConversationThemePage(
+                practicedCount: practicedIds.length,
+                totalCount: tokyoFirstDayEpisodes.length,
+                onOpenTheme: () => _openJourney(
+                  accountId,
+                  available,
+                  practicedIds,
+                  _recommendEpisode(practicedIds),
+                  showAll: true,
+                  themeRoute: ModalRoute.of<void>(context),
+                ),
+                onRetryRefresh: catalogFailed || progressFailed ? retry : null,
+              );
+            },
+          ),
         ),
       );
     } finally {
@@ -268,6 +298,7 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
     if (accountId == null) return const SizedBox.shrink();
     final catalogProvider = scenariosProvider('TRAVEL');
     final progressProvider = conversationJourneyProgressProvider(accountId);
+    void openThemes() => _showJourneyThemes(accountId);
     final catalog = ref.watch(catalogProvider);
     final progress = ref.watch(progressProvider);
     // Read progress independently so the scene can decode while the catalog loads.
@@ -286,8 +317,9 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
 
     final available = _availableJourneyScenarios(catalog);
     if (catalog.hasValue && available == null) {
-      return const ConversationJourneyPlaceholder.unavailable(
+      return ConversationJourneyPlaceholder.unavailable(
         message: '지금은 추천 회화가 없어요.',
+        onViewThemes: openThemes,
       );
     }
     final practicedIds = progress.value;
@@ -299,13 +331,14 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
       if (catalogFailed || progressFailed) {
         return ConversationJourneyPlaceholder.unavailable(
           message: '추천 회화를 불러오지 못했어요.',
+          onViewThemes: openThemes,
           onRetry: () {
             if (catalogFailed) ref.invalidate(catalogProvider);
             if (progressFailed) ref.invalidate(progressProvider);
           },
         );
       }
-      return const ConversationJourneyPlaceholder.loading();
+      return ConversationJourneyPlaceholder.loading(onViewThemes: openThemes);
     }
     final recommended = _recommendEpisode(practicedIds);
     return ConversationJourneyCard(
@@ -316,7 +349,7 @@ class _ChatHubPageState extends ConsumerState<ChatHubPage>
       isRecommendedPracticed: practicedIds.contains(recommended.scenarioId),
       onPrepare: () =>
           _openJourney(accountId, available, practicedIds, recommended),
-      onViewThemes: () => _showJourneyThemes(accountId),
+      onViewThemes: openThemes,
       onViewAll: () => _openJourney(
         accountId,
         available,

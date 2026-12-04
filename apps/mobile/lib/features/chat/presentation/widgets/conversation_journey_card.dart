@@ -125,36 +125,7 @@ class ConversationJourneyCard extends StatelessWidget {
             PositionedDirectional(
               end: 0,
               bottom: 0,
-              child: IconButton(
-                key: const ValueKey('conversation-theme-menu'),
-                tooltip: '회화 테마',
-                onPressed: onViewThemes,
-                constraints:
-                    const BoxConstraints.tightFor(width: 48, height: 48),
-                padding: EdgeInsets.zero,
-                alignment: AlignmentDirectional.bottomEnd,
-                icon: Container(
-                  width: 34,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: ShapeDecoration(
-                    color: light ? Colors.white : colors.surface,
-                    shape: StadiumBorder(
-                      side: BorderSide(
-                        color: light ? const Color(0xFFD5D5D8) : outline,
-                      ),
-                    ),
-                  ),
-                  child: SvgPicture.asset(
-                    'assets/icons/figma-conversation-theme-menu.svg',
-                    width: 16,
-                    height: 16,
-                    colorFilter: light
-                        ? null
-                        : ColorFilter.mode(foreground, BlendMode.srcIn),
-                  ),
-                ),
-              ),
+              child: ConversationThemeMenuButton(onPressed: onViewThemes),
             ),
           ],
         ),
@@ -296,6 +267,47 @@ class ConversationJourneyCard extends StatelessWidget {
         ),
         const SizedBox(height: 34),
       ],
+    );
+  }
+}
+
+class ConversationThemeMenuButton extends StatelessWidget {
+  const ConversationThemeMenuButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final light = colors.brightness == Brightness.light;
+    return IconButton(
+      key: const ValueKey('conversation-theme-menu'),
+      tooltip: '회화 테마',
+      onPressed: onPressed,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      padding: EdgeInsets.zero,
+      alignment: AlignmentDirectional.bottomEnd,
+      icon: Container(
+        width: 34,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: light ? Colors.white : colors.surface,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: light ? const Color(0xFFD5D5D8) : colors.outlineVariant,
+            ),
+          ),
+        ),
+        child: SvgPicture.asset(
+          'assets/icons/figma-conversation-theme-menu.svg',
+          width: 16,
+          height: 16,
+          colorFilter: light
+              ? null
+              : ColorFilter.mode(colors.onSurface, BlendMode.srcIn),
+        ),
+      ),
     );
   }
 }
