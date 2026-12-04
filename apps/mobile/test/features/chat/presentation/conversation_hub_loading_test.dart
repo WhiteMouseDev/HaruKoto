@@ -155,6 +155,122 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('theme menu is reachable before data and retries catalog errors',
+      (tester) async {
+    final repository = _DeferredRepository();
+    await _mountHub(tester, repository);
+    final menu = find.byKey(const ValueKey('conversation-theme-menu'));
+    final initialMenuBounds = tester.getRect(menu);
+    await _openThemePage(tester);
+
+    expect(_themeState('loading'), findsOneWidget);
+    expect(find.text('0개'), findsNothing);
+    repository.catalogRequests.single.completeError(StateError('catalog down'));
+    await tester.pumpAndSettle();
+    expect(_themeState('error'), findsOneWidget);
+    expect(find.text('0개'), findsNothing);
+
+    await tester.tap(_themeState('retry'));
+    await tester.pumpAndSettle();
+    expect(repository.catalogRequests, hasLength(2));
+    expect(_themeState('loading'), findsOneWidget);
+    repository.catalogRequests.last
+        .complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+    await tester.pumpAndSettle();
+    expect(find.text('0 / 3장면'), findsOneWidget);
+
+    await tester.tap(_themeState('back'));
+    await tester.pumpAndSettle();
+    final readyMenuBounds = tester.getRect(menu);
+    expect(readyMenuBounds.left, initialMenuBounds.left);
+    expect(readyMenuBounds.top, closeTo(initialMenuBounds.top, 2));
+    expect(readyMenuBounds.size, initialMenuBounds.size);
+  });
+
+  testWidgets('settled partial catalog is empty while its refresh is loading',
+      (tester) async {
+    final repository = _DeferredRepository();
+    final container = await _mountHub(tester, repository);
+    repository.catalogRequests.single
+        .complete([_scenario(tokyoFirstDayEpisodes.first)]);
+    await tester.pumpAndSettle();
+    await _openThemePage(tester);
+    expect(_themeState('empty'), findsOneWidget);
+    expect(find.text('0개'), findsOneWidget);
+    expect(_themeState('retry'), findsNothing);
+
+    container.invalidate(scenariosProvider('TRAVEL'));
+    await tester.pumpAndSettle();
+    expect(_themeState('loading'), findsOneWidget);
+    expect(find.text('0개'), findsNothing);
+    repository.catalogRequests.last.completeError(StateError('refresh down'));
+    await tester.pumpAndSettle();
+    expect(_themeState('error'), findsOneWidget);
+    expect(find.text('0개'), findsNothing);
+  });
+
+  testWidgets(
+      'theme progress retry leaves catalog intact and refresh keeps the card',
+      (tester) async {
+    final repository = _DeferredRepository();
+    final progressRequests = <Completer<Set<String>>>[];
+    var account = 'learner';
+    final container = await _mountHub(
+      tester,
+      repository,
+      accountReader: () => account,
+      loadProgress: () {
+        final request = Completer<Set<String>>();
+        progressRequests.add(request);
+        return request.future;
+      },
+    );
+    repository.catalogRequests.single
+        .complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+    progressRequests.single.completeError(StateError('progress down'));
+    await tester.pumpAndSettle();
+    await _openThemePage(tester);
+    expect(_themeState('error'), findsOneWidget);
+    expect(find.text('0개'), findsNothing);
+    await tester.tap(_themeState('retry'));
+    await tester.pumpAndSettle();
+    expect(progressRequests, hasLength(2));
+    expect(repository.catalogRequests, hasLength(1));
+    expect(_themeState('loading'), findsOneWidget);
+
+    progressRequests.last.complete({tokyoFirstDayEpisodes.first.scenarioId});
+    await tester.pumpAndSettle();
+    final card = _themeState('tokyo-first-day');
+    final position = tester.getRect(card);
+    expect(find.text('1 / 3장면'), findsOneWidget);
+
+    container.invalidate(conversationJourneyProgressProvider('learner'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(card), position);
+    progressRequests.last.completeError(StateError('progress refresh failed'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(card), position);
+    expect(_themeState('refresh-error'), findsOneWidget);
+    expect(find.text('1 / 3장면'), findsOneWidget);
+    await tester.tap(_themeState('refresh-retry'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(card), position);
+    expect(progressRequests, hasLength(4));
+    expect(repository.catalogRequests, hasLength(1));
+    progressRequests.last.complete({});
+    await tester.pumpAndSettle();
+    expect(tester.getRect(card), position);
+    expect(find.text('0 / 3장면'), findsOneWidget);
+
+    account = 'different-learner';
+    container.invalidate(currentAccountIdProvider);
+    await tester.pumpAndSettle();
+    expect(_themeState('account-changed'), findsOneWidget);
+    expect(_themeState('back').hitTestable(), findsOneWidget);
+    expect(card, findsNothing);
+    expect(_themeState('retry'), findsNothing);
+  });
+
   testWidgets('refresh revalidates loaded older history with new cursors',
       (tester) async {
     final repository = _DeferredRepository();
@@ -320,24 +436,43 @@ void main() {
   });
 }
 
-Future<void> _mountHub(
+Future<void> _openThemePage(WidgetTester tester) async {
+  final menu = _themeState('menu');
+  if (menu.hitTestable().evaluate().isEmpty) await tester.ensureVisible(menu);
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  expect(find.text('회화 테마'), findsOneWidget);
+}
+
+Finder _themeState(String state) =>
+    find.byKey(ValueKey('conversation-theme-$state'));
+
+Future<ProviderContainer> _mountHub(
   WidgetTester tester,
   _DeferredRepository repository, {
   Size viewport = const Size(375, 812),
   double textScale = 1,
+  String Function()? accountReader,
+  FutureOr<Set<String>> Function()? loadProgress,
 }) async {
   await tester.binding.setSurfaceSize(viewport);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
-  await tester.pumpWidget(ProviderScope(
+  final readAccount = accountReader ?? () => 'learner';
+  final container = ProviderContainer(
     overrides: [
-      currentAccountIdProvider.overrideWithValue('learner'),
-      currentAccountReaderProvider.overrideWithValue(() => 'learner'),
+      currentAccountIdProvider.overrideWith((_) => readAccount()),
+      currentAccountReaderProvider.overrideWithValue(readAccount),
       sharedPreferencesProvider.overrideWithValue(preferences),
       chatRepositoryProvider.overrideWithValue(repository),
-      conversationJourneyProgressProvider('learner').overrideWith((_) => {}),
+      conversationJourneyProgressProvider('learner')
+          .overrideWith((_) => loadProgress?.call() ?? <String>{}),
     ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: container,
     child: MaterialApp(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
@@ -347,6 +482,7 @@ Future<void> _mountHub(
       home: const ChatHubPage(),
     ),
   ));
+  return container;
 }
 
 class _DeferredRepository extends ChatRepository {

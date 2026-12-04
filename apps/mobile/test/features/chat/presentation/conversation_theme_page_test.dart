@@ -32,11 +32,13 @@ void main() {
                   MaterialPageRoute(
                     builder: (_) => ValueListenableBuilder<bool>(
                       valueListenable: available,
-                      builder: (_, isAvailable, __) => ConversationThemePage(
-                        practicedCount: 1,
-                        totalCount: 3,
-                        onOpenTheme: isAvailable ? () => openCount++ : null,
-                      ),
+                      builder: (_, isAvailable, __) => isAvailable
+                          ? ConversationThemePage(
+                              practicedCount: 1,
+                              totalCount: 3,
+                              onOpenTheme: () => openCount++,
+                            )
+                          : const ConversationThemePage.empty(),
                     ),
                   ),
                 ),
@@ -65,6 +67,7 @@ void main() {
     available.value = false;
     await tester.pumpAndSettle();
     expect(find.text('0개'), findsOneWidget);
+    expect(find.text('지금 연습할 회화 테마가 없어요'), findsOneWidget);
     expect(card, findsNothing);
     expect(find.text('1 / 3장면'), findsNothing);
     expect(tester.takeException(), isNull);
