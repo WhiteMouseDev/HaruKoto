@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confetti/confetti.dart';
+import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_result_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
@@ -12,6 +13,71 @@ import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 
 void main() {
   group('QuizResultPage', () {
+    for (final launchPath in ['/home', '/practice']) {
+      testWidgets('Home closes the quiz stack after launch from $launchPath',
+          (tester) async {
+        await _prepareViewport(tester);
+        final rootNavigator = GlobalKey<NavigatorState>();
+        final router = GoRouter(
+          navigatorKey: rootNavigator,
+          initialLocation: launchPath,
+          routes: [
+            StatefulShellRoute.indexedStack(
+              builder: (_, __, shell) => shell,
+              branches: [
+                for (final path in ['/home', '/practice'])
+                  StatefulShellBranch(
+                    routes: [
+                      GoRoute(
+                        path: path,
+                        builder: (_, __) => Scaffold(body: Text('tab:$path')),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            studyRepositoryProvider.overrideWithValue(_FakeStudyRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text('tab:$launchPath'), findsOneWidget);
+
+        unawaited(rootNavigator.currentState!.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('earlier-result')),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        unawaited(rootNavigator.currentState!.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => QuizResultPage(
+              result: _buildResult(correctCount: 10, totalQuestions: 10),
+              quizType: 'VOCABULARY',
+              jlptLevel: 'N4',
+              sessionId: 'home-from-result',
+              returnToPreviousResult: true,
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('홈으로 돌아가기'), 300);
+        await tester.tap(find.text('홈으로 돌아가기'));
+        await tester.pumpAndSettle();
+
+        expect(router.routeInformationProvider.value.uri.path, '/home');
+        expect(find.text('tab:/home'), findsOneWidget);
+        expect(find.text('퀴즈 결과'), findsNothing);
+        expect(rootNavigator.currentState!.canPop(), isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
     for (final brightness in Brightness.values) {
       testWidgets('result remains usable at 320px and 2x text in $brightness',
           (tester) async {
