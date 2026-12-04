@@ -103,6 +103,8 @@ flutter:
       fonts:
         - asset: assets/fonts/PretendardJP-Regular.otf
           weight: 400
+        - asset: assets/fonts/PretendardJP-Medium.otf
+          weight: 500
         - asset: assets/fonts/PretendardJP-SemiBold.otf
           weight: 600
     # Google Fonts Noto Sans JP 2.004 Medium (500), matching the Figma fallback.

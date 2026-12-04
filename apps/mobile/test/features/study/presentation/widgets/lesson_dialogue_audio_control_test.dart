@@ -216,6 +216,19 @@ void main() {
     expect(tester.getRect(secondAudio).right, 355);
     expect(tester.getSize(firstAudio), const Size.square(48));
     expect(tester.getSize(secondAudio), const Size.square(48));
+    final firstSpeaker = find.descendant(
+      of: firstAudio,
+      matching: find.byType(Image),
+    );
+    final secondSpeaker = find.descendant(
+      of: secondAudio,
+      matching: find.byType(Image),
+    );
+    expect(tester.widget<Image>(firstSpeaker).image,
+        const AssetImage('assets/icons/figma-quiz-speaker.png'));
+    expect(tester.widget<Image>(firstSpeaker).color, const Color(0xFF81818D));
+    expect(tester.getCenter(firstSpeaker).dx, closeTo(34, 1));
+    expect(tester.getCenter(secondSpeaker).dx, closeTo(341, 1));
     expect(tester.getTopLeft(firstAudio).dy,
         greaterThan(tester.getBottomLeft(firstLine).dy));
     expect(tester.getTopLeft(secondAudio).dy,
@@ -288,7 +301,7 @@ void main() {
     expect(translation, findsOneWidget);
     expect(find.byType(Divider), findsOneWidget);
     expect(find.text('이전'), findsOneWidget);
-    expect(find.text('다음학습'), findsOneWidget);
+    expect(find.text('다음 학습'), findsOneWidget);
     await tester.ensureVisible(translationSwitch);
     await tester.tap(translationSwitch);
     await tester.pumpAndSettle();

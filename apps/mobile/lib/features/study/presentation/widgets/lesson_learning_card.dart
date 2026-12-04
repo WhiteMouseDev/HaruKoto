@@ -3,7 +3,10 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
+
+final _koreanWord = RegExp(r'[가-힣]{2,}');
 
 class LessonLearningCard extends StatelessWidget {
   const LessonLearningCard({
@@ -41,13 +44,16 @@ class LessonLearningCard extends StatelessWidget {
     final foreground = light ? AppColors.redesignForeground : colors.onSurface;
     final muted =
         light ? AppColors.redesignMutedForeground : colors.onSurfaceVariant;
+    final secondaryText =
+        light ? const Color(0xFF505050) : colors.onSurfaceVariant;
     final outline = light ? AppColors.redesignOutline : colors.outlineVariant;
     final surface = light ? AppColors.lightCard : colors.surfaceContainerLowest;
-    final detailStyle = TextStyle(
-      fontFamily: redesignFontFamily,
-      fontSize: 14,
-      height: 1.45,
-      color: muted,
+    const captionStyle = TextStyle(
+      fontFamily: redesignJapaneseFontFamily,
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.5,
+      letterSpacing: -0.3,
     );
     final navigationStyle = OutlinedButton.styleFrom(
       backgroundColor: surface,
@@ -67,6 +73,12 @@ class LessonLearningCard extends StatelessWidget {
         height: 1.4,
       ),
     );
+    const scrollPadding = EdgeInsets.fromLTRB(
+      AppSizes.pageHorizontal,
+      AppSizes.sm,
+      AppSizes.pageHorizontal,
+      AppSizes.sm + AppSizes.md,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) => AnimatedSwitcher(
@@ -83,24 +95,26 @@ class LessonLearningCard extends StatelessWidget {
         ),
         child: SingleChildScrollView(
           key: ValueKey((itemType, itemIndex)),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.pageHorizontal,
-            vertical: AppSizes.sm,
-          ),
+          padding: scrollPadding,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - AppSizes.md)
+              minHeight: (constraints.maxHeight - scrollPadding.vertical)
                   .clamp(0.0, double.infinity),
             ),
             child: Center(
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSizes.xl),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  20,
+                  20,
+                  explanation == null ? AppSizes.xl : AppSizes.xl + AppSizes.sm,
+                ),
                 decoration: BoxDecoration(
                   color: light
                       ? AppColors.redesignSurface
                       : colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -126,10 +140,12 @@ class LessonLearningCard extends StatelessWidget {
                                     ),
                                     child: Text(
                                       label,
-                                      style: detailStyle.copyWith(
+                                      style: const TextStyle(
+                                        fontFamily: redesignFontFamily,
                                         color: Colors.white,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w500,
+                                        height: 1.45,
                                       ),
                                     ),
                                   ),
@@ -143,7 +159,8 @@ class LessonLearningCard extends StatelessWidget {
                             child: Text(
                               '$itemType ${itemIndex + 1} / $itemCount',
                               textAlign: TextAlign.end,
-                              style: detailStyle.copyWith(fontSize: 12),
+                              style:
+                                  captionStyle.copyWith(color: secondaryText),
                             ),
                           ),
                         ],
@@ -153,11 +170,13 @@ class LessonLearningCard extends StatelessWidget {
                     Text(
                       term,
                       textAlign: TextAlign.center,
-                      style: detailStyle.copyWith(
+                      style: TextStyle(
+                        fontFamily: redesignJapaneseFontFamily,
                         color: foreground,
-                        fontSize: 26,
+                        fontSize: 28,
                         height: 1.4,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.7,
                       ),
                     ),
                     if (reading case final readingText?) ...[
@@ -165,7 +184,9 @@ class LessonLearningCard extends StatelessWidget {
                       Text(
                         readingText,
                         textAlign: TextAlign.center,
-                        style: detailStyle.copyWith(fontSize: 12),
+                        style: captionStyle.copyWith(
+                          color: light ? const Color(0xFF767676) : muted,
+                        ),
                       ),
                     ],
                     if (meaning.trim().isNotEmpty) ...[
@@ -173,7 +194,7 @@ class LessonLearningCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSizes.gap,
-                          vertical: 10,
+                          vertical: AppSizes.sm,
                         ),
                         decoration: BoxDecoration(
                           color: surface,
@@ -184,21 +205,27 @@ class LessonLearningCard extends StatelessWidget {
                         child: Text(
                           meaning,
                           textAlign: TextAlign.center,
-                          style: detailStyle.copyWith(
-                            color: foreground,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
-                          ),
+                          style: HaruTypography.krTitle3
+                              .copyWith(color: foreground),
                         ),
                       ),
                     ],
                     if (explanation case final explanationText?) ...[
                       const SizedBox(height: AppSizes.md),
                       Text(
-                        explanationText,
+                        // Keep Korean words together at ordinary line breaks.
+                        explanationText.replaceAllMapped(
+                          _koreanWord,
+                          (word) => word[0]!.split('').join('\u2060'),
+                        ),
+                        semanticsLabel: explanationText,
                         textAlign: TextAlign.center,
-                        style: detailStyle,
+                        style: HaruTypography.krBody3.copyWith(
+                          color: secondaryText,
+                          fontFamilyFallback: const [
+                            redesignJapaneseFontFamily
+                          ],
+                        ),
                       ),
                     ],
                     if (audio case final audioControl?) ...[

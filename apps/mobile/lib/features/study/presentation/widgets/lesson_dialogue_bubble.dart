@@ -1,10 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/services/tts_service.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
-import '../../../../core/services/tts_service.dart';
 import '../../data/models/lesson_models.dart';
 
 final _kanaTtsTextPattern =
@@ -33,7 +36,11 @@ class LessonDialogueBubble extends StatelessWidget {
     this.highlights = const [],
   });
 
-  List<TextSpan> _buildHighlightedSpans(String text, TextStyle baseStyle) {
+  List<TextSpan> _buildHighlightedSpans(
+    String text,
+    TextStyle baseStyle,
+    Color highlightColor,
+  ) {
     if (highlights.isEmpty) {
       return [TextSpan(text: text, style: baseStyle)];
     }
@@ -53,8 +60,8 @@ class LessonDialogueBubble extends StatelessWidget {
       spans.add(TextSpan(
         text: match.group(0),
         style: baseStyle.copyWith(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.18),
-          fontWeight: FontWeight.w700,
+          backgroundColor: highlightColor,
+          fontWeight: audioBelow ? baseStyle.fontWeight : FontWeight.w700,
         ),
       ));
       lastEnd = match.end;
@@ -90,6 +97,14 @@ class LessonDialogueBubble extends StatelessWidget {
     final translated = showTranslation &&
         translation != null &&
         (!audioBelow || translation.isNotEmpty);
+    final audioColor = audioBelow
+        ? (light ? const Color(0xFF81818D) : colors.onSurfaceVariant)
+        : null;
+    final speakerAsset =
+        audioBelow ? 'assets/icons/figma-quiz-speaker.png' : null;
+    final highlightColor = audioBelow && light
+        ? (isRightAligned ? const Color(0xFFFACAD1) : const Color(0xFFDCDCE3))
+        : AppColors.primary.withValues(alpha: 0.18);
 
     final reviewRadius = isRightAligned
         ? const BorderRadius.only(
@@ -106,17 +121,20 @@ class LessonDialogueBubble extends StatelessWidget {
           );
 
     final baseTextStyle = theme.textTheme.bodyLarge?.copyWith(
-          fontFamily: audioBelow ? redesignFontFamily : null,
+          fontFamily: audioBelow ? redesignJapaneseFontFamily : null,
           fontSize: audioBelow ? 15 : 18,
-          fontWeight: FontWeight.w500,
+          fontWeight: audioBelow ? FontWeight.w400 : FontWeight.w500,
           height: 1.5,
+          letterSpacing: audioBelow ? -0.375 : null,
           color: light ? AppColors.redesignForeground : colors.onSurface,
         ) ??
         const TextStyle();
     final originalText = RichText(
       textScaler: MediaQuery.textScalerOf(context),
-      text:
-          TextSpan(children: _buildHighlightedSpans(line.text, baseTextStyle)),
+      text: TextSpan(
+        children:
+            _buildHighlightedSpans(line.text, baseTextStyle, highlightColor),
+      ),
     );
     final audio = hasLessonScriptTarget
         ? TtsPlayButton(
@@ -124,13 +142,15 @@ class LessonDialogueBubble extends StatelessWidget {
             ttsService: ttsService,
             scriptLineIndex: scriptLineIndex,
             iconSize: AppSizes.iconSm,
-            iconColor: audioBelow ? AppColors.brandPink : null,
+            iconColor: audioColor,
+            idleIconAsset: speakerAsset,
           )
         : _canUseKanaTts(line.text)
             ? TtsPlayButton(
                 text: line.text.trim(),
                 iconSize: AppSizes.iconSm,
-                iconColor: audioBelow ? AppColors.brandPink : null,
+                iconColor: audioColor,
+                idleIconAsset: speakerAsset,
                 ttsService: ttsService,
               )
             : null;
@@ -148,87 +168,129 @@ class LessonDialogueBubble extends StatelessWidget {
         if (translated) ...[
           if (audioBelow)
             Divider(
-              height: AppSizes.md,
+              height: AppSizes.md + 1,
               thickness: 1,
-              color: light ? AppColors.redesignOutline : colors.outlineVariant,
+              color: light ? const Color(0xFFDCDCE3) : colors.outlineVariant,
             )
           else
             const SizedBox(height: AppSizes.xs),
           Text(
             audioBelow ? translation : line.translation!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontFamily: audioBelow ? redesignFontFamily : null,
-              fontSize: 13,
-            ),
+            style: audioBelow
+                ? HaruTypography.jpBody3.copyWith(
+                    color: light
+                        ? const Color(0xFF505050)
+                        : colors.onSurfaceVariant,
+                  )
+                : theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
           ),
         ],
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSizes.gap),
-      child: Column(
-        crossAxisAlignment: crossAxisAlignment,
-        children: [
-          Text(
-            line.speaker,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontFamily: audioBelow ? redesignFontFamily : null,
-              color: audioBelow ? colors.onSurface : AppColors.primaryStrong,
-            ),
+    final content = Column(
+      crossAxisAlignment: crossAxisAlignment,
+      children: [
+        Text(
+          line.speaker,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontFamily: audioBelow ? redesignJapaneseFontFamily : null,
+            fontSize: audioBelow ? 12 : null,
+            fontWeight: audioBelow ? FontWeight.w500 : null,
+            height: audioBelow ? 1.5 : null,
+            letterSpacing: audioBelow ? -0.3 : null,
+            color: audioBelow
+                ? (light ? AppColors.redesignForeground : colors.onSurface)
+                : AppColors.primaryStrong,
           ),
-          const SizedBox(height: AppSizes.xs),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(AppSizes.gap),
-              decoration: BoxDecoration(
-                color: isRightAligned
-                    ? AppColors.primary.withValues(alpha: 0.08)
-                    : audioBelow && light
-                        ? AppColors.redesignControl
-                        : colors.surfaceContainerLow,
-                borderRadius:
-                    audioBelow ? BorderRadius.circular(12) : reviewRadius,
-                border: isRightAligned || audioBelow
-                    ? null
-                    : Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.12)),
-              ),
-              child:
-                  audioBelow ? IntrinsicWidth(child: textContent) : textContent,
-            ),
+        ),
+        const SizedBox(height: AppSizes.xs),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: audioBelow
+                ? math.min(255.0, MediaQuery.sizeOf(context).width * 0.78)
+                : MediaQuery.sizeOf(context).width * 0.78,
           ),
-          if (audioBelow && audio != null)
-            SizedBox.square(
-              dimension: AppSizes.buttonHeight,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLowest,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: light
-                              ? AppColors.redesignOutline
-                              : colors.outlineVariant,
-                        ),
+          child: Container(
+            padding: EdgeInsets.all(audioBelow ? AppSizes.md : AppSizes.gap),
+            decoration: BoxDecoration(
+              color: isRightAligned
+                  ? (audioBelow && light
+                      ? const Color(0xFFFEF0F2)
+                      : AppColors.primary.withValues(alpha: 0.08))
+                  : audioBelow && light
+                      ? AppColors.redesignControl
+                      : colors.surfaceContainerLow,
+              borderRadius:
+                  audioBelow ? BorderRadius.circular(12) : reviewRadius,
+              border: isRightAligned || audioBelow
+                  ? null
+                  : Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.12)),
+            ),
+            child:
+                audioBelow ? IntrinsicWidth(child: textContent) : textContent,
+          ),
+        ),
+        if (audioBelow && audio != null) const SizedBox(height: 34),
+      ],
+    );
+    if (!audioBelow || audio == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSizes.gap),
+        child: content,
+      );
+    }
+
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        content,
+        Positioned(
+          left: isRightAligned ? null : 0,
+          right: isRightAligned ? 0 : null,
+          bottom: 0,
+          child: SizedBox.square(
+            dimension: AppSizes.buttonHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Align(
+                  alignment: Alignment(isRightAligned ? 1 : -1, 0.8),
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLowest,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: light
+                            ? AppColors.redesignOutline
+                            : colors.outlineVariant,
                       ),
                     ),
                   ),
-                  audio,
-                ],
-              ),
+                ),
+                IconButtonTheme(
+                  data: IconButtonThemeData(
+                    // The button extends into the bubble's bottom padding
+                    // to keep the 48pt hit target within the shorter row.
+                    style: ButtonStyle(
+                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                      alignment:
+                          Alignment(isRightAligned ? 0.625 : -0.625, 0.5),
+                    ),
+                  ),
+                  child: audio,
+                ),
+              ],
             ),
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -33,7 +33,7 @@ void main() {
     final previousAnswers =
         h.container.read(lessonSessionProvider(resumeLessonId)).answers;
     final back = find.widgetWithText(OutlinedButton, '이전');
-    final next = find.widgetWithText(FilledButton, '다음학습');
+    final next = find.widgetWithText(FilledButton, '다음 학습');
     final oldBack = tester.widget<OutlinedButton>(back).onPressed!;
     final oldNext = tester.widget<FilledButton>(next).onPressed!;
     await tester.tap(back);
@@ -66,7 +66,7 @@ void main() {
     final gate = Completer<LessonProgressModel>();
     h.repository.startGate = gate;
     final previous = find.widgetWithText(OutlinedButton, '이전');
-    final next = find.widgetWithText(FilledButton, '다음학습');
+    final next = find.widgetWithText(FilledButton, '다음 학습');
     final oldBack = tester.widget<OutlinedButton>(previous).onPressed!;
     final oldNext = tester.widget<FilledButton>(next).onPressed!;
     await tester.tap(next);
