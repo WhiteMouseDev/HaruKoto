@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/word_entry_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/providers/learned_words_provider.dart';
@@ -94,16 +97,154 @@ void main() {
       notifier.toggleExpanded('learned-1');
       expect(container.read(learnedWordsProvider).expandedId, isNull);
     });
+
+    test('refresh retains only the completed page for the same conditions',
+        () async {
+      final repository = _DeferredStudyRepository();
+      final container = _buildContainer(repository);
+      addTearDown(container.dispose);
+      final sub = container.listen(learnedWordsProvider, (_, __) {});
+      addTearDown(sub.close);
+      final notifier = container.read(learnedWordsProvider.notifier);
+
+      final initial = notifier.refresh();
+      repository.requests.single.complete(repository.result());
+      await initial;
+      notifier.toggleExpanded('learned-1');
+
+      final failedRefresh = notifier.refresh();
+      expect(sub.read().loading, isTrue);
+      expect(sub.read().hasResult, isTrue);
+      expect(sub.read().entries, repository.entries);
+      expect(sub.read().expandedId, 'learned-1');
+      repository.requests.last.completeError(StateError('refresh failed'));
+      await failedRefresh;
+      expect(sub.read().error, isNotNull);
+      expect(sub.read().entries, repository.entries);
+
+      final pagination = notifier.nextPage();
+      expect(sub.read().page, 2);
+      expect(sub.read().hasResult, isFalse);
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().expandedId, isNull);
+      expect(sub.read().summary, repository.summary);
+      repository.requests.last.complete(repository.result());
+      await pagination;
+      expect(sub.read().hasResult, isTrue);
+
+      final pageRefresh = notifier.refresh();
+      expect(sub.read().entries, repository.entries);
+      expect(repository.lastPage, 2);
+      repository.requests.last.complete(repository.result(empty: true));
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.lastPage, 1);
+      repository.requests.last.complete(repository.result(empty: true));
+      await pageRefresh;
+      expect(sub.read().page, 1);
+      expect(sub.read().hasResult, isTrue);
+      expect(sub.read().entries, isEmpty);
+
+      final emptyRefresh = notifier.refresh();
+      expect(sub.read().hasResult, isTrue);
+      repository.requests.last
+          .completeError(StateError('empty refresh failed'));
+      await emptyRefresh;
+      expect(sub.read().hasResult, isTrue);
+      expect(sub.read().error, isNotNull);
+    });
+
+    test('overlapping search, sort and filter discard older results', () async {
+      final repository = _DeferredStudyRepository();
+      final container = _buildContainer(repository);
+      addTearDown(container.dispose);
+      final sub = container.listen(learnedWordsProvider, (_, __) {});
+      addTearDown(sub.close);
+      final notifier = container.read(learnedWordsProvider.notifier);
+
+      final initial = notifier.refresh();
+      repository.requests.last.complete(repository.result());
+      await initial;
+      final obsoleteRefresh = notifier.refresh();
+      final search = notifier.changeSearch('찾을 단어');
+      expect(sub.read().loading, isTrue);
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().hasResult, isFalse);
+      expect(sub.read().search, '찾을 단어');
+      final sort = notifier.changeSort('alphabetical');
+      expect(repository.lastSearch, '찾을 단어');
+      final filter = notifier.changeFilter('MASTERED');
+      expect(repository.lastSort, 'alphabetical');
+      expect(repository.lastFilter, 'MASTERED');
+      repository.requests[2].complete(repository.result());
+      repository.requests[1].completeError(StateError('old request failed'));
+      await Future.wait([sort, obsoleteRefresh]);
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().error, isNull);
+      repository.requests.last.complete(repository.result(empty: true));
+      await Future.wait([search, filter]);
+      expect(repository.requests, hasLength(4));
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().hasResult, isTrue);
+      expect(sub.read().filter, 'MASTERED');
+    });
+
+    test('late rows and a pending search never transfer to a new account',
+        () async {
+      final repository = _DeferredStudyRepository();
+      var account = 'first';
+      final container = _buildContainer(repository, () => account);
+      addTearDown(container.dispose);
+      final sub = container.listen(learnedWordsProvider, (_, __) {});
+      addTearDown(sub.close);
+      final notifier = container.read(learnedWordsProvider.notifier);
+
+      final initial = notifier.refresh();
+      repository.requests.last.complete(repository.result());
+      await initial;
+      final previousAccountRefresh = notifier.refresh();
+      final previousAccountSearch = notifier.changeSearch('old query');
+      account = 'second';
+      container.invalidate(currentAccountIdProvider);
+      await container.pump();
+      expect(sub.read().search, isEmpty);
+      expect(sub.read().summary, isNull);
+      expect(sub.read().entries, isEmpty);
+
+      final nextAccountRefresh =
+          container.read(learnedWordsProvider.notifier).refresh();
+      repository.requests[1].complete(repository.result());
+      await previousAccountRefresh;
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().summary, isNull);
+      repository.requests.last.complete(repository.result(empty: true));
+      await Future.wait([nextAccountRefresh, previousAccountSearch]);
+      expect(repository.requests, hasLength(3));
+      expect(sub.read().hasResult, isTrue);
+      expect(sub.read().entries, isEmpty);
+    });
   });
 }
 
-ProviderContainer _buildContainer(_FakeStudyRepository repository) {
+ProviderContainer _buildContainer(
+  StudyRepository repository, [
+  String Function()? readAccount,
+]) {
+  final account = readAccount ?? () => 'learner';
   return ProviderContainer(
     overrides: [
+      currentAccountIdProvider.overrideWith((_) => account()),
+      currentAccountReaderProvider.overrideWithValue(account),
       studyRepositoryProvider.overrideWith((ref) => repository),
     ],
   );
 }
+
+typedef _LearnedWordsResult = ({
+  List<LearnedWordModel> entries,
+  int total,
+  int totalPages,
+  LearnedWordsSummary summary,
+});
 
 class _FakeStudyRepository extends Fake implements StudyRepository {
   final entries = const [
@@ -133,13 +274,7 @@ class _FakeStudyRepository extends Fake implements StudyRepository {
   String? lastFilter;
 
   @override
-  Future<
-      ({
-        List<LearnedWordModel> entries,
-        int total,
-        int totalPages,
-        LearnedWordsSummary summary,
-      })> fetchLearnedWords({
+  Future<_LearnedWordsResult> fetchLearnedWords({
     int page = 1,
     String sort = 'recent',
     String search = '',
@@ -151,11 +286,34 @@ class _FakeStudyRepository extends Fake implements StudyRepository {
     lastSort = sort;
     lastSearch = search;
     lastFilter = filter;
-    return (
-      entries: entries,
-      total: entries.length,
-      totalPages: 3,
-      summary: summary,
-    );
+    return result();
+  }
+
+  _LearnedWordsResult result({bool empty = false}) => (
+        entries: empty ? const [] : entries,
+        total: empty ? 0 : entries.length,
+        totalPages: empty ? 0 : 3,
+        summary: summary,
+      );
+}
+
+class _DeferredStudyRepository extends _FakeStudyRepository {
+  final requests = <Completer<_LearnedWordsResult>>[];
+
+  @override
+  Future<_LearnedWordsResult> fetchLearnedWords({
+    int page = 1,
+    String sort = 'recent',
+    String search = '',
+    String filter = 'ALL',
+    int limit = 20,
+  }) {
+    lastPage = page;
+    lastSort = sort;
+    lastSearch = search;
+    lastFilter = filter;
+    final request = Completer<_LearnedWordsResult>();
+    requests.add(request);
+    return request.future;
   }
 }

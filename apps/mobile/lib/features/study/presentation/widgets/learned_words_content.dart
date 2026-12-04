@@ -8,6 +8,7 @@ import 'learned_words_loading_list.dart';
 
 class LearnedWordsContent extends StatelessWidget {
   final bool loading;
+  final bool hasResult;
   final String? error;
   final List<LearnedWordModel> entries;
   final int totalPages;
@@ -15,7 +16,7 @@ class LearnedWordsContent extends StatelessWidget {
   final String search;
   final String filter;
   final String? expandedId;
-  final VoidCallback onRetry;
+  final RefreshCallback onRetry;
   final ValueChanged<String> onToggleExpand;
   final VoidCallback onPagePrev;
   final VoidCallback onPageNext;
@@ -23,6 +24,7 @@ class LearnedWordsContent extends StatelessWidget {
   const LearnedWordsContent({
     super.key,
     required this.loading,
+    required this.hasResult,
     required this.error,
     required this.entries,
     required this.totalPages,
@@ -38,31 +40,38 @@ class LearnedWordsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const LearnedWordsLoadingList();
-    }
-
-    if (error != null) {
+    if (!hasResult) {
+      if (loading) return const LearnedWordsLoadingList();
       return AppErrorRetry(
         onRetry: onRetry,
         message: error,
       );
     }
 
-    if (entries.isEmpty) {
-      return LearnedWordsEmptyState(
-        hasActiveQuery: search.isNotEmpty || filter != 'ALL',
-      );
-    }
-
-    return LearnedWordsList(
-      entries: entries,
-      totalPages: totalPages,
-      page: page,
-      expandedId: expandedId,
-      onToggleExpand: onToggleExpand,
-      onPagePrev: onPagePrev,
-      onPageNext: onPageNext,
+    return RefreshIndicator(
+      key: const ValueKey('learned-words-refresh'),
+      onRefresh: onRetry,
+      child: entries.isEmpty
+          ? CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: LearnedWordsEmptyState(
+                    hasActiveQuery: search.isNotEmpty || filter != 'ALL',
+                  ),
+                ),
+              ],
+            )
+          : LearnedWordsList(
+              entries: entries,
+              totalPages: totalPages,
+              page: page,
+              expandedId: expandedId,
+              onToggleExpand: onToggleExpand,
+              onPagePrev: onPagePrev,
+              onPageNext: onPageNext,
+            ),
     );
   }
 }

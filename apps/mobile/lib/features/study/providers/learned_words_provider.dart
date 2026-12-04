@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../../core/auth/current_account_provider.dart';
 import '../data/models/word_entry_model.dart';
 import 'study_provider.dart';
 
 class LearnedWordsState {
   const LearnedWordsState({
     this.loading = true,
+    this.hasResult = false,
     this.entries = const [],
     this.summary,
     this.totalPages = 1,
@@ -23,6 +26,7 @@ class LearnedWordsState {
   static const _unchanged = Object();
 
   final bool loading;
+  final bool hasResult;
   final List<LearnedWordModel> entries;
   final LearnedWordsSummary? summary;
   final int totalPages;
@@ -35,6 +39,7 @@ class LearnedWordsState {
 
   LearnedWordsState copyWith({
     bool? loading,
+    bool? hasResult,
     List<LearnedWordModel>? entries,
     Object? summary = _unchanged,
     int? totalPages,
@@ -47,6 +52,7 @@ class LearnedWordsState {
   }) {
     return LearnedWordsState(
       loading: loading ?? this.loading,
+      hasResult: hasResult ?? this.hasResult,
       entries: entries ?? this.entries,
       summary: identical(summary, _unchanged)
           ? this.summary
@@ -62,45 +68,69 @@ class LearnedWordsState {
           : expandedId as String?,
     );
   }
+
+  LearnedWordsState withoutResults() => copyWith(
+        hasResult: false,
+        entries: const [],
+        totalPages: 1,
+        expandedId: null,
+      );
 }
 
 class LearnedWordsController extends Notifier<LearnedWordsState> {
+  static const _searchDebounce = Duration(milliseconds: 300);
+
   int _requestSerial = 0;
+  String? _owner;
 
   @override
   LearnedWordsState build() {
+    _owner = ref.watch(currentAccountIdProvider);
+    ref.onDispose(() => _requestSerial++);
     return const LearnedWordsState();
   }
 
-  Future<void> refresh() async {
-    final requestId = ++_requestSerial;
-    final page = state.page;
-    final sort = state.sort;
-    final search = state.search;
-    final filter = state.filter;
+  Future<void> refresh() => _load(state);
 
-    state = state.copyWith(
-      loading: true,
-      error: null,
-    );
+  Future<void> _load(LearnedWordsState query) async {
+    final owner = _owner;
+    if (!_isCurrentOwner(owner)) return;
+    final requestId = ++_requestSerial;
+    var page = query.page;
+    state = query.copyWith(loading: true, error: null);
 
     try {
-      final data = await ref.read(studyRepositoryProvider).fetchLearnedWords(
-            page: page,
-            sort: sort,
-            search: search,
-            filter: filter,
-          );
-      if (requestId != _requestSerial) return;
-      state = state.copyWith(
-        loading: false,
-        entries: data.entries,
-        summary: data.summary,
-        totalPages: data.totalPages,
-      );
+      final repository = ref.read(studyRepositoryProvider);
+      while (true) {
+        final data = await repository.fetchLearnedWords(
+          page: page,
+          sort: query.sort,
+          search: query.search,
+          filter: query.filter,
+        );
+        if (!_isCurrent(requestId, owner)) return;
+        final lastPage = math.max(1, data.totalPages);
+        if (page > lastPage) {
+          page = lastPage;
+          continue;
+        }
+        final expanded = state.expandedId;
+        state = state.copyWith(
+          loading: false,
+          hasResult: true,
+          entries: data.entries,
+          summary: data.summary,
+          page: page,
+          totalPages: lastPage,
+          expandedId: data.entries.any((entry) => entry.id == expanded)
+              ? expanded
+              : null,
+        );
+        return;
+      }
     } catch (error, stackTrace) {
+      if (!_isCurrent(requestId, owner)) return;
       unawaited(Sentry.captureException(error, stackTrace: stackTrace));
-      if (requestId != _requestSerial) return;
       state = state.copyWith(
         loading: false,
         error: '데이터를 불러올 수 없습니다.',
@@ -108,55 +138,51 @@ class LearnedWordsController extends Notifier<LearnedWordsState> {
     }
   }
 
+  bool _isCurrentOwner(String? owner) =>
+      ref.mounted &&
+      owner != null &&
+      _owner == owner &&
+      ref.read(currentAccountReaderProvider)() == owner;
+
+  bool _isCurrent(int requestId, String? owner) =>
+      requestId == _requestSerial && _isCurrentOwner(owner);
+
   Future<void> changeSearch(String search) async {
-    if (state.search == search) return;
-    state = state.copyWith(
-      search: search,
-      page: 1,
-      expandedId: null,
-    );
-    await refresh();
+    final owner = _owner;
+    if (!_isCurrentOwner(owner) || state.search == search) return;
+    final requestId = ++_requestSerial;
+    state = state.withoutResults().copyWith(
+          search: search,
+          page: 1,
+          loading: true,
+          error: null,
+        );
+    await Future<void>.delayed(_searchDebounce);
+    if (_isCurrent(requestId, owner)) await refresh();
   }
 
   Future<void> changeSort(String sort) async {
     if (state.sort == sort) return;
-    state = state.copyWith(
-      sort: sort,
-      page: 1,
-      expandedId: null,
-    );
-    await refresh();
+    await _load(state.withoutResults().copyWith(sort: sort, page: 1));
   }
 
   Future<void> changeFilter(String filter) async {
     if (state.filter == filter) return;
-    state = state.copyWith(
-      filter: filter,
-      page: 1,
-      expandedId: null,
-    );
-    await refresh();
+    await _load(state.withoutResults().copyWith(filter: filter, page: 1));
   }
 
   Future<void> previousPage() async {
-    if (state.page <= 1) return;
-    state = state.copyWith(
-      page: state.page - 1,
-      expandedId: null,
-    );
-    await refresh();
+    if (state.loading || state.page <= 1) return;
+    await _load(state.withoutResults().copyWith(page: state.page - 1));
   }
 
   Future<void> nextPage() async {
-    if (state.page >= state.totalPages) return;
-    state = state.copyWith(
-      page: state.page + 1,
-      expandedId: null,
-    );
-    await refresh();
+    if (state.loading || state.page >= state.totalPages) return;
+    await _load(state.withoutResults().copyWith(page: state.page + 1));
   }
 
   void toggleExpanded(String id) {
+    if (!_isCurrentOwner(_owner)) return;
     state = state.copyWith(
       expandedId: state.expandedId == id ? null : id,
     );
