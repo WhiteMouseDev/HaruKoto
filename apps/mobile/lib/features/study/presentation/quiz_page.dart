@@ -10,6 +10,7 @@ import '../../../shared/widgets/haru_button_styles.dart';
 import '../providers/quiz_progress_refresh_provider.dart';
 import '../providers/quiz_runtime_coordinators.dart';
 import '../providers/quiz_session_provider.dart';
+import 'quiz_launch.dart';
 import 'quiz_result_page.dart';
 import 'widgets/quiz_page_content.dart';
 
@@ -181,12 +182,30 @@ class _QuizPageState extends ConsumerState<QuizPage>
   }
 
   void _openQuizResult(QuizCompletionDestination destination) {
+    final session = ref.read(quizSessionProvider);
+    final retryRequest = session.isSpecialMode
+        ? QuizLaunchRequest(
+            quizType: widget.quizType,
+            jlptLevel: destination.jlptLevel,
+            count: widget.resumeSessionId == null
+                ? widget.count
+                : destination.result.totalQuestions,
+            mode: session.resolvedMode,
+            stageId: widget.stageId,
+            onSelectPracticeTab: widget.onSelectPracticeTab,
+          )
+        : null;
     unawaited(Navigator.of(context, rootNavigator: true).pushReplacement(
       quizRoute(QuizResultPage(
         result: destination.result,
         quizType: destination.quizType,
         jlptLevel: destination.jlptLevel,
         sessionId: destination.sessionId,
+        allowWrongAnswerActions: retryRequest == null,
+        retryLauncher: retryRequest == null
+            ? null
+            : (context) =>
+                openQuizPage(context, request: retryRequest, replace: true),
         returnToPreviousResult: widget.sourceSessionId != null,
       )),
     ));

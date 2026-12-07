@@ -81,7 +81,7 @@ class WrongAnswerModel {
       questionId: json['questionId'] as String,
       word: json['word'] as String,
       reading: json['reading'] as String?,
-      meaningKo: json['meaningKo'] as String,
+      meaningKo: json['meaningKo'] as String? ?? '',
       exampleSentence: json['exampleSentence'] as String?,
       exampleTranslation: json['exampleTranslation'] as String?,
     );
