@@ -18,6 +18,8 @@ import 'widgets/wrong_answer_list.dart';
 
 typedef QuizResultLaunch = Future<void> Function(BuildContext context);
 
+const _wrongAnswerActionTypes = {'VOCABULARY', 'GRAMMAR', 'KANJI', 'LISTENING'};
+
 class QuizResultPage extends ConsumerStatefulWidget {
   final QuizResultModel result;
   final String quizType;
@@ -25,6 +27,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
   final String sessionId;
   final QuizResultLaunch? reviewLauncher;
   final QuizResultLaunch? retryLauncher;
+  final bool allowWrongAnswerActions;
   final bool returnToPreviousResult;
   final bool rewardConfirmed;
 
@@ -36,6 +39,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
     required this.sessionId,
     this.reviewLauncher,
     this.retryLauncher,
+    this.allowWrongAnswerActions = true,
     this.returnToPreviousResult = false,
     this.rewardConfirmed = true,
   });
@@ -181,6 +185,8 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
     final hasWrongAnswers = !resultState.loadingWrong &&
         resultState.error == null &&
         resultState.wrongAnswers.isNotEmpty;
+    final canUseWrongAnswerActions = widget.allowWrongAnswerActions &&
+        _wrongAnswerActionTypes.contains(widget.quizType);
     final navigator = Navigator.of(context);
 
     return Scaffold(
@@ -240,6 +246,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       redesigned: true,
                       wrongAnswers: resultState.wrongAnswers,
                       quizType: widget.quizType,
+                      showItemActions: canUseWrongAnswerActions,
                       savedWords: resultState.savedWords,
                       onSaveToWordbook: _saveToWordbook,
                       onSaveAll: _saveAllToWordbook,
@@ -251,7 +258,9 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       error: resultState.error,
                       onRetry: () => unawaited(_loadWrongAnswers()),
                     ),
-                  if (wrongCount > 0 && hasWrongAnswers) ...[
+                  if (wrongCount > 0 &&
+                      hasWrongAnswers &&
+                      canUseWrongAnswerActions) ...[
                     const SizedBox(height: 40),
                     FilledButton(
                       onPressed: _openingReview

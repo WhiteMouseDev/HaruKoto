@@ -11,12 +11,16 @@ import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/practice/presentation/practice_page.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
+import 'package:harukoto_mobile/features/study/data/models/quiz_result_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/saved_quiz_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
+import 'package:harukoto_mobile/features/study/presentation/quiz_launch.dart';
 import 'package:harukoto_mobile/features/study/presentation/quiz_page.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/wrong_answer_list.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 import 'package:harukoto_mobile/shared/widgets/bottom_nav.dart';
 import 'package:harukoto_mobile/shared/widgets/main_shell.dart';
+import 'package:harukoto_mobile/shared/widgets/tts_play_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _start = ValueKey('practice-start-quiz');
@@ -180,6 +184,71 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final resumed in [false, true]) {
+    testWidgets(
+        'retry from an arrangement result launches a new arrangement '
+        'for a ${resumed ? 'resumed' : 'stage'} quiz', (tester) async {
+      final repository = _ArrangeRepository();
+      repository.firstWrite.complete();
+      await _pumpShell(tester, repository);
+      unawaited(openQuizPageForSession(
+        tester.element(find.byType(PracticePage)),
+        quizType: resumed ? 'SENTENCE_ARRANGE' : 'SENTENCE',
+        jlptLevel: 'N4',
+        count: 7,
+        mode: resumed ? null : 'arrange',
+        resumeSessionId: resumed ? 'arrange-session' : null,
+        stageId: resumed ? null : 'original-stage',
+        onSelectPracticeTab: (_) {},
+      ));
+      await tester.pumpAndSettle();
+
+      final action = find.byKey(_action);
+      for (final slot in [0, 1]) {
+        await tester.tap(find.byKey(ValueKey('sentence-arrange-bank-$slot')));
+        await tester.pump();
+        await tester.tap(action);
+        await tester.pump();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      final wrongList = find.text('틀린 문제 1개');
+      await tester.ensureVisible(wrongList);
+      await tester.tap(wrongList);
+      await tester.pumpAndSettle();
+      expect(find.text('두 번째 문장'), findsOneWidget);
+      expect(find.byType(TtsPlayButton), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(WrongAnswerList),
+          matching: find.text(''),
+        ),
+        findsNothing,
+      );
+      final retry = find.text('한 번 더 도전');
+      await tester.scrollUntilVisible(retry, 150,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('오답 복습하기'), findsNothing);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(repository.starts.last, (
+        quizType: 'SENTENCE_ARRANGE',
+        jlptLevel: 'N4',
+        count: resumed ? 2 : 7,
+        mode: 'arrange',
+        stageId: resumed ? null : 'original-stage',
+      ));
+      expect(repository.starts.length, resumed ? 1 : 2);
+      expect(repository.resumes.length, resumed ? 1 : 0);
+      expect(find.text('첫 문장'), findsOneWidget);
+      expect(find.byType(BottomNav), findsOneWidget);
+      Navigator.of(tester.element(find.byType(QuizPage))).pop();
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets(
       'a lost start response returns to the saved quiz without retrying',
       (tester) async {
@@ -291,9 +360,17 @@ class _ArrangeRepository extends Fake implements StudyRepository {
   final writes = <String>[];
   final _saved = <String>{};
   final resumes = <String>[];
+  final starts = <({
+    String quizType,
+    String jlptLevel,
+    int count,
+    String? mode,
+    String? stageId,
+  })>[];
   final bool loseStartResponse;
   int startCalls = 0;
   bool hasSavedQuiz;
+  bool _completed = false;
 
   @override
   Future<({String sessionId, List<QuizQuestionModel> questions, String? mode})>
@@ -305,6 +382,13 @@ class _ArrangeRepository extends Fake implements StudyRepository {
     String? stageId,
   }) async {
     startCalls++;
+    starts.add((
+      quizType: quizType,
+      jlptLevel: jlptLevel,
+      count: count,
+      mode: mode,
+      stageId: stageId,
+    ));
     if (loseStartResponse) {
       hasSavedQuiz = true;
       throw TimeoutException('The started session response was lost');
@@ -323,8 +407,15 @@ class _ArrangeRepository extends Fake implements StudyRepository {
         mode: null,
       );
     }
+    if (mode != 'arrange') {
+      return (
+        sessionId: 'empty-session',
+        questions: const <QuizQuestionModel>[],
+        mode: 'normal',
+      );
+    }
     return (
-      sessionId: 'arrange-session',
+      sessionId: _completed ? 'retry-arrange-session' : 'arrange-session',
       questions: _questions,
       mode: 'arrange'
     );
@@ -390,4 +481,32 @@ class _ArrangeRepository extends Fake implements StudyRepository {
     _saved.add(questionId);
     hasSavedQuiz = true;
   }
+
+  @override
+  Future<QuizResultModel> completeQuiz(String sessionId,
+      {String? stageId}) async {
+    _completed = true;
+    return const QuizResultModel(
+      correctCount: 1,
+      totalQuestions: 2,
+      xpEarned: 10,
+      accuracy: 50,
+      currentXp: 10,
+      xpForNext: 100,
+      level: 1,
+      events: [],
+    );
+  }
+
+  @override
+  Future<List<WrongAnswerModel>> fetchWrongAnswersBySession(
+    String sessionId,
+  ) async =>
+      [
+        WrongAnswerModel.fromJson({
+          'questionId': 'second',
+          'word': '두 번째 문장',
+          'meaningKo': null,
+        }),
+      ];
 }

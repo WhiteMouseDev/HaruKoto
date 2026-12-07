@@ -13,6 +13,7 @@ class WrongAnswerList extends StatefulWidget {
   final void Function()? onSaveAll;
   final Set<String> savedWords;
   final bool redesigned;
+  final bool showItemActions;
 
   const WrongAnswerList({
     super.key,
@@ -22,6 +23,7 @@ class WrongAnswerList extends StatefulWidget {
     this.onSaveAll,
     this.savedWords = const {},
     this.redesigned = false,
+    this.showItemActions = true,
   });
 
   @override
@@ -52,6 +54,8 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
     final corners = BorderRadius.circular(redesigned ? 12 : 24);
     final answerLabel =
         redesigned ? '문제' : (widget.quizType == 'GRAMMAR' ? '문법' : '단어');
+    final canSaveWords =
+        widget.showItemActions && widget.quizType == 'VOCABULARY';
 
     final allSaved = widget.wrongAnswers
         .every((w) => widget.savedWords.contains(w.questionId));
@@ -116,7 +120,7 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
           if (_expanded) ...[
             ...widget.wrongAnswers.map((item) {
               final isSaved = widget.savedWords.contains(item.questionId);
-              final saveButton = widget.quizType == 'VOCABULARY'
+              final saveButton = canSaveWords
                   ? IconButton(
                       tooltip: isSaved ? '단어장에 저장됨' : '단어장에 저장',
                       icon: Icon(
@@ -165,14 +169,16 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                     ),
                 ],
               );
-              final meaning = Text(
-                item.meaningKo,
-                style: redesigned
-                    ? HaruTypography.krBody3.copyWith(
-                        color: light ? const Color(0xFF505050) : muted,
-                      )
-                    : theme.textTheme.bodySmall?.copyWith(color: muted),
-              );
+              final meaning = item.meaningKo.isEmpty
+                  ? null
+                  : Text(
+                      item.meaningKo,
+                      style: redesigned
+                          ? HaruTypography.krBody3.copyWith(
+                              color: light ? const Color(0xFF505050) : muted,
+                            )
+                          : theme.textTheme.bodySmall?.copyWith(color: muted),
+                    );
               return Padding(
                 padding: EdgeInsets.symmetric(
                     horizontal: 16, vertical: redesigned ? 0 : 4),
@@ -201,24 +207,27 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       heading,
-                                      const SizedBox(height: 4),
-                                      meaning,
+                                      if (meaning != null) ...[
+                                        const SizedBox(height: 4),
+                                        meaning,
+                                      ],
                                     ],
                                   ),
                           ),
                           if (redesigned && saveButton != null) saveButton,
-                          TtsPlayButton(
-                            vocabId: item.questionId,
-                            iconSize: redesigned ? 24 : 16,
-                            iconColor: audioColor,
-                            idleIconAsset: redesigned
-                                ? 'assets/icons/figma-quiz-speaker.png'
-                                : null,
-                          ),
+                          if (widget.showItemActions)
+                            TtsPlayButton(
+                              vocabId: item.questionId,
+                              iconSize: redesigned ? 24 : 16,
+                              iconColor: audioColor,
+                              idleIconAsset: redesigned
+                                  ? 'assets/icons/figma-quiz-speaker.png'
+                                  : null,
+                            ),
                           if (!redesigned && saveButton != null) saveButton,
                         ],
                       ),
-                      if (redesigned) meaning,
+                      if (redesigned && meaning != null) meaning,
                       if (item.exampleSentence != null) ...[
                         const SizedBox(height: 8),
                         Container(
@@ -254,7 +263,7 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
             }),
 
             // Save all button
-            if (widget.quizType == 'VOCABULARY')
+            if (canSaveWords)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: SizedBox(
