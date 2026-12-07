@@ -313,7 +313,7 @@
     "order": 19
   },
   {
-    "koreanSentence": "어머니에게 케이크를 만들어 받았습니다",
+    "koreanSentence": "어머니가 케이크를 만들어 주셨습니다",
     "japaneseSentence": "おかあさんにケーキをつくってもらいました",
     "tokens": [
       { "text": "おかあさん", "type": "noun", "meaning": "어머니", "order": 0 },
@@ -652,7 +652,7 @@
     "order": 39
   },
   {
-    "koreanSentence": "어머니에게 방을 청소하게 시킴을 당했습니다",
+    "koreanSentence": "어머니가 시켜서 방을 청소해야 했습니다",
     "japaneseSentence": "ははにへやをそうじさせられました",
     "tokens": [
       { "text": "はは", "type": "noun", "meaning": "어머니", "order": 0 },
@@ -792,7 +792,7 @@
   },
   {
     "id": "n4-arrange-48",
-    "koreanSentence": "동생에게 숙제를 도와주었습니다",
+    "koreanSentence": "남동생의 숙제를 도와주었습니다",
     "japaneseSentence": "おとうとにしゅくだいをてつだってあげました",
     "tokens": [
       { "text": "おとうと", "type": "noun", "meaning": "동생", "order": 0 },
