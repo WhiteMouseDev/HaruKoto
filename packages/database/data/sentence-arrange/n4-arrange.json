@@ -313,17 +313,15 @@
     "order": 19
   },
   {
-    "koreanSentence": "어머니가 케이크를 만들어 주셨습니다",
-    "japaneseSentence": "おかあさんにケーキをつくってもらいました",
+    "koreanSentence": "어머니가 도와주셨습니다",
+    "japaneseSentence": "おかあさんにてつだってもらいました",
     "tokens": [
       { "text": "おかあさん", "type": "noun", "meaning": "어머니", "order": 0 },
       { "text": "に", "type": "particle", "meaning": "에게", "order": 1 },
-      { "text": "ケーキ", "type": "noun", "meaning": "케이크", "order": 2 },
-      { "text": "を", "type": "particle", "meaning": "을/를", "order": 3 },
-      { "text": "つくって", "type": "verb", "meaning": "만들어", "order": 4 },
-      { "text": "もらいました", "type": "verb", "meaning": "받았습니다", "order": 5 }
+      { "text": "てつだって", "type": "verb", "meaning": "도와", "order": 2 },
+      { "text": "もらいました", "type": "verb", "meaning": "받았습니다", "order": 3 }
     ],
-    "explanation": "~てもらう는 '~해 받다'로 다른 사람의 행위에 대한 감사를 나타냅니다.",
+    "explanation": "~てもらう는 다른 사람이 나를 위해 어떤 일을 해 주었다는 뜻입니다. に는 그 행동을 해 준 사람을 나타냅니다.",
     "grammarPoint": "~てもらう (수혜)",
     "jlptLevel": "N4",
     "difficulty": 2,
