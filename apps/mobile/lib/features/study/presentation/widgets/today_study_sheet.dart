@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/auth/current_account_provider.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/providers/study_clock_provider.dart';
-import '../../../../core/theme/text_theme.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/app_sheet_handle.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
@@ -20,6 +19,8 @@ import 'today_study_distribution_breakdown.dart';
 import 'today_study_goal_picker.dart';
 import 'today_study_progress_summary.dart';
 import 'today_study_start_button.dart';
+
+const _titleGoalOverlap = 5.0;
 
 /// Bottom sheet for "오늘의 학습" — shows smart quiz preview,
 /// distribution breakdown, goal setting, and start button.
@@ -166,7 +167,7 @@ class _TodayStudySheetState extends ConsumerState<TodayStudySheet> {
 
     return _TodayStudySheetLayout(
       title: '오늘의 ${category.label}',
-      children: [
+      content: [
         _TodayStudyGoal(
           jlptLevel: widget.jlptLevel,
           currentGoal: currentGoal,
@@ -179,7 +180,6 @@ class _TodayStudySheetState extends ConsumerState<TodayStudySheet> {
                   )
               : null,
         ),
-        const SizedBox(height: AppSizes.md),
         TodayStudyDistributionBreakdown(
           distribution: data?.sessionDistribution,
           category: widget.category,
@@ -189,81 +189,102 @@ class _TodayStudySheetState extends ConsumerState<TodayStudySheet> {
                   ? '학습 정보를 불러오지 못했어요'
                   : null,
         ),
-        const SizedBox(height: AppSizes.md),
+        const SizedBox(height: AppSizes.sm),
         TodayStudyProgressSummary(
           progress: data?.overallProgress,
           isLoading: loading && data == null,
           jlptLevel: widget.jlptLevel,
           category: widget.category,
         ),
-        const SizedBox(height: AppSizes.md),
-        TodayStudyStartButton(
-          totalCount: totalCount,
-          category: widget.category,
-          label: !accountCurrent
-              ? '닫기'
-              : loading
-                  ? '학습 준비 중'
-                  : error
-                      ? '다시 시도'
-                      : null,
-          onStart: !accountCurrent
-              ? () => Navigator.pop(context)
-              : error
-                  ? () => ref.invalidate(previewProvider)
-                  : isFresh && totalCount > 0 && !_isGoalLoading
-                      ? start
-                      : null,
-        ),
       ],
+      footer: TodayStudyStartButton(
+        totalCount: totalCount,
+        category: widget.category,
+        label: !accountCurrent
+            ? '닫기'
+            : loading
+                ? '학습 준비 중'
+                : error
+                    ? '다시 시도'
+                    : null,
+        onStart: !accountCurrent
+            ? () => Navigator.pop(context)
+            : error
+                ? () => ref.invalidate(previewProvider)
+                : isFresh && totalCount > 0 && !_isGoalLoading
+                    ? start
+                    : null,
+      ),
     );
   }
 }
 
 class _TodayStudySheetLayout extends StatelessWidget {
-  const _TodayStudySheetLayout({required this.title, required this.children});
+  const _TodayStudySheetLayout({
+    required this.title,
+    required this.content,
+    required this.footer,
+  });
 
   final String title;
-  final List<Widget> children;
+  final List<Widget> content;
+  final Widget footer;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        AppSizes.pageHorizontal,
-        AppSizes.pageHorizontal,
-        AppSizes.pageHorizontal,
-        // The branch navigator inherits the tab bar height as bottom padding.
-        AppSizes.lg + MediaQuery.paddingOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const AppSheetHandle.todayStudy(),
-          const SizedBox(height: AppSizes.md),
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontFamily: redesignFontFamily,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-                height: 1.4,
-                color: theme.brightness == Brightness.light
-                    ? AppColors.redesignForeground
-                    : null,
-              ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(
+              AppSizes.pageHorizontal,
+              AppSizes.pageHorizontal,
+              AppSizes.pageHorizontal,
+              0,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const AppSheetHandle.todayStudy(),
+                const SizedBox(height: AppSizes.md - _titleGoalOverlap),
+                // The 48-point goal button can start in the title's bottom
+                // line spacing without shifting the visible title or badge.
+                Transform.translate(
+                  offset: const Offset(0, _titleGoalOverlap),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: HaruTypography.krTitle2.copyWith(
+                        color: theme.brightness == Brightness.light
+                            ? AppColors.redesignForeground
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+                ...content,
+              ],
             ),
           ),
-          const SizedBox(height: AppSizes.xs),
-          ...children,
-        ],
-      ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSizes.pageHorizontal,
+            AppSizes.md,
+            AppSizes.pageHorizontal,
+            // The branch navigator inherits the tab bar height as bottom padding.
+            AppSizes.lg + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: footer,
+        ),
+      ],
     );
   }
 }
@@ -284,70 +305,87 @@ class _TodayStudyGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final labelStyle = theme.textTheme.labelMedium?.copyWith(
-      fontFamily: redesignFontFamily,
-      color: theme.brightness == Brightness.light
-          ? AppColors.redesignMutedForeground
+    final isLight = theme.brightness == Brightness.light;
+    final labelStyle = HaruTypography.krBody3.copyWith(
+      color: isLight
+          ? const Color(0xFF505050)
           : theme.colorScheme.onSurfaceVariant,
     );
-    return Container(
-      constraints: const BoxConstraints(minHeight: AppSizes.buttonHeight),
-      alignment: Alignment.center,
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSizes.xs,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(AppSizes.radiusFull),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSizes.sm, vertical: AppSizes.xs),
-              child: Text(
-                jlptLevel,
-                style: labelStyle?.copyWith(
-                  color: AppColors.sakuraOn,
-                  fontWeight: FontWeight.w700,
-                ),
+    const padding = EdgeInsets.only(top: 6 + _titleGoalOverlap, bottom: 16);
+    final goal = currentGoal;
+    final content = Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSizes.xs,
+      runSpacing: AppSizes.xs,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: isLight
+                ? AppColors.redesignVocabulary
+                : theme.colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.sm, vertical: 2),
+            child: Text(
+              jlptLevel,
+              style: labelStyle.copyWith(
+                color: isLight ? Colors.white : AppColors.sakuraOn,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+                letterSpacing: -0.3,
               ),
             ),
           ),
-          if (isLoading)
-            Semantics(
-              label: '하루 목표를 불러오는 중',
-              child: const AppSkeletonBlock(width: 76, height: 12),
-            )
-          else if (currentGoal case final goal?)
-            TextButton(
-              onPressed: onGoalTap,
-              style: TextButton.styleFrom(
-                foregroundColor: labelStyle?.color,
-                splashFactory: NoSplash.splashFactory,
-                tapTargetSize: MaterialTapTargetSize.padded,
-                minimumSize: const Size(0, AppSizes.buttonHeight),
-                padding: const EdgeInsets.symmetric(horizontal: AppSizes.xs),
-              ).copyWith(
-                overlayColor: HaruButtonStyles.pressOverlay(
-                  theme.colorScheme.onSurface,
-                ),
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSizes.xs,
-                children: [
-                  Text('하루 목표 $goal개',
-                      textAlign: TextAlign.center, style: labelStyle),
-                  if (onGoalTap != null)
-                    const Icon(LucideIcons.pencil, size: 12),
-                ],
-              ),
+        ),
+        if (isLoading)
+          Semantics(
+            label: '하루 목표를 불러오는 중',
+            child: const AppSkeletonBlock(width: 76, height: 12),
+          )
+        else if (goal != null)
+          Text('하루 목표 $goal개', textAlign: TextAlign.center, style: labelStyle),
+        if (onGoalTap != null)
+          Image.asset(
+            'assets/icons/figma-home-edit.png',
+            width: AppSizes.iconSm,
+            color: isLight ? null : labelStyle.color,
+            excludeFromSemantics: true,
+          ),
+      ],
+    );
+    if (onGoalTap != null) {
+      return Center(
+        child: TextButton(
+          onPressed: onGoalTap,
+          style: TextButton.styleFrom(
+            foregroundColor: labelStyle.color,
+            splashFactory: NoSplash.splashFactory,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: VisualDensity.standard,
+            minimumSize: const Size(
+              AppSizes.buttonHeight,
+              AppSizes.buttonHeight,
             ),
-        ],
-      ),
+            padding: padding.add(AppSizes.pageHorizontalEdge),
+          ).copyWith(
+            overlayColor: HaruButtonStyles.pressOverlay(
+              theme.colorScheme.onSurface,
+            ),
+          ),
+          child: content,
+        ),
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSizes.buttonHeight),
+      padding: padding.add(AppSizes.pageHorizontalEdge),
+      alignment: Alignment.center,
+      child: content,
     );
   }
 }
