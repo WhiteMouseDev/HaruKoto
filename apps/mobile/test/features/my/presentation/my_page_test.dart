@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/constants/colors.dart';
+import 'package:harukoto_mobile/core/constants/sizes.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/my/data/models/profile_detail_model.dart';
 import 'package:harukoto_mobile/features/my/data/my_repository.dart';
@@ -133,6 +134,44 @@ void main() {
       expect(repository.updatedProfiles, [
         {'nickname': '새하루'},
       ]);
+    });
+
+    testWidgets('nickname editor clears both home indicator and keyboard',
+        (tester) async {
+      const bottomInset = 34.0;
+      const keyboardInset = 280.0;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: bottomInset);
+      tester.view.viewPadding = const FakeViewPadding(bottom: bottomInset);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(await _buildMyPage(_FakeMyRepository()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('닉네임 변경'));
+      await tester.pumpAndSettle();
+
+      final save = find.widgetWithText(ElevatedButton, '저장');
+      expect(
+        tester.view.physicalSize.height - tester.getBottomLeft(save).dy,
+        closeTo(AppSizes.lg + bottomInset, 0.1),
+      );
+
+      await tester.tap(find.byType(TextField));
+      tester.view.padding = const FakeViewPadding();
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboardInset);
+      await tester.pumpAndSettle();
+
+      expect(save.hitTestable(), findsOneWidget);
+      expect(
+        tester.view.physicalSize.height - tester.getBottomLeft(save).dy,
+        closeTo(AppSizes.lg + keyboardInset, 0.1),
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('nickname editor does not apply after switching accounts',

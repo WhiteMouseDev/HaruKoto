@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/constants/sizes.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/core/providers/user_preferences_provider.dart';
@@ -14,6 +15,7 @@ import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/smart_preview_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
+import 'package:harukoto_mobile/features/study/presentation/study_entry_flow.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_sheet.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_start_button.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
@@ -21,6 +23,62 @@ import 'package:harukoto_mobile/shared/widgets/app_sheet_handle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  for (final bottomInset in [0.0, 34.0]) {
+    testWidgets(
+        'nested today study sheet clears the tab bar with $bottomInset '
+        'bottom inset', (tester) async {
+      const tabBar = ValueKey('study-shell-tab-bar');
+      tester.view.padding = FakeViewPadding(bottom: bottomInset);
+      addTearDown(tester.view.resetPadding);
+      final container = await _pumpSheet(
+        tester,
+        _Scenario(),
+        viewport: const Size(320, 700),
+        textScale: 1.5,
+        home: Scaffold(
+          extendBody: true,
+          bottomNavigationBar: const SafeArea(
+            key: tabBar,
+            top: false,
+            child: SizedBox(height: 56),
+          ),
+          body: Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => showTodayStudySheetModal(
+                      context,
+                      jlptLevel: 'N5',
+                      category: 'VOCABULARY',
+                    ),
+                    child: const Text('오늘 학습 열기'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      try {
+        await tester.tap(find.text('오늘 학습 열기'));
+        await tester.pumpAndSettle();
+
+        final startButton = find.byType(TodayStudyStartButton);
+        expect(startButton.hitTestable(), findsOneWidget);
+        final tabBarTop = tester.getTopLeft(find.byKey(tabBar)).dy;
+        expect(
+          tabBarTop - tester.getBottomLeft(startButton).dy,
+          closeTo(AppSizes.lg, 0.1),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        container.dispose();
+      }
+    });
+  }
+
   for (final brightness in Brightness.values) {
     testWidgets(
         'today sheet uses the approved handle and progress in $brightness',
@@ -353,6 +411,7 @@ Future<ProviderContainer> _pumpSheet(
   Size viewport = const Size(390, 900),
   double textScale = 1,
   Brightness brightness = Brightness.light,
+  Widget? home,
 }) async {
   tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
@@ -377,12 +436,13 @@ Future<ProviderContainer> _pumpSheet(
             .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: Scaffold(
-        body: Align(
-          alignment: Alignment.bottomCenter,
-          child: TodayStudySheet(jlptLevel: 'N5', category: category),
-        ),
-      ),
+      home: home ??
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: TodayStudySheet(jlptLevel: 'N5', category: category),
+            ),
+          ),
     ),
   ));
   await tester.pumpAndSettle();

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -236,7 +234,8 @@ class _TodayStudySheetLayout extends StatelessWidget {
         AppSizes.pageHorizontal,
         AppSizes.pageHorizontal,
         AppSizes.pageHorizontal,
-        math.max(AppSizes.lg, MediaQuery.paddingOf(context).bottom),
+        // The branch navigator inherits the tab bar height as bottom padding.
+        AppSizes.lg + MediaQuery.paddingOf(context).bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
