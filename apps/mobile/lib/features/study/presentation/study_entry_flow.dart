@@ -78,6 +78,7 @@ Future<void> showTodayStudySheetModal(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     shape: AppSizes.sheetShape,
     builder: (_) => TodayStudySheet(
       jlptLevel: jlptLevel,

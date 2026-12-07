@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/constants/colors.dart';
 import 'package:harukoto_mobile/core/constants/sizes.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
@@ -16,6 +17,8 @@ import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/smart_preview_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/study_entry_flow.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_distribution_breakdown.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_progress_summary.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_sheet.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/today_study_start_button.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
@@ -23,24 +26,28 @@ import 'package:harukoto_mobile/shared/widgets/app_sheet_handle.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final bottomInset in [0.0, 34.0]) {
+  for (final (bottomInset, tabHeight, viewport, textScale) in [
+    (0.0, 56.0, const Size(320, 700), 1.5),
+    (34.0, 56.0, const Size(320, 700), 1.5),
+    (34.0, 184.0, const Size(402, 874), 3.4),
+  ]) {
     testWidgets(
         'nested today study sheet clears the tab bar with $bottomInset '
-        'bottom inset', (tester) async {
+        'bottom inset and $textScale text scale', (tester) async {
       const tabBar = ValueKey('study-shell-tab-bar');
       tester.view.padding = FakeViewPadding(bottom: bottomInset);
       addTearDown(tester.view.resetPadding);
       final container = await _pumpSheet(
         tester,
         _Scenario(),
-        viewport: const Size(320, 700),
-        textScale: 1.5,
+        viewport: viewport,
+        textScale: textScale,
         home: Scaffold(
           extendBody: true,
-          bottomNavigationBar: const SafeArea(
+          bottomNavigationBar: SafeArea(
             key: tabBar,
             top: false,
-            child: SizedBox(height: 56),
+            child: SizedBox(height: tabHeight),
           ),
           body: Navigator(
             onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -81,10 +88,14 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-        'today sheet uses the approved handle and progress in $brightness',
+        'today sheet uses the approved typography, badge, and spacing in $brightness',
         (tester) async {
-      final container =
-          await _pumpSheet(tester, _Scenario(), brightness: brightness);
+      final container = await _pumpSheet(
+        tester,
+        _Scenario(),
+        viewport: const Size(375, 812),
+        brightness: brightness,
+      );
       try {
         final handle = find.descendant(
           of: find.byType(AppSheetHandle),
@@ -106,6 +117,54 @@ void main() {
               ? const Color(0xFFC9C9CF)
               : colors.onSurface.withValues(alpha: 0.2),
         );
+
+        final title = tester.widget<Text>(find.text('오늘의 단어')).style!;
+        expect(title.fontFamily, 'Pretendard');
+        expect(title.fontSize, 20);
+        expect(title.fontWeight, FontWeight.w600);
+        expect(title.height, 1.4);
+        expect(title.letterSpacing, -0.5);
+
+        final badge = find.text('N5');
+        final badgeStyle = tester.widget<Text>(badge).style!;
+        final badgeDecoration = tester
+            .element(badge)
+            .findAncestorWidgetOfExactType<DecoratedBox>()!
+            .decoration as BoxDecoration;
+        expect(
+            badgeDecoration.color,
+            brightness == Brightness.light
+                ? AppColors.redesignVocabulary
+                : colors.primaryContainer);
+        expect(badgeStyle.color,
+            brightness == Brightness.light ? Colors.white : AppColors.sakuraOn);
+        expect(badgeStyle.fontSize, 12);
+        expect(badgeStyle.fontWeight, FontWeight.w500);
+        expect(badgeStyle.height, 1.4);
+        expect(badgeStyle.letterSpacing, -0.3);
+
+        final breakdown =
+            tester.getRect(find.byType(TodayStudyDistributionBreakdown));
+        final progress = tester.getRect(find.byType(TodayStudyProgressSummary));
+        final start = tester.getRect(find.byType(TodayStudyStartButton));
+        final goalButton = find.ancestor(
+          of: find.text('하루 목표 20개'),
+          matching: find.byType(TextButton),
+        );
+        expect(tester.getSize(goalButton).height, greaterThanOrEqualTo(48));
+        expect(tester.getRect(goalButton).bottom, breakdown.top);
+        expect(breakdown.top - sheet.top, closeTo(110, 1));
+        expect(breakdown.height, 77);
+        expect(progress.top - sheet.top, closeTo(195, 1));
+        expect(progress.top - breakdown.bottom, AppSizes.sm);
+        expect(start.top - sheet.top, closeTo(243, 2));
+        final distributionCount = tester.widget<Text>(find.text('12개'));
+        expect(distributionCount.style!.fontSize, 18);
+        expect(distributionCount.style!.fontWeight, FontWeight.w600);
+        final countSpan = distributionCount.textSpan! as TextSpan;
+        final unit = (countSpan.children!.single as TextSpan).style!;
+        expect(unit.fontSize, 13);
+        expect(unit.fontWeight, FontWeight.w400);
 
         final label = find.text('N5 단어 학습 현황');
         final count = find.text('0 / 100개');
@@ -167,8 +226,12 @@ void main() {
     }
   });
 
-  testWidgets('small sheet scrolls to the live grammar recommendation',
+  testWidgets('small grammar sheet scrolls while keeping its start visible',
       (tester) async {
+    const openLabel = '오늘 문법 열기';
+    const statusBarInset = 24.0;
+    tester.view.padding = const FakeViewPadding(top: statusBarInset);
+    addTearDown(tester.view.resetPadding);
     final scenario = _Scenario()
       ..nextResponse = Future.value(
         _preview(goal: 15, newCount: 2, review: 4, retry: 1),
@@ -179,8 +242,29 @@ void main() {
       category: 'GRAMMAR',
       viewport: const Size(320, 360),
       textScale: 2,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => showTodayStudySheetModal(
+                context,
+                jlptLevel: 'N5',
+                category: 'GRAMMAR',
+              ),
+              child: const Text(openLabel),
+            ),
+          ),
+        ),
+      ),
     );
     try {
+      await tester.tap(find.text(openLabel));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(tester.getTopLeft(sheet).dy, statusBarInset);
+      final startButton = find.text('학습 시작 (7문제)');
+      expect(startButton.hitTestable(), findsOneWidget);
+      final startBounds = tester.getRect(startButton);
       expect(find.text('오늘의 문법'), findsOneWidget);
       expect(find.text('하루 목표 15개'), findsOneWidget);
       expect(find.text('복습할 문법'), findsOneWidget);
@@ -188,9 +272,12 @@ void main() {
       expect(find.text('재도전 문법'), findsOneWidget);
       expect(find.text('1개'), findsOneWidget);
       expect(find.text('N5 문법 학습 현황'), findsOneWidget);
-      await tester.ensureVisible(find.text('학습 시작 (7문제)'));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -160));
       await tester.pumpAndSettle();
-      expect(find.text('학습 시작 (7문제)').hitTestable(), findsOneWidget);
+      expect(startButton.hitTestable(), findsOneWidget);
+      expect(tester.getRect(startButton), startBounds);
+      expect(tester.getTopLeft(sheet).dy, statusBarInset);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox());
