@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
 import '../../data/models/smart_preview_model.dart';
@@ -41,12 +42,14 @@ class TodayStudyDistributionBreakdown extends StatelessWidget {
     final status = statusMessage;
 
     return Container(
+      constraints: const BoxConstraints(minHeight: 77),
+      alignment: Alignment.center,
       padding: const EdgeInsets.all(AppSizes.gap),
       decoration: BoxDecoration(
         color: isLight
             ? AppColors.redesignSurface
             : theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: status == null
           ? counts
@@ -83,16 +86,27 @@ class _DistItem extends StatelessWidget {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
 
-    final countStyle = theme.textTheme.titleMedium?.copyWith(
-      fontFamily: redesignFontFamily,
-      fontWeight: FontWeight.w700,
-      color: color ?? (isLight ? AppColors.redesignForeground : null),
-    );
+    final foreground =
+        isLight ? AppColors.redesignForeground : theme.colorScheme.onSurface;
+
+    Widget countText(int value) => Text.rich(
+          TextSpan(
+            text: '$value',
+            children: [
+              TextSpan(
+                text: '개',
+                style: HaruTypography.krBody3.copyWith(color: foreground),
+              ),
+            ],
+          ),
+          textAlign: TextAlign.center,
+          style: HaruTypography.krTitle3.copyWith(color: color ?? foreground),
+        );
     return Expanded(
       child: Column(
         children: [
           if (count case final value?)
-            Text('$value개', textAlign: TextAlign.center, style: countStyle)
+            countText(value)
           else
             Semantics(
               label: '$label 수를 불러오는 중',
@@ -102,20 +116,24 @@ class _DistItem extends StatelessWidget {
                   ExcludeSemantics(
                     child: Opacity(
                       opacity: 0,
-                      child: Text('0개', style: countStyle),
+                      child: countText(0),
                     ),
                   ),
                   const AppSkeletonBlock(width: 28, height: 14),
                 ],
               ),
             ),
-          const SizedBox(height: AppSizes.xs),
+          const SizedBox(height: 2),
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
               fontFamily: redesignFontFamily,
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              height: 1.5,
+              letterSpacing: -0.3,
               color: isLight
-                  ? AppColors.redesignMutedForeground
+                  ? const Color(0xFF767676)
                   : theme.colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
