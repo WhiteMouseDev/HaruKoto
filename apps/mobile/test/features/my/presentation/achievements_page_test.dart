@@ -217,7 +217,8 @@ const _catalog = [
     description: '첫 번째 퀴즈를 완료했어요',
     emoji: 'target',
     achieved: true,
-    achievedAt: '2026-11-24T02:00:00Z',
+    // Midnight in Korea is on the previous UTC calendar day.
+    achievedAt: '2026-11-23T15:00:00Z',
   ),
   AchievementItem(
     type: 'quiz_10',

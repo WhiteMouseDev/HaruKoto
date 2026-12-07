@@ -71,9 +71,9 @@ void main() {
           ),
           onExit: () => exited = true);
       expect(find.text('다시 불러오기'), findsNothing);
-      expect(find.textContaining('이어서 학습하기를 확인해 주세요.'), findsOneWidget);
+      expect(find.textContaining('퀴즈 탭에서 저장된 퀴즈를 확인해 주세요.'), findsOneWidget);
       expect(find.text('이 레벨의 콘텐츠를 준비하고 있어요'), findsNothing);
-      await tester.tap(find.text('학습으로 돌아가기'));
+      await tester.tap(find.text('돌아가기'));
       expect(exited, isTrue);
     });
 
@@ -93,7 +93,7 @@ void main() {
 
       expect(find.text('복습할 문제가 없어요!'), findsOneWidget);
 
-      await tester.tap(find.text('학습으로 돌아가기'));
+      await tester.tap(find.text('돌아가기'));
       await tester.pump();
 
       expect(exited, isTrue);

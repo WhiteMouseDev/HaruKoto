@@ -294,8 +294,8 @@ void main() {
       onSubmitSpecialAnswer: (_, __, ___, {optionId}) {},
     ))));
     expect(find.text('다시 불러오기'), findsNothing);
-    expect(find.textContaining('퀴즈가 준비되었지만'), findsNothing);
-    expect(find.text('학습으로 돌아가기'), findsOneWidget);
+    expect(find.textContaining('퀴즈가 이미 시작됐을 수 있어요.'), findsNothing);
+    expect(find.text('돌아가기'), findsOneWidget);
   });
 
   testWidgets('arrange uses original total after a partial resume',

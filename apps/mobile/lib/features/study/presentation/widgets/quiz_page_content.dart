@@ -23,7 +23,7 @@ class QuizPageContent extends ConsumerWidget {
     required this.onSubmitSpecialAnswer,
     this.onRetryLoad,
     this.bottomNavigationBar,
-    this.exitLabel = '학습으로 돌아가기',
+    this.exitLabel = '돌아가기',
   });
 
   final QuizSessionState session;
@@ -256,8 +256,8 @@ class _QuizLoadErrorState extends StatelessWidget {
                 if (onRetry == null && !permanent) ...[
                   const SizedBox(height: 8),
                   const Text(
-                    '퀴즈가 준비되었지만 화면을 불러오지 못했을 수 있어요. '
-                    '학습으로 돌아가 이어서 학습하기를 확인해 주세요.',
+                    '퀴즈가 이미 시작됐을 수 있어요. '
+                    '퀴즈 탭에서 저장된 퀴즈를 확인해 주세요.',
                     textAlign: TextAlign.center,
                   ),
                 ],

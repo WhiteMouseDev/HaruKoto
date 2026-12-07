@@ -179,6 +179,29 @@ void main() {
     Navigator.of(tester.element(find.byType(QuizPage))).pop();
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+      'a lost start response returns to the saved quiz without retrying',
+      (tester) async {
+    final repository = _ArrangeRepository(loseStartResponse: true);
+    final router = await _pumpShell(tester, repository);
+    await tester.tap(find.byKey(_start));
+    await tester.pumpAndSettle();
+
+    expect(find.text('퀴즈를 불러오지 못했어요'), findsOneWidget);
+    expect(find.textContaining('퀴즈 탭에서 저장된 퀴즈를 확인해 주세요.'), findsOneWidget);
+    expect(find.text('다시 불러오기'), findsNothing);
+    expect(repository.startCalls, 1);
+
+    await tester.tap(find.text('돌아가기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(QuizPage), findsNothing);
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/practice');
+    expect(find.byKey(const ValueKey('saved-quiz-arrange-session')),
+        findsOneWidget);
+    expect(repository.startCalls, 1);
+  });
 }
 
 Future<GoRouter> _pumpShell(
@@ -236,7 +259,10 @@ Future<GoRouter> _pumpShell(
 }
 
 class _ArrangeRepository extends Fake implements StudyRepository {
-  _ArrangeRepository({this.hasSavedQuiz = false});
+  _ArrangeRepository({
+    this.hasSavedQuiz = false,
+    this.loseStartResponse = false,
+  });
 
   static const _questions = [
     QuizQuestionModel(
@@ -265,6 +291,8 @@ class _ArrangeRepository extends Fake implements StudyRepository {
   final writes = <String>[];
   final _saved = <String>{};
   final resumes = <String>[];
+  final bool loseStartResponse;
+  int startCalls = 0;
   bool hasSavedQuiz;
 
   @override
@@ -276,6 +304,11 @@ class _ArrangeRepository extends Fake implements StudyRepository {
     String? mode,
     String? stageId,
   }) async {
+    startCalls++;
+    if (loseStartResponse) {
+      hasSavedQuiz = true;
+      throw TimeoutException('The started session response was lost');
+    }
     if (quizType != 'SENTENCE_ARRANGE') {
       return (
         sessionId: 'standard-session',
