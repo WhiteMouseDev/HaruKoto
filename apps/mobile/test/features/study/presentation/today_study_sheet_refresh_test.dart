@@ -290,6 +290,7 @@ void main() {
       (tester) async {
     final scenario = _Scenario();
     final container = await _pumpSheet(tester, scenario);
+    final semantics = tester.ensureSemantics();
     try {
       expect(_start(tester).totalCount, 12);
       await _chooseThirty(tester);
@@ -313,6 +314,42 @@ void main() {
       expect(scenario.previewCalls, 2);
       expect(scenario.saveCalls, 1);
       expect(find.text('하루 목표 30개'), findsOneWidget);
+      await tester.tap(find.text('하루 목표 30개'));
+      await tester.pumpAndSettle();
+      expect(
+          tester.getSemantics(find.text('30개')), isSemantics(isSelected: true));
+      expect(scenario.saveCalls, 1);
+    } finally {
+      semantics.dispose();
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+    }
+  });
+
+  testWidgets('goal picker matches Figma and reserves the bottom safe area',
+      (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    final container = await _pumpSheet(
+      tester,
+      _Scenario(),
+      viewport: const Size(375, 812),
+    );
+    try {
+      await tester.tap(find.text('하루 목표 20개'));
+      await tester.pumpAndSettle();
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      final first = tester.getRect(find.widgetWithText(TextButton, '5개'));
+      final second = tester.getRect(find.widgetWithText(TextButton, '10개'));
+      final save = tester.getRect(find.widgetWithText(FilledButton, '목표 저장'));
+
+      expect(sheet.height, closeTo(411 + 34, 0.1));
+      expect(first.top - sheet.top, closeTo(83, 0.1));
+      expect(first.left - sheet.left, 20);
+      expect(first.size, const Size(335, 48));
+      expect(second.top, first.bottom);
+      expect(save.size, const Size(335, 48));
+      expect(sheet.bottom - save.bottom, 24 + 34);
     } finally {
       await tester.pumpWidget(const SizedBox());
       container.dispose();
@@ -327,7 +364,12 @@ void main() {
     try {
       await tester.tap(find.text('하루 목표 20개'));
       await tester.pumpAndSettle();
-      Navigator.of(tester.element(find.text('단어 하루 목표 설정'))).pop();
+      await tester.tap(find.text('30개'));
+      await tester.pumpAndSettle();
+      expect(find.text('목표 저장'), findsOneWidget);
+      expect(scenario.saveCalls, 0);
+      expect(container.read(userPreferencesProvider).dailyGoal, 20);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(scenario.previewCalls, 1);
       expect(scenario.saveCalls, 0);
@@ -400,28 +442,27 @@ void main() {
     }
   });
   testWidgets(
-      'a fresh server goal remains usable when local preferences are stale',
+      'a fresh non-preset server goal remains selectable and saves no changes',
       (tester) async {
-    final scenario = _Scenario()..goal = 30;
+    final scenario = _Scenario()..goal = 25;
     final container = await _pumpSheet(tester, scenario);
+    final semantics = tester.ensureSemantics();
     try {
       expect(container.read(userPreferencesProvider).dailyGoal, 20);
-      expect(find.text('하루 목표 30개'), findsOneWidget);
-      expect(_start(tester).totalCount, 22);
+      expect(find.text('하루 목표 25개'), findsOneWidget);
+      expect(_start(tester).totalCount, 17);
       expect(_start(tester).onStart, isNotNull);
-      await tester.tap(find.text('하루 목표 30개'));
+      await tester.tap(find.text('하루 목표 25개'));
       await tester.pumpAndSettle();
       expect(
-          tester
-              .widget<ListTile>(find.widgetWithText(ListTile, '30개'))
-              .selected,
-          isTrue);
-      await tester.tap(find.text('30개'));
+          tester.getSemantics(find.text('25개')), isSemantics(isSelected: true));
+      await tester.tap(find.text('목표 저장'));
       await tester.pumpAndSettle();
       expect(scenario.saveCalls, 0);
       expect(scenario.previewCalls, 1);
       expect(_start(tester).onStart, isNotNull);
     } finally {
+      semantics.dispose();
       await tester.pumpWidget(const SizedBox());
       container.dispose();
     }
@@ -487,6 +528,8 @@ Future<void> _chooseThirty(WidgetTester tester, {int currentGoal = 20}) async {
   await tester.tap(find.text('하루 목표 $currentGoal개'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('30개'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('목표 저장'));
   await tester.pump();
   await tester.pump();
 }

@@ -245,6 +245,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('quick-start-edit-goal')));
     await tester.pumpAndSettle();
     expect(find.text('하루 목표 설정'), findsOneWidget);
+    await tester.tap(find.text('30개'));
+    await tester.pumpAndSettle();
     expect(settings.goals, isEmpty);
     Navigator.of(tester.element(find.text('하루 목표 설정'))).pop();
     await tester.pumpAndSettle();
@@ -254,6 +256,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('quick-start-edit-goal')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('30개'));
+    await tester.pumpAndSettle();
+    expect(settings.goals, isEmpty);
+    await tester.tap(find.text('목표 저장'));
     await tester.pumpAndSettle();
     expect(settings.goals, [30]);
     expect(find.text('하루 목표 설정'), findsNothing);
@@ -272,6 +277,9 @@ void main() {
       expect(find.text('${category.label} 하루 목표 설정'), findsOneWidget);
       await tester.tap(find.text('30개'));
       await tester.pumpAndSettle();
+      expect(settings.categoryGoals, hasLength(category.index));
+      await tester.tap(find.text('목표 저장'));
+      await tester.pumpAndSettle();
     }
     expect(settings.goals, isEmpty);
     expect(settings.categoryGoals, [
@@ -279,6 +287,23 @@ void main() {
       (DailyGoalCategory.grammar, 30),
       (DailyGoalCategory.sentence, 30),
     ]);
+  });
+
+  testWidgets('a failed explicit home goal save keeps the previous goal',
+      (tester) async {
+    final settings = _SettingsSpy()..failSave = true;
+    await _pumpCard(tester, settings: settings);
+    await tester.tap(find.byKey(const ValueKey('quick-start-edit-goal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30개'));
+    await tester.pumpAndSettle();
+    expect(settings.goals, isEmpty);
+    await tester.tap(find.text('목표 저장'));
+    await tester.pumpAndSettle();
+
+    expect(settings.goals, [30]);
+    expect(find.text('8 / 20개'), findsOneWidget);
+    expect(find.text('목표 변경에 실패했습니다. 다시 시도해주세요.'), findsOneWidget);
   });
 
   testWidgets('older dashboards never expose shared edits in other categories',
@@ -415,11 +440,15 @@ SmartPreviewModel _preview({int reviewCount = 0}) =>
 class _SettingsSpy extends Fake implements SettingsSyncService {
   final goals = <int>[];
   final categoryGoals = <(DailyGoalCategory, int)>[];
+  bool failSave = false;
 
   @override
   Future<void> updateCategoryDailyGoal(
           DailyGoalCategory category, int value) async =>
       categoryGoals.add((category, value));
   @override
-  Future<void> updateDailyGoal(int value) async => goals.add(value);
+  Future<void> updateDailyGoal(int value) async {
+    goals.add(value);
+    if (failSave) throw StateError('synthetic failed goal save');
+  }
 }
