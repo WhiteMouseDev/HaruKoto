@@ -34,6 +34,18 @@ beforeEach(() => {
 });
 
 describe('STOP precedes session and database access', () => {
+  it.each(['GET', 'POST'])(
+    'isolates password recovery from normal browser auth for %s',
+    async (method) => {
+      const response = await proxy(
+        new NextRequest('http://localhost/auth/reset-password', { method })
+      );
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(mocks.createServerClient).not.toHaveBeenCalled();
+    }
+  );
+
   it.each(STUDY_WRITE_ROUTE_POLICY.filter((rule) => rule.decision === 'pause'))(
     '$method $path returns 503 before auth/DB/provider code',
     async ({ method, path }) => {

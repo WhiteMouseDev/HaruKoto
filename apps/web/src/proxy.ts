@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@harukoto/database';
+import { PASSWORD_RECOVERY_PATH } from '@/lib/password-recovery-path';
 import { STUDY_WRITES_PAUSED } from '@/lib/study-write-stop-policy';
 import {
   STUDY_WRITE_STOP_MESSAGE,
@@ -10,6 +11,11 @@ import {
 } from '@/lib/study-write-stop';
 
 export async function proxy(request: NextRequest) {
+  // Recovery exchanges its token in isolation from any browser login session.
+  if (request.nextUrl.pathname === PASSWORD_RECOVERY_PATH) {
+    return NextResponse.next({ request });
+  }
+
   // Run before auth/session refresh, Prisma or an external provider. A stopped
   // request must never reach its handler, including GET mission auto-claims.
   if (

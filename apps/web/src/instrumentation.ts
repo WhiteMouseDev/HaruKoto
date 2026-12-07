@@ -1,3 +1,5 @@
+import { isPasswordRecoveryRequest } from './lib/password-recovery-path';
+
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     await import('../sentry.server.config');
@@ -17,6 +19,7 @@ export const onRequestError = async (
   },
   context: { routerKind: string; routePath: string; routeType: string; renderSource: string }
 ) => {
+  if (isPasswordRecoveryRequest(request.path)) return;
   const { captureRequestError } = await import('@sentry/nextjs');
   captureRequestError(err, request, context);
 };
