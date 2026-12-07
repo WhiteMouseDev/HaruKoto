@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../core/constants/colors.dart';
+import '../../../core/providers/study_clock_provider.dart';
 import '../../../core/theme/text_theme.dart';
 import '../../../shared/widgets/app_error_retry.dart';
 import '../data/models/achievement_model.dart';
@@ -420,7 +421,8 @@ TextStyle _achievementText(
       height: 1.4,
     );
 
-String _formatDate(DateTime date) {
+String _formatDate(DateTime instant) {
+  final date = studyDateInKorea(instant);
   final month = date.month.toString().padLeft(2, '0');
   final day = date.day.toString().padLeft(2, '0');
   return '${date.year}.$month.$day';

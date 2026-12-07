@@ -260,7 +260,7 @@ class _QuizPageState extends ConsumerState<QuizPage>
         unawaited(_requestPop());
       },
       onExit: () => Navigator.of(context).pop(),
-      exitLabel: widget.sourceSessionId != null ? '결과로 돌아가기' : '학습으로 돌아가기',
+      exitLabel: widget.sourceSessionId != null ? '결과로 돌아가기' : '돌아가기',
       // Starting a new quiz is not idempotent: a lost start response must not
       // automatically complete that session and create another on retry.
       onRetryLoad:
