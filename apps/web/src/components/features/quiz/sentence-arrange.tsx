@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CircleCheck, CircleX, Flame, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { sameTokenOrder } from '@/lib/sentence-arrange-orders';
 import { shuffleArray } from '@/lib/shuffle';
 import { playSound } from '@/lib/sounds';
 
@@ -20,6 +21,7 @@ type SentenceArrangeQuestion = {
   koreanSentence: string;
   japaneseSentence: string;
   tokens: SentenceToken[];
+  alternateTokenOrders?: string[][];
   explanation: string;
   grammarPoint?: string | null;
 };
@@ -49,6 +51,12 @@ const TOKEN_COLORS: Record<SentenceToken['type'], string> = {
   copula: 'border-l-gray-400',
 };
 
+function initialTokenBank(question: SentenceArrangeQuestion): SentenceToken[] {
+  return question.alternateTokenOrders
+    ? [...question.tokens]
+    : shuffleArray(question.tokens);
+}
+
 export function SentenceArrangeQuiz({
   questions,
   onAnswer,
@@ -57,7 +65,7 @@ export function SentenceArrangeQuiz({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [placed, setPlaced] = useState<SentenceToken[]>([]);
   const [available, setAvailable] = useState<SentenceToken[]>(() =>
-    shuffleArray([...questions[0].tokens])
+    initialTokenBank(questions[0])
   );
   const [answerState, setAnswerState] = useState<AnswerState>('idle');
   const [results, setResults] = useState<
@@ -92,7 +100,13 @@ export function SentenceArrangeQuiz({
     if (answerState !== 'idle' || !question) return;
     if (placed.length !== question.tokens.length) return;
 
-    const isCorrect = placed.every((token, i) => token.order === i);
+    const selectedOrder = placed.map((token) => token.text);
+    const isCorrect =
+      placed.every((token, i) => token.order === i) ||
+      (new Set(placed.map((token) => token.order)).size === placed.length &&
+        question.alternateTokenOrders?.some((order) =>
+          sameTokenOrder(selectedOrder, order)
+        ) === true);
     playSound(isCorrect ? 'correct' : 'incorrect');
     setAnswerState(isCorrect ? 'correct' : 'incorrect');
     setStreak((prev) => (isCorrect ? prev + 1 : 0));
@@ -119,7 +133,7 @@ export function SentenceArrangeQuiz({
     const nextQuestion = questions[nextIndex];
     setCurrentIndex(nextIndex);
     setPlaced([]);
-    setAvailable(shuffleArray([...nextQuestion.tokens]));
+    setAvailable(initialTokenBank(nextQuestion));
     setAnswerState('idle');
   }
 
@@ -127,6 +141,10 @@ export function SentenceArrangeQuiz({
 
   const allPlaced = placed.length === question.tokens.length;
   const correctSentence = question.japaneseSentence;
+  const feedbackSentence =
+    answerState === 'correct' && !placed.every((token, i) => token.order === i)
+      ? placed.map((token) => token.text).join('')
+      : correctSentence;
 
   return (
     <div className="flex min-h-[calc(100dvh-5rem)] flex-col">
@@ -238,7 +256,7 @@ export function SentenceArrangeQuiz({
                   : 'text-muted-foreground'
               )}
             >
-              {correctSentence}{' '}
+              {feedbackSentence}{' '}
               {answerState === 'correct' && <Check className="inline size-4" />}
             </motion.p>
           )}

@@ -6,11 +6,12 @@ from uuid import UUID
 from pydantic import Field
 
 from app.models.enums import JlptLevel, QuizType
-from app.schemas.common import CamelModel
+from app.schemas.common import CamelModel, omit_schema_default
 
 
 class QuizResumeRequest(CamelModel):
     session_id: UUID
+    supports_alternate_token_orders: bool = Field(default=False, strict=True, json_schema_extra=omit_schema_default)
 
 
 class QuizWrongReviewRequest(CamelModel):
@@ -65,6 +66,9 @@ class QuizQuestion(CamelModel):
     correct_option_id: str | None = None
     # Sentence arrange fields
     tokens: list[str] | None = None
+    alternate_token_orders: list[list[str]] | None = Field(
+        default=None, exclude_if=lambda value: value is None, json_schema_extra=omit_schema_default
+    )
     distractors: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     japanese_sentence: str | None = None
     explanation: str | None = None
@@ -91,6 +95,7 @@ class QuizStartRequest(CamelModel):
     count: int = 10
     mode: str = "normal"
     stage_id: UUID | None = None
+    supports_alternate_token_orders: bool = Field(default=False, strict=True, json_schema_extra=omit_schema_default)
 
 
 class QuizStartResponse(CamelModel):

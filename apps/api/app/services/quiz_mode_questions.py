@@ -16,6 +16,7 @@ from app.models import (
     Vocabulary,
 )
 from app.models.enums import PartOfSpeech, ReviewStatus
+from app.services.quiz_alternate_token_orders import n4_alternate_token_orders
 from app.services.quiz_question_builder import (
     QuestionPayload,
     build_cloze_question,
@@ -49,6 +50,7 @@ async def load_sentence_arrange_questions(
     jlpt_level: str,
     count: int,
     stage_content_ids: list[uuid.UUID],
+    supports_alternate_token_orders: bool = False,
 ) -> list[QuestionPayload]:
     query = select(SentenceArrangeQuestion).where(SentenceArrangeQuestion.jlpt_level == jlpt_level)
     if stage_content_ids:
@@ -73,7 +75,18 @@ async def load_sentence_arrange_questions(
         .limit(50)
     )
     distractor_candidates = [(candidate_word, readings) for candidate_word, readings in pool.all()]
-    return [build_sentence_arrange_question(item, distractor_candidates) for item in items]
+    questions = [build_sentence_arrange_question(item, distractor_candidates) for item in items]
+    if supports_alternate_token_orders and jlpt_level == "N4":
+        for item, question in zip(items, questions, strict=True):
+            alternate_orders = n4_alternate_token_orders(
+                order=item.order,
+                korean_sentence=item.korean_sentence,
+                japanese_sentence=item.japanese_sentence,
+                tokens=question["tokens"],
+            )
+            if alternate_orders is not None:
+                question["alternateTokenOrders"] = alternate_orders
+    return questions
 
 
 async def load_review_questions(

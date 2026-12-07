@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
@@ -65,7 +66,11 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
   }
 
   void _selectToken(int slot) {
-    if (_flow.answered || _answerIsFull || _selectedSlots.contains(slot)) {
+    if (_flow.answered ||
+        _answerIsFull ||
+        slot < 0 ||
+        slot >= _choices.length ||
+        _selectedSlots.contains(slot)) {
       return;
     }
     setState(() => _selectedSlots.add(slot));
@@ -78,11 +83,25 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
 
   void _checkAnswer() {
     if (_flow.answered || _selectedSlots.isEmpty) return;
-    final isCorrect = _selectedSlots.length == _tokens.length &&
-        _selectedSlots.every((slot) => slot < _tokens.length) &&
-        _selectedSlots.map((slot) => _choices[slot]).join() == _tokens.join();
+    final isCorrect = _matchesAcceptedOrder();
     setState(() => _flow.answer(isCorrect: isCorrect));
     widget.onAnswer(_question.questionId, isCorrect);
+  }
+
+  bool _matchesAcceptedOrder() {
+    final tokens = _tokens;
+    if (_selectedSlots.length != tokens.length ||
+        _selectedSlots.toSet().length != tokens.length ||
+        _selectedSlots.any((slot) => slot < 0 || slot >= tokens.length)) {
+      return false;
+    }
+
+    final selected = _selectedSlots.map((slot) => tokens[slot]).toList();
+    final alternates = _question.alternateTokenOrders;
+    if (alternates.isEmpty) return selected.join() == tokens.join();
+
+    return listEquals(selected, tokens) ||
+        alternates.any((order) => listEquals(selected, order));
   }
 
   void _next() {

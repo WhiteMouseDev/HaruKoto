@@ -152,6 +152,7 @@ class ApiStudyRepository implements StudyRepository {
         'jlptLevel': jlptLevel,
         'count': count,
         if (mode != null) 'mode': mode,
+        if (mode == 'arrange') 'supportsAlternateTokenOrders': true,
         if (stageId != null) 'stageId': stageId,
       },
     );
@@ -179,7 +180,10 @@ class ApiStudyRepository implements StudyRepository {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/quiz/resume',
-        data: {'sessionId': sessionId},
+        data: {
+          'sessionId': sessionId,
+          'supportsAlternateTokenOrders': true,
+        },
       );
       final data = response.data!;
       return (

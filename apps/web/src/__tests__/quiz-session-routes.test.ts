@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as resume } from '@/app/api/v1/quiz/resume/route';
+import { POST as start } from '@/app/api/v1/quiz/start/route';
 import { POST as answer } from '@/app/api/v1/quiz/answer/route';
 import { POST as complete } from '@/app/api/v1/quiz/complete/route';
 import {
+  QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
   QUIZ_SNAPSHOT_INVALID_MESSAGE,
   QUIZ_WEB_UNSUPPORTED_MESSAGE,
 } from '@/lib/quiz-session-snapshot';
@@ -17,7 +19,8 @@ const mocks = vi.hoisted(() => {
     getUser: vi.fn(),
     tx,
     prisma: {
-      quizSession: { findUnique: vi.fn(), update: vi.fn(), count: vi.fn() },
+      quizSession: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), count: vi.fn() },
+      sentenceArrangeQuestion: { findMany: vi.fn() },
       quizAnswer: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
       vocabulary: { findMany: vi.fn() },
       grammar: { findMany: vi.fn() },
@@ -34,7 +37,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: mocks.getUser } }),
 }));
-vi.mock('@harukoto/database', () => ({ prisma: mocks.prisma }));
+vi.mock('@harukoto/database', () => ({
+  prisma: mocks.prisma,
+  n4AlternateTokenOrders: [reviewedOrder],
+}));
 vi.mock('@/lib/gamification', () => ({
   calculateLevel: () => ({ level: 1, currentXp: 10, xpForNext: 100 }),
   updateStreak: () => ({ streakCount: 1, longestStreak: 1 }),
@@ -47,6 +53,29 @@ const questionId = '10000000-0000-4000-8000-000000000003';
 const otherId = '10000000-0000-4000-8000-000000000004';
 const thirdId = '10000000-0000-4000-8000-000000000005';
 const pairId = '10000000-0000-4000-8000-000000000006';
+const reviewedOrder = vi.hoisted(() => ({
+  order: 21,
+  koreanSentence: '친구에게 길을 가르쳐 주었습니다',
+  japaneseSentence: 'ともだちにみちをおしえてあげました',
+  tokens: ['ともだち', 'に', 'みち', 'を', 'おしえて', 'あげました'],
+  alternateTokenOrders: [
+    ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
+  ],
+}));
+const arrangeRecord = () => ({
+  id: questionId,
+  jlptLevel: 'N4',
+  order: reviewedOrder.order,
+  koreanSentence: reviewedOrder.koreanSentence,
+  japaneseSentence: reviewedOrder.japaneseSentence,
+  explanation: '설명',
+  tokens: reviewedOrder.tokens.map((text, order) => ({
+    text,
+    order,
+    type: 'noun',
+    meaning: '',
+  })),
+});
 const nativeQuestion = (id = questionId) => ({
   questionId: id,
   questionText: '映画',
@@ -97,6 +126,7 @@ const answerBody = (
   timeSpentSeconds: 2,
 });
 const writes = () => [
+  mocks.prisma.quizSession.create,
   mocks.prisma.quizSession.update,
   mocks.prisma.quizAnswer.create,
   mocks.prisma.userVocabProgress.upsert,
@@ -318,6 +348,101 @@ describe('native web resume', () => {
     expect((await resume(request({ sessionId }))).status).toBe(400);
     noWrites();
   });
+});
+
+describe('reviewed N4 sentence order snapshot', () => {
+  const startRequest = (params: Record<string, unknown> = {}) =>
+    request({
+      quizType: 'SENTENCE_ARRANGE',
+      jlptLevel: 'N4',
+      mode: 'arrange',
+      ...params,
+    });
+
+  it('stores reviewed orders and the token bank, and requires capability to resume without changing saved answers', async () => {
+    mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([
+      arrangeRecord(),
+    ]);
+    mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
+    const started = await start(
+      startRequest({ supportsAlternateTokenOrders: true })
+    );
+    expect(started.status).toBe(200);
+    const { questions } = await started.json();
+    expect(questions[0].alternateTokenOrders).toEqual(
+      reviewedOrder.alternateTokenOrders
+    );
+    expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ questionsData: questions }),
+    });
+
+    const stored = {
+      ...nativeSession(),
+      quizType: 'SENTENCE_ARRANGE',
+      totalQuestions: 2,
+      questionsData: [
+        questions[0],
+        { ...questions[0], questionId: otherId, correctOptionId: otherId },
+      ],
+      answers: [{ questionId: otherId, isCorrect: true }],
+    };
+    const before = JSON.stringify(stored);
+    mocks.prisma.quizSession.findUnique.mockResolvedValue(stored);
+    writes().forEach((write) => write.mockClear());
+    const incompatible = await resume(
+      request({ sessionId, supportsAlternateTokenOrders: 'true' })
+    );
+    expect(incompatible.status).toBe(409);
+    expect(await incompatible.json()).toEqual({
+      error: QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
+    });
+    const resumed = await resume(
+      request({ sessionId, supportsAlternateTokenOrders: true })
+    );
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toMatchObject({
+      questions: stored.questionsData,
+      answeredQuestionIds: [otherId],
+      correctCount: 1,
+    });
+    expect(JSON.stringify(stored)).toBe(before);
+    noWrites();
+  });
+
+  it.each([
+    ['old client', { quizType: 'VOCABULARY' }, arrangeRecord()],
+    [
+      'inconsistent quiz type',
+      { supportsAlternateTokenOrders: true, quizType: 'GRAMMAR' },
+      arrangeRecord(),
+    ],
+    [
+      'different level',
+      { supportsAlternateTokenOrders: true, jlptLevel: 'N5' },
+      { ...arrangeRecord(), jlptLevel: 'N5' },
+    ],
+    [
+      'changed sentence',
+      { supportsAlternateTokenOrders: true },
+      { ...arrangeRecord(), japaneseSentence: '別の文。' },
+    ],
+    [
+      'changed canonical order',
+      { supportsAlternateTokenOrders: true },
+      { ...arrangeRecord(), tokens: [...arrangeRecord().tokens].reverse() },
+    ],
+  ])(
+    'keeps the legacy question representation for %s',
+    async (_, params, record) => {
+      mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([record]);
+      mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
+      const response = await start(startRequest(params));
+      expect(response.status).toBe(200);
+      const { questions } = await response.json();
+      expect(questions[0]).not.toHaveProperty('alternateTokenOrders');
+      expect(questions[0].tokens).toEqual(record.tokens);
+    }
+  );
 });
 
 describe('native web answers', () => {

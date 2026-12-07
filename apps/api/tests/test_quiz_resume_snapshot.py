@@ -89,6 +89,27 @@ def test_arrange_resume_rejects_invalid_distractor_banks(bank):
     assert result.status == "invalid_snapshot"
 
 
+@pytest.mark.parametrize(
+    "alternatives",
+    [
+        None,
+        [],
+        [["私", "は", "学生0", "です", "です"]],
+        [["学生0", "です", "私", 1]],
+        [["です", "私", "は", "学生1"]],
+        [["私", "は", "学生0", "です"]],
+        [["学生0", "です", "私", "は"], ["学生0", "です", "私", "は"]],
+    ],
+)
+def test_arrange_resume_rejects_invalid_alternate_orders(alternatives):
+    questions = arrange_questions(1)
+    questions[0]["alternateTokenOrders"] = alternatives
+
+    result = decode_quiz_resume_snapshot(questions, total_questions=1, quiz_type="SENTENCE_ARRANGE")
+
+    assert result.status == "invalid_snapshot"
+
+
 def test_legacy_sentence_matching_is_unavailable_instead_of_fabricating_missing_japanese():
     question = {
         "id": str(uuid.uuid4()),

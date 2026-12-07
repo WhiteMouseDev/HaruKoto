@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import type { QuizQuestion } from '@/hooks/use-quiz';
+import { validAlternateTokenOrders } from '@/lib/sentence-arrange-orders';
 
 export const QUIZ_WEB_UNSUPPORTED_MESSAGE =
   '이 퀴즈는 앱에서 이어서 학습해 주세요. 저장된 학습 기록은 유지됩니다.';
 export const QUIZ_SNAPSHOT_INVALID_MESSAGE =
   '퀴즈의 저장 정보를 안전하게 불러올 수 없어요. 저장된 학습 기록은 유지됩니다.';
+export const QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE =
+  '이 퀴즈를 이어서 풀려면 페이지를 새로고침해 주세요. 저장된 답안은 유지됩니다.';
 
 export class QuizSnapshotError extends Error {
   constructor(readonly reason: 'unsupported' | 'invalid') {
@@ -69,6 +72,7 @@ const webQuestionSchema = z
     koreanSentence: text.optional(),
     japaneseSentence: text.optional(),
     tokens: z.array(tokenSchema).optional(),
+    alternateTokenOrders: z.array(z.array(text).nonempty()).nonempty().optional(),
     prompt: text.optional(),
     answer: text.optional(),
     distractors: z.array(text).optional(),
@@ -214,6 +218,19 @@ export function decodeWebQuizSnapshot(
       question.answer !== undefined
     )
       invalid();
+    if (question.alternateTokenOrders !== undefined) {
+      if (
+        mode !== 'arrange' ||
+        quizType !== 'SENTENCE_ARRANGE' ||
+        !question.tokens
+      )
+        invalid();
+      const canonical = [...question.tokens]
+        .sort((a, b) => a.order - b.order)
+        .map((token) => token.text);
+      if (!validAlternateTokenOrders(canonical, question.alternateTokenOrders))
+        invalid();
+    }
     detectedModes.push(mode);
     questions.push({
       ...question,

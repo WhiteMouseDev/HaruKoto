@@ -7,6 +7,7 @@ import {
 } from '@/lib/quiz-content-availability';
 import {
   decodeWebQuizSnapshot,
+  QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
   QuizSnapshotError,
   restoreWebQuizProgress,
 } from '@/lib/quiz-session-snapshot';
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 });
     }
 
-    const { sessionId } = await request.json();
+    const { sessionId, supportsAlternateTokenOrders } = await request.json();
     if (!sessionId) {
       return NextResponse.json(
         { error: 'sessionId is required' },
@@ -50,6 +51,17 @@ export async function POST(request: Request) {
       session.totalQuestions,
       session.quizType
     );
+    if (
+      supportsAlternateTokenOrders !== true &&
+      snapshot.questions.some(
+        (question) => question.alternateTokenOrders !== undefined
+      )
+    ) {
+      return NextResponse.json(
+        { error: QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE },
+        { status: 409 }
+      );
+    }
     // Old rows can contain repeated submissions. Read the first saved answer
     // for each original question without changing or regrading those records.
     const firstAnswers = new Map<string, (typeof session.answers)[number]>();

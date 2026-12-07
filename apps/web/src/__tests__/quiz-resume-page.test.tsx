@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import QuizPage from '@/app/(app)/study/quiz/page';
-import { QUIZ_WEB_UNSUPPORTED_MESSAGE } from '@/lib/quiz-session-snapshot';
+import { QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE, QUIZ_WEB_UNSUPPORTED_MESSAGE } from '@/lib/quiz-session-snapshot';
 
 const mocks = vi.hoisted(() => ({
   resume: vi.fn(),
@@ -76,22 +76,114 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('web resume UI', () => {
-  it('shows the app guidance without an automatic start, answer, completion or permanent-error retry', async () => {
-    mocks.resume.mockRejectedValue(new Error(QUIZ_WEB_UNSUPPORTED_MESSAGE));
-    render(<QuizPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      QUIZ_WEB_UNSUPPORTED_MESSAGE
-    );
-    expect(
-      screen.queryByRole('button', { name: '다시 시도' })
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '학습으로 돌아가기' }));
-    expect(mocks.push).toHaveBeenCalledWith('/study');
-    expect(mocks.resume).toHaveBeenCalledTimes(1);
-    expect(mocks.start).not.toHaveBeenCalled();
-    expect(mocks.answer).not.toHaveBeenCalled();
-    expect(mocks.complete).not.toHaveBeenCalled();
-  });
+  it.each([
+    QUIZ_WEB_UNSUPPORTED_MESSAGE,
+    QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
+  ])(
+    'shows incompatibility guidance without starting or writing a quiz: %s',
+    async (message) => {
+      mocks.resume.mockRejectedValue(new Error(message));
+      render(<QuizPage />);
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(
+        screen.queryByRole('button', { name: '다시 시도' })
+      ).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', { name: '학습으로 돌아가기' })
+      );
+      expect(mocks.push).toHaveBeenCalledWith('/study');
+      expect(mocks.resume).toHaveBeenCalledTimes(1);
+      expect(mocks.start).not.toHaveBeenCalled();
+      expect(mocks.answer).not.toHaveBeenCalled();
+      expect(mocks.complete).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [
+      'reviewed alternate',
+      ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
+      true,
+    ],
+    [
+      'canonical order',
+      ['ともだち', 'に', 'みち', 'を', 'おしえて', 'あげました'],
+      true,
+    ],
+    [
+      'swapped roles',
+      ['ともだち', 'を', 'みち', 'に', 'おしえて', 'あげました'],
+      false,
+    ],
+  ] as const)(
+    'submits %s using the existing arrange receipt',
+    async (_, picked, isCorrect) => {
+      const canonical = [
+        'ともだち',
+        'に',
+        'みち',
+        'を',
+        'おしえて',
+        'あげました',
+      ];
+      const tokens = canonical
+        .map((text, order) => ({ text, order, type: 'noun', meaning: '' }))
+        .reverse();
+      mocks.answer.mockImplementation(async ({ attemptId }) => ({
+        answerId: attemptId,
+      }));
+      mocks.resume.mockResolvedValue({
+        ...response(),
+        mode: 'arrange',
+        quizType: 'SENTENCE_ARRANGE',
+        questions: [
+          {
+            ...question(),
+            questionText: '친구에게 길을 가르쳐 주었습니다',
+            koreanSentence: '친구에게 길을 가르쳐 주었습니다',
+            japaneseSentence: canonical.join(''),
+            options: [],
+            correctOptionId: firstId,
+            tokens,
+            alternateTokenOrders: [
+              ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
+            ],
+          },
+        ],
+      });
+      render(<QuizPage />);
+      await screen.findByRole('button', { name: canonical[0] });
+      expect(
+        screen
+          .getAllByRole('button')
+          .filter((button) =>
+            tokens.some((token) => token.text === button.textContent)
+          )
+          .map((button) => button.textContent)
+      ).toEqual(tokens.map((token) => token.text));
+      for (const token of picked)
+        fireEvent.click(screen.getByRole('button', { name: token }));
+      fireEvent.click(screen.getByRole('button', { name: '확인하기' }));
+      await waitFor(() =>
+        expect(mocks.answer).toHaveBeenCalledWith(
+          expect.objectContaining({
+            questionId: firstId,
+            questionType: 'SENTENCE_ARRANGE',
+            selectedOptionId: isCorrect ? firstId : 'wrong',
+          })
+        )
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        isCorrect ? '정답이에요!' : '아쉬워요!'
+      );
+      fireEvent.click(screen.getByRole('button', { name: '결과 보기' }));
+      await waitFor(() =>
+        expect(mocks.complete).toHaveBeenCalledWith({
+          sessionId: 'saved-session',
+        })
+      );
+    }
+  );
 
   it('retries only the same saved session after a transient load error', async () => {
     mocks.resume

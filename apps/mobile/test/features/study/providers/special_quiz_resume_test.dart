@@ -42,6 +42,7 @@ void main() {
       expect(request.path, '/quiz/start');
       expect((request.data as Map<String, dynamic>)['quizType'],
           'SENTENCE_ARRANGE');
+      expect(request.data, containsPair('supportsAlternateTokenOrders', true));
     });
   }
   test('VOCABULARY matching uses server mode and canonical pair bindings',
@@ -334,7 +335,7 @@ void main() {
   });
 
   testWidgets(
-    'arrange saves a decoy as wrong and restores the next tile order',
+    'arrange restores tile order and accepts an approved answer after resume',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(375, 812);
@@ -351,13 +352,7 @@ void main() {
           'tokens': ['今日は', '早く', '寝たほうがいいです'],
           'distractors': ['医者', '安心', '相談'],
         },
-        {
-          ..._arrange('a2'),
-          'questionText': '두 번째 문제',
-          'japaneseSentence': '私も私です',
-          'tokens': ['私', 'も', '私', 'です'],
-          'distractors': ['中', '今日', '本'],
-        },
+        _alternateN4('a2'),
       ];
       final payload = <String, dynamic>{
         'sessionId': 'same-session',
@@ -422,10 +417,10 @@ void main() {
 
       await tester.tap(find.text('다음 문제'));
       await tester.pumpAndSettle();
-      expect(find.text('두 번째 문제'), findsOneWidget);
+      expect(find.text('친구에게 길을 가르쳐 주었습니다'), findsOneWidget);
       final nextBank = _arrangeBankOrder();
-      expect(nextBank, hasLength(7));
-      await tester.tap(_arrangeBankTile(4));
+      expect(nextBank, hasLength(9));
+      await tester.tap(_arrangeBankTile(7));
       await tester.pump();
       expect(
         started.requests.where((request) => request.path == '/quiz/answer'),
@@ -440,15 +435,22 @@ void main() {
       addTearDown(resumed.dispose);
       await tester.runAsync(resumed.resume);
       await _pumpArrangePage(tester, resumed);
-      expect(find.text('두 번째 문제'), findsOneWidget);
+      expect(find.text('친구에게 길을 가르쳐 주었습니다'), findsOneWidget);
       expect(_arrangeBankOrder(), nextBank);
       expect(
-        find.byKey(const ValueKey('sentence-arrange-answer-4')),
+        find.byKey(const ValueKey('sentence-arrange-answer-7')),
         findsNothing,
       );
-      expect(resumed.state.currentQuestion!.distractors, ['中', '今日', '本']);
+      expect(resumed.requests.single.data,
+          containsPair('supportsAlternateTokenOrders', true));
+      expect(
+        resumed.state.currentQuestion!.alternateTokenOrders,
+        [
+          ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
+        ],
+      );
 
-      for (final slot in [0, 1, 2, 3]) {
+      for (final slot in [2, 3, 0, 1, 4, 5]) {
         await tester.tap(_arrangeBankTile(slot));
       }
       await tester.pump();
@@ -462,6 +464,7 @@ void main() {
       );
       expect(secondAnswer.data, containsPair('questionId', 'a2'));
       expect(secondAnswer.data, containsPair('selectedOptionId', ''));
+      expect(secondAnswer.data, containsPair('isCorrect', true));
       expect(tester.takeException(), isNull);
     },
   );
@@ -497,6 +500,66 @@ void main() {
           widget is Semantics && widget.properties.value == '올바른 위치'),
       findsNWidgets(2),
     );
+  });
+
+  for (final (description, slots, correct) in [
+    ('canonical order', [0, 1, 2, 3, 4, 5], true),
+    ('unapproved order', [2, 1, 0, 3, 4, 5], false),
+    (
+      'distractor with the same text as an approved tile',
+      [2, 3, 0, 1, 4, 6],
+      false
+    ),
+  ]) {
+    testWidgets('arrange grades $description with reviewed alternates',
+        (tester) async {
+      final answers = <bool>[];
+      final question = QuizQuestionModel.fromJson(_alternateN4('a1'));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SentenceArrangeQuiz(
+            questions: [question],
+            onAnswer: (_, isCorrect) => answers.add(isCorrect),
+            onComplete: () {},
+          ),
+        ),
+      ));
+      for (final slot in slots) {
+        await tester.tap(_arrangeBankTile(slot));
+        await tester.pump();
+      }
+      await tester.tap(find.text('정답 확인'));
+      await tester.pumpAndSettle();
+      expect(answers, [correct]);
+    });
+  }
+
+  testWidgets('arrange with approved orders requires exact token boundaries',
+      (tester) async {
+    final answers = <bool>[];
+    final question = QuizQuestionModel.fromJson({
+      ..._arrange('a1'),
+      'tokens': ['あ', 'ああ', '終'],
+      'alternateTokenOrders': [
+        ['終', 'あ', 'ああ'],
+      ],
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SentenceArrangeQuiz(
+          questions: [question],
+          onAnswer: (_, isCorrect) => answers.add(isCorrect),
+          onComplete: () {},
+        ),
+      ),
+    ));
+    for (final slot in [1, 0, 2]) {
+      await tester.tap(_arrangeBankTile(slot));
+      await tester.pump();
+    }
+    await tester.tap(find.text('정답 확인'));
+    await tester.pumpAndSettle();
+    expect(answers, [false]);
   });
 
   testWidgets(
@@ -689,6 +752,17 @@ Map<String, dynamic> _arrange(String id) => {
       'correctOptionId': '',
       'japaneseSentence': '私は学生です',
       'tokens': ['私', 'は', '学生', 'です'],
+    };
+
+Map<String, dynamic> _alternateN4(String id) => {
+      ..._arrange(id),
+      'questionText': '친구에게 길을 가르쳐 주었습니다',
+      'japaneseSentence': 'ともだちにみちをおしえてあげました',
+      'tokens': ['ともだち', 'に', 'みち', 'を', 'おしえて', 'あげました'],
+      'distractors': ['あげました', '今日', '本'],
+      'alternateTokenOrders': [
+        ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
+      ],
     };
 
 IncompleteSessionModel _incomplete(String? status) => IncompleteSessionModel(

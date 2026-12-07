@@ -4191,6 +4191,8 @@ export interface components {
             correctOptionId?: string | null;
             /** Tokens */
             tokens?: string[] | null;
+            /** Alternatetokenorders */
+            alternateTokenOrders?: string[][] | null;
             /** Distractors */
             distractors?: string[] | null;
             /** Japanesesentence */
@@ -4205,6 +4207,8 @@ export interface components {
              * Format: uuid
              */
             sessionId: string;
+            /** Supportsalternatetokenorders */
+            supportsAlternateTokenOrders?: boolean;
         };
         /** QuizResumeResponse */
         QuizResumeResponse: {
@@ -4241,6 +4245,8 @@ export interface components {
             mode: string;
             /** Stageid */
             stageId?: string | null;
+            /** Supportsalternatetokenorders */
+            supportsAlternateTokenOrders?: boolean;
         };
         /** QuizStartResponse */
         QuizStartResponse: {
