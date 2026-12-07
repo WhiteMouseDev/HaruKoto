@@ -442,7 +442,7 @@ class _CalendarSheetContentState extends ConsumerState<_CalendarSheetContent> {
         AppSizes.pageHorizontal,
         20,
         AppSizes.pageHorizontal,
-        math.max(40, MediaQuery.paddingOf(context).bottom),
+        math.max(40, AppSizes.lg + MediaQuery.paddingOf(context).bottom),
       ),
       children: [
         Center(

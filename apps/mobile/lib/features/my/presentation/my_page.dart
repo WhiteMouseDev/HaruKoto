@@ -330,7 +330,9 @@ class _NicknameSheetState extends State<_NicknameSheet> {
         left: 20,
         right: 20,
         top: 24,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        bottom: AppSizes.lg +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
       ),
       child: SingleChildScrollView(
         child: Column(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/constants/sizes.dart';
 import 'package:harukoto_mobile/core/services/tts_service.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/lesson_dialogue_audio_control.dart';
@@ -308,6 +309,33 @@ void main() {
     expect(translation, findsNothing);
     expect(find.byType(Divider), findsNothing);
     expect(tester.takeException(), isNull);
+    await _dispose(tester, h);
+  });
+
+  testWidgets('dialogue sheet scrolls past the home indicator', (tester) async {
+    const bottomInset = 34.0;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: bottomInset);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    h = TtsHarness();
+    await tester.pumpWidget(_app(Builder(builder: (context) {
+      return TextButton(
+        onPressed: () =>
+            showLessonDialogueSheet(context, _detail, ttsService: h.service),
+        child: const Text('대화 열기'),
+      );
+    })));
+    await tester.tap(find.text('대화 열기'));
+    await tester.pumpAndSettle();
+
+    final dialogue = tester.widget<ListView>(find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(ListView),
+    ));
+    expect(dialogue.padding!.resolve(TextDirection.ltr).bottom,
+        bottomInset + AppSizes.md);
+    await tester.pumpWidget(const SizedBox.shrink());
     await _dispose(tester, h);
   });
 

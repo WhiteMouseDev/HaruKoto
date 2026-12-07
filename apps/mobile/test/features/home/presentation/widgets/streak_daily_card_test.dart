@@ -6,6 +6,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/constants/sizes.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/streak_daily_card.dart';
@@ -100,6 +101,26 @@ void main() {
     } finally {
       semantics.dispose();
     }
+  });
+
+  testWidgets('calendar preserves footer space with the home indicator',
+      (tester) async {
+    const bottomInset = 34.0;
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: bottomInset);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+
+    await _pumpCard(tester, repository: _HistoryRepository());
+    await tester.tap(find.byKey(const ValueKey('streak-calendar-action')));
+    await tester.pumpAndSettle();
+
+    final calendar = tester.widget<ListView>(find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(ListView),
+    ));
+    expect(calendar.padding!.resolve(TextDirection.ltr).bottom,
+        bottomInset + AppSizes.lg);
   });
 
   testWidgets(

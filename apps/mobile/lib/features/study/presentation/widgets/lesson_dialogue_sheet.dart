@@ -29,7 +29,12 @@ Future<void> showLessonDialogueSheet(
         expand: false,
         builder: (context, scrollController) => ListView(
           controller: scrollController,
-          padding: const EdgeInsets.all(AppSizes.md),
+          padding: EdgeInsets.fromLTRB(
+            AppSizes.md,
+            AppSizes.md,
+            AppSizes.md,
+            AppSizes.md + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Center(
               child: Container(
