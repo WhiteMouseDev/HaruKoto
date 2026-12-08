@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/study_repository.dart';
 
 void main() {
@@ -48,6 +49,8 @@ void main() {
     final repository = ApiStudyRepository(dio);
     final session = await repository.startQuiz(
         quizType: 'VOCABULARY', jlptLevel: 'N5', count: 1, mode: 'matching');
+    expect(
+        requests.single.data, isNot(contains('supportsAlternateTokenOrders')));
     final question = session.questions.single;
     expect(question.questionId, 'vocabulary-id');
     expect(question.correctOptionId, 'pair-option-id');
@@ -73,5 +76,36 @@ void main() {
     expect(result.correctCount, 1);
     expect(result.accuracy, 100);
     expect(result.xpEarned, 10);
+  });
+
+  test('arrange ignores malformed alternate orders without losing valid rows',
+      () {
+    final json = {
+      'questionId': 'question',
+      'questionText': '문장 배열',
+      'tokens': ['私', 'も', '私', 'です'],
+    };
+    expect(QuizQuestionModel.fromJson(json).alternateTokenOrders, isEmpty);
+    expect(
+      QuizQuestionModel.fromJson({
+        ...json,
+        'alternateTokenOrders': {'unexpected': true},
+      }).alternateTokenOrders,
+      isEmpty,
+    );
+    final model = QuizQuestionModel.fromJson({
+      ...json,
+      'alternateTokenOrders': [
+        ['私', '私', 'も', 'です'],
+        ['私', 'も', 'も', 'です'],
+        ['私', 'も', '今日', 'です'],
+        ['私', 'も', '私'],
+        ['私', 'も', '私', null],
+        'unexpected',
+      ],
+    });
+    expect(model.alternateTokenOrders, [
+      ['私', '私', 'も', 'です'],
+    ]);
   });
 }

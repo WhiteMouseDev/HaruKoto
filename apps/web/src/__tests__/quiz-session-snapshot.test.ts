@@ -101,6 +101,28 @@ describe('stored web quiz compatibility', () => {
     });
   });
 
+  it('rejects reviewed orders that replace a tile or appear on a multiple-choice question', () => {
+    expect(() =>
+      decodeWebQuizSnapshot(
+        [
+          {
+            ...arrangeQuestion(),
+            alternateTokenOrders: [['映画', 'に', '見ます']],
+          },
+        ],
+        1,
+        'SENTENCE_ARRANGE'
+      )
+    ).toThrow(QUIZ_SNAPSHOT_INVALID_MESSAGE);
+    expect(() =>
+      decodeWebQuizSnapshot(
+        [{ ...webQuestion(), alternateTokenOrders: [['映画']] }],
+        1,
+        'VOCABULARY'
+      )
+    ).toThrow(QUIZ_SNAPSHOT_INVALID_MESSAGE);
+  });
+
   it('keeps native typing answers rather than opening an empty multiple-choice screen', () => {
     const question = {
       ...webQuestion(),

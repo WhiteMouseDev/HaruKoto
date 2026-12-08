@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from app.schemas.quiz import MatchingPair
+from app.services.quiz_alternate_token_orders import valid_alternate_token_orders
 from app.services.quiz_session import build_response_questions
 from app.utils.constants import QUIZ_CONFIG
 
@@ -93,6 +94,8 @@ def _validate_arrange(questions: list[dict[str, Any]]) -> None:
         _require(question.get("type") == "SENTENCE_ARRANGE" and question["options"] == [])
         _require(question.get("correctOptionId") == "" and _text(question.get("japaneseSentence")))
         _require(isinstance(tokens, list) and bool(tokens) and all(_text(token) for token in tokens))
+        if "alternateTokenOrders" in question:
+            _require(valid_alternate_token_orders(cast(list[str], tokens), question["alternateTokenOrders"]))
         bank = question.get("distractors")
         if bank is not None:
             _require(
@@ -163,6 +166,8 @@ def decode_quiz_resume_snapshot(raw: Any, *, total_questions: int, quiz_type: st
         kinds = {_kind(question) for question in questions}
         _require(len(kinds) == 1)
         kind = next(iter(kinds))
+        if kind != "arrange":
+            _require(all("alternateTokenOrders" not in question for question in questions))
         question_types = {question.get("type") for question in questions}
         _require(len(question_types) == 1)
         declared_type = next(iter(question_types))

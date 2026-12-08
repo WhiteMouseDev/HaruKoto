@@ -89,6 +89,8 @@ async def resume_quiz_session(
     )
     if snapshot.status != "available":
         raise QuizQueryServiceError(status_code=409, detail=snapshot_error_message(snapshot.status))
+    if not body.supports_alternate_token_orders and any("alternateTokenOrders" in question for question in snapshot.questions):
+        raise QuizQueryServiceError(status_code=409, detail="이 퀴즈를 이어 풀려면 앱을 최신 버전으로 업데이트해 주세요")
     correct_count = session.correct_count
     if snapshot.mode in {"matching", "arrange"}:
         answered_ids, correct_count = await _load_special_answer_ids(db, session=session, snapshot=snapshot)

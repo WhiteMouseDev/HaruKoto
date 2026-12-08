@@ -384,6 +384,73 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
 
 
 @pytest.mark.asyncio
+async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong_review_sessions):
+    sessions = wrong_review_sessions
+    user_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    canonical = ["ともだち", "に", "みち", "を", "おしえて", "あげました"]
+    alternatives = [["みち", "を", "ともだち", "に", "おしえて", "あげました"]]
+    async with sessions() as db:
+        db.add(User(id=user_id, email=f"{user_id}@example.test", nickname="대체 어순"))
+        db.add(
+            SentenceArrangeQuestion(
+                id=item_id,
+                jlpt_level=JlptLevel.N4,
+                order=21,
+                korean_sentence="친구에게 길을 가르쳐 주었습니다",
+                japanese_sentence="ともだちにみちをおしえてあげました",
+                tokens=[{"text": token} for token in canonical],
+                explanation="어순",
+            )
+        )
+        await db.commit()
+
+    params = {"quizType": "SENTENCE_ARRANGE", "jlptLevel": "N4", "mode": "arrange", "count": 1}
+    capability = {"supportsAlternateTokenOrders": True}
+    async with api(sessions, user_id) as client:
+        legacy = await client.post("/api/v1/quiz/start", json=params)
+        started = await client.post("/api/v1/quiz/start", json=params | capability)
+        assert legacy.status_code == started.status_code == 200
+        legacy_data, initial = legacy.json(), started.json()
+        assert "alternateTokenOrders" not in legacy_data["questions"][0]
+        assert initial["questions"][0]["tokens"] == canonical
+        assert initial["questions"][0]["alternateTokenOrders"] == alternatives
+
+        session_id = uuid.UUID(initial["sessionId"])
+        async with sessions() as db:
+            saved = await db.get(QuizSession, session_id)
+            original_question = deepcopy(saved.questions_data["questions"][0])
+            assert original_question["alternateTokenOrders"] == alternatives
+            await db.execute(
+                update(SentenceArrangeQuestion)
+                .where(SentenceArrangeQuestion.id == item_id)
+                .values(korean_sentence="친구에게 길을 알려 줬습니다")
+            )
+            await db.commit()
+
+        changed = await client.post("/api/v1/quiz/start", json=params | capability)
+        assert changed.status_code == 200
+        assert "alternateTokenOrders" not in changed.json()["questions"][0]
+
+        await answer(sessions, user_id, session_id, original_question, correct=True)
+        before_resume = await snapshot(sessions)
+        blocked = await client.post("/api/v1/quiz/resume", json={"sessionId": str(session_id)})
+        assert blocked.status_code == 409
+        assert blocked.json()["detail"] == "이 퀴즈를 이어 풀려면 앱을 최신 버전으로 업데이트해 주세요"
+
+        resumed = await client.post("/api/v1/quiz/resume", json={"sessionId": str(session_id)} | capability)
+        assert resumed.status_code == 200
+        assert resumed.json()["questions"] == initial["questions"]
+        assert resumed.json()["answeredQuestionIds"] == [str(item_id)]
+        assert resumed.json()["correctCount"] == 1
+
+        legacy_resume = await client.post("/api/v1/quiz/resume", json={"sessionId": legacy_data["sessionId"]})
+        assert legacy_resume.status_code == 200
+        assert legacy_resume.json()["questions"] == legacy_data["questions"]
+        assert await snapshot(sessions) == before_resume
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("category,mode", [("VOCABULARY", "matching"), ("GRAMMAR", "matching"), ("SENTENCE", "arrange")])
 @pytest.mark.parametrize("envelope", [False, True], ids=["array", "stage-envelope"])
 async def test_legacy_special_snapshots_resume_without_backfill_or_review_date_changes(wrong_review_sessions, category, mode, envelope):

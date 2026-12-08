@@ -13253,6 +13253,23 @@
             ],
             "title": "Tokens"
           },
+          "alternateTokenOrders": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternatetokenorders"
+          },
           "distractors": {
             "anyOf": [
               {
@@ -13304,6 +13321,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Sessionid"
+          },
+          "supportsAlternateTokenOrders": {
+            "type": "boolean",
+            "title": "Supportsalternatetokenorders"
           }
         },
         "type": "object",
@@ -13410,6 +13431,10 @@
               }
             ],
             "title": "Stageid"
+          },
+          "supportsAlternateTokenOrders": {
+            "type": "boolean",
+            "title": "Supportsalternatetokenorders"
           }
         },
         "type": "object",

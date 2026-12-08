@@ -10,6 +10,7 @@ import {
 import { queryKeys } from '@/lib/query-keys';
 import { useStudyAnswer } from '@/hooks/use-study-answer';
 import {
+  QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
   QUIZ_SNAPSHOT_INVALID_MESSAGE,
   QUIZ_WEB_UNSUPPORTED_MESSAGE,
 } from '@/lib/quiz-session-snapshot';
@@ -65,6 +66,7 @@ type QuizQuestion = {
     meaning: string;
     order: number;
   }[];
+  alternateTokenOrders?: string[][];
   // Typing fields
   prompt?: string;
   answer?: string;
@@ -188,7 +190,15 @@ export function useStartQuiz() {
     mutationFn: (params) =>
       apiFetch<StartQuizResponse>('/api/v1/quiz/start', {
         method: 'POST',
-        body: JSON.stringify(params),
+        body: JSON.stringify(
+          params.mode === 'arrange'
+            ? {
+                ...params,
+                quizType: 'SENTENCE_ARRANGE',
+                supportsAlternateTokenOrders: true,
+              }
+            : params
+        ),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.quizIncomplete });
@@ -209,11 +219,12 @@ export function useResumeQuiz() {
     mutationFn: (params) =>
       apiFetch<ResumeQuizResponse>('/api/v1/quiz/resume', {
         method: 'POST',
-        body: JSON.stringify(params),
+        body: JSON.stringify({ ...params, supportsAlternateTokenOrders: true }),
       }),
     onError: (error) => {
       toast.error(
         [
+          QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
           QUIZ_WEB_UNSUPPORTED_MESSAGE,
           QUIZ_SNAPSHOT_INVALID_MESSAGE,
           STUDY_WRITE_STOP_MESSAGE,

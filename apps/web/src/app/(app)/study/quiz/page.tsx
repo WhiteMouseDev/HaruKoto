@@ -55,6 +55,7 @@ import {
 import {
   decodeWebQuizSnapshot,
   QuizSnapshotError,
+  QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
   QUIZ_SNAPSHOT_INVALID_MESSAGE,
   QUIZ_WEB_UNSUPPORTED_MESSAGE,
   restoreWebQuizProgress,
@@ -245,6 +246,7 @@ function QuizContent() {
         const unavailable =
           err instanceof QuizSnapshotError ||
           [
+            QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
             QUIZ_WEB_UNSUPPORTED_MESSAGE,
             QUIZ_SNAPSHOT_INVALID_MESSAGE,
           ].includes(message);
@@ -710,6 +712,7 @@ function QuizContent() {
         koreanSentence: q.koreanSentence || q.questionText,
         japaneseSentence: q.japaneseSentence || '',
         tokens: q.tokens || [],
+        alternateTokenOrders: q.alternateTokenOrders,
         explanation: q.explanation || '',
         grammarPoint: q.grammarPoint || null,
       })

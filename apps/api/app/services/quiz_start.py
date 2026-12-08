@@ -104,7 +104,13 @@ async def start_quiz_session(
     elif mode == "cloze":
         questions = await load_cloze_questions(db, jlpt_level=jlpt_level, count=count, stage_content_ids=stage_content_ids)
     elif mode == "arrange":
-        questions = await load_sentence_arrange_questions(db, jlpt_level=jlpt_level, count=count, stage_content_ids=stage_content_ids)
+        questions = await load_sentence_arrange_questions(
+            db,
+            jlpt_level=jlpt_level,
+            count=count,
+            stage_content_ids=stage_content_ids,
+            supports_alternate_token_orders=quiz_type == "SENTENCE_ARRANGE" and body.supports_alternate_token_orders,
+        )
     elif mode == "review":
         questions = await load_review_questions(
             db,

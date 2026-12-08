@@ -28,6 +28,7 @@ class QuizQuestionModel {
   final String? koreanSentence;
   final String? japaneseSentence;
   final List<String>? tokens;
+  final List<List<String>> alternateTokenOrders;
   // Typing fields
   final String? prompt;
   final String? answer;
@@ -52,6 +53,7 @@ class QuizQuestionModel {
     this.koreanSentence,
     this.japaneseSentence,
     this.tokens,
+    this.alternateTokenOrders = const [],
     this.prompt,
     this.answer,
     this.distractors,
@@ -61,6 +63,8 @@ class QuizQuestionModel {
   });
 
   factory QuizQuestionModel.fromJson(Map<String, dynamic> json) {
+    final tokens =
+        (json['tokens'] as List<dynamic>?)?.map((e) => e as String).toList();
     return QuizQuestionModel(
       questionId: json['questionId'] as String,
       questionText: json['questionText'] as String,
@@ -76,8 +80,9 @@ class QuizQuestionModel {
       grammarPoint: json['grammarPoint'] as String?,
       koreanSentence: json['koreanSentence'] as String?,
       japaneseSentence: json['japaneseSentence'] as String?,
-      tokens:
-          (json['tokens'] as List<dynamic>?)?.map((e) => e as String).toList(),
+      tokens: tokens,
+      alternateTokenOrders:
+          _parseAlternateTokenOrders(json['alternateTokenOrders'], tokens),
       prompt: json['prompt'] as String?,
       answer: json['answer'] as String?,
       distractors: (json['distractors'] as List<dynamic>?)
@@ -87,5 +92,35 @@ class QuizQuestionModel {
       matchingWord: json['word'] as String?,
       matchingMeaning: json['meaning'] as String?,
     );
+  }
+
+  static List<List<String>> _parseAlternateTokenOrders(
+      Object? raw, List<String>? tokens) {
+    if (raw is! List<Object?> || tokens == null || tokens.isEmpty) {
+      return const [];
+    }
+
+    final tokenCounts = <String, int>{};
+    for (final token in tokens) {
+      tokenCounts.update(token, (count) => count + 1, ifAbsent: () => 1);
+    }
+
+    final orders = <List<String>>[];
+    for (final row in raw) {
+      if (row is! List<Object?> || row.length != tokens.length) continue;
+      final remaining = Map.of(tokenCounts);
+      final order = <String>[];
+      for (final token in row) {
+        if (token is! String || token.trim().isEmpty) break;
+        final count = remaining[token] ?? 0;
+        if (count == 0) break;
+        remaining[token] = count - 1;
+        order.add(token);
+      }
+      if (order.length == tokens.length) {
+        orders.add(List.unmodifiable(order));
+      }
+    }
+    return List.unmodifiable(orders);
   }
 }

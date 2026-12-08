@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { prisma } from '@harukoto/database';
+import { n4AlternateTokenOrders, prisma } from '@harukoto/database';
 import { QUIZ_CONFIG } from '@/lib/constants';
+import { sameTokenOrder } from '@/lib/sentence-arrange-orders';
 import { shuffleArray } from '@/lib/shuffle';
 import { lockStudyActivityUser } from '@/lib/study-activity-lock';
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
       jlptLevel,
       count = QUIZ_CONFIG.DEFAULT_COUNT,
       mode = 'normal',
+      supportsAlternateTokenOrders,
     } = body;
 
     if (!quizType || !jlptLevel) {
@@ -71,20 +73,57 @@ export async function POST(request: Request) {
         });
       }
 
-      const arrangeQuestionsData = selected.map((aq) => ({
-        questionId: aq.id,
-        koreanSentence: aq.koreanSentence,
-        japaneseSentence: aq.japaneseSentence,
-        tokens: aq.tokens,
-        explanation: aq.explanation,
-        grammarPoint: aq.grammarPoint ?? undefined,
-        // Compatibility fields for session tracking
-        questionText: aq.koreanSentence,
-        questionSubText: null,
-        hint: null,
-        options: [],
-        correctOptionId: aq.id,
-      }));
+      const arrangeQuestionsData = selected.map((aq) => {
+        const tokens = aq.tokens;
+        const reviewed =
+          supportsAlternateTokenOrders === true &&
+          quizType === 'SENTENCE_ARRANGE' &&
+          jlptLevel === 'N4' &&
+          aq.jlptLevel === 'N4'
+            ? n4AlternateTokenOrders.find(
+                (row) =>
+                  row.order === aq.order &&
+                  row.koreanSentence === aq.koreanSentence &&
+                  row.japaneseSentence === aq.japaneseSentence
+              )
+            : undefined;
+        const canonical =
+          reviewed && Array.isArray(tokens)
+            ? tokens.map((token, index) =>
+                token !== null &&
+                typeof token === 'object' &&
+                !Array.isArray(token) &&
+                token.order === index &&
+                typeof token.text === 'string'
+                  ? token.text
+                  : ''
+              )
+            : [];
+        const alternateTokenOrders =
+          reviewed && sameTokenOrder(canonical, reviewed.tokens)
+            ? reviewed.alternateTokenOrders
+            : undefined;
+
+        return {
+          questionId: aq.id,
+          koreanSentence: aq.koreanSentence,
+          japaneseSentence: aq.japaneseSentence,
+          // Keep the initial bank order stable when a new session is resumed.
+          tokens:
+            alternateTokenOrders && Array.isArray(tokens)
+              ? shuffleArray(tokens)
+              : tokens,
+          alternateTokenOrders,
+          explanation: aq.explanation,
+          grammarPoint: aq.grammarPoint ?? undefined,
+          // Compatibility fields for session tracking
+          questionText: aq.koreanSentence,
+          questionSubText: null,
+          hint: null,
+          options: [],
+          correctOptionId: aq.id,
+        };
+      });
 
       const session = await createSession({
         data: {
