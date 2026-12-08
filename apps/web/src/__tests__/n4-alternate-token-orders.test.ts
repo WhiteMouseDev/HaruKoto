@@ -8,7 +8,7 @@ describe('approved N4 sentence orders', () => {
   it('ships the same reviewed questions in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
     expect(webOrders.map(({ order }) => order)).toEqual([
-      2, 4, 5, 21, 27, 39, 40, 49, 50, 55, 59,
+      2, 3, 4, 5, 21, 27, 32, 39, 40, 45, 49, 50, 55, 59,
     ]);
   });
 
@@ -33,5 +33,60 @@ describe('approved N4 sentence orders', () => {
     expect(calendarQuestion.alternateTokenOrders).toEqual([
       ['カレンダー', 'が', 'かべ', 'に', 'はって', 'あります'],
     ]);
+  });
+
+  it.each([
+    [3, [['しりょう', 'を', 'あした', 'の', 'ために', 'よんで', 'おきました']]],
+    [
+      32,
+      [
+        [
+          'きょうしつ',
+          'に',
+          'せんせい',
+          'が',
+          'はいると',
+          'みんな',
+          'しずかに',
+          'なりました',
+        ],
+      ],
+    ],
+    [
+      45,
+      [
+        ['ごはん', 'を', 'いま', 'ちょうど', 'たべた', 'ところです'],
+        ['ちょうど', 'いま', 'ごはん', 'を', 'たべた', 'ところです'],
+        ['ごはん', 'を', 'ちょうど', 'いま', 'たべた', 'ところです'],
+      ],
+    ],
+  ] as const)(
+    'ships exactly the approved orders for N4 question %i',
+    (order, alternatives) => {
+      expect(
+        webOrders.find((question) => question.order === order)
+          ?.alternateTokenOrders
+      ).toEqual(alternatives);
+    }
+  );
+
+  it('rejects duplicate, repeated-tile and unknown-tile alternatives for question 45', () => {
+    const { tokens, alternateTokenOrders } = webOrders.find(
+      ({ order }) => order === 45
+    )!;
+    const alternate = alternateTokenOrders[0];
+    expect(validAlternateTokenOrders(tokens, [alternate, alternate])).toBe(
+      false
+    );
+    expect(
+      validAlternateTokenOrders(tokens, [
+        alternate.map((token) => (token === 'いま' ? 'ごはん' : token)),
+      ])
+    ).toBe(false);
+    expect(
+      validAlternateTokenOrders(tokens, [
+        alternate.map((token) => (token === 'いま' ? 'きのう' : token)),
+      ])
+    ).toBe(false);
   });
 });

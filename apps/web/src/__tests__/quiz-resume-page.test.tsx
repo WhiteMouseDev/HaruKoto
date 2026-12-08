@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import QuizPage from '@/app/(app)/study/quiz/page';
 import { QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE, QUIZ_WEB_UNSUPPORTED_MESSAGE } from '@/lib/quiz-session-snapshot';
+import webOrders from '../../../../packages/database/src/n4-alternate-token-orders.json';
 
 const mocks = vi.hoisted(() => ({
   resume: vi.fn(),
@@ -100,32 +101,53 @@ describe('web resume UI', () => {
   );
 
   it.each([
-    [
-      'reviewed alternate',
-      ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
-      true,
-    ],
-    [
-      'canonical order',
-      ['ともだち', 'に', 'みち', 'を', 'おしえて', 'あげました'],
-      true,
-    ],
-    [
-      'swapped roles',
-      ['ともだち', 'を', 'みち', 'に', 'おしえて', 'あげました'],
-      false,
-    ],
-  ] as const)(
-    'submits %s using the existing arrange receipt',
-    async (_, picked, isCorrect) => {
-      const canonical = [
-        'ともだち',
+    ...webOrders
+      .filter(({ order }) => [3, 21, 32, 45].includes(order))
+      .flatMap((reviewed) => [
+        {
+          label: 'canonical order',
+          reviewed,
+          picked: reviewed.tokens,
+          isCorrect: true,
+        },
+        ...reviewed.alternateTokenOrders.map((picked, index) => ({
+          label: `reviewed alternate ${index + 1}`,
+          reviewed,
+          picked,
+          isCorrect: true,
+        })),
+      ]),
+    {
+      label: 'swapped roles',
+      reviewed: webOrders.find(({ order }) => order === 21)!,
+      picked: ['ともだち', 'を', 'みち', 'に', 'おしえて', 'あげました'],
+      isCorrect: false,
+    },
+    {
+      label: 'swapped teacher and classroom',
+      reviewed: webOrders.find(({ order }) => order === 32)!,
+      picked: [
+        'せんせい',
         'に',
-        'みち',
-        'を',
-        'おしえて',
-        'あげました',
-      ];
+        'きょうしつ',
+        'が',
+        'はいると',
+        'みんな',
+        'しずかに',
+        'なりました',
+      ],
+      isCorrect: false,
+    },
+    {
+      label: 'adverb between an object and its particle',
+      reviewed: webOrders.find(({ order }) => order === 45)!,
+      picked: ['いま', 'ごはん', 'ちょうど', 'を', 'たべた', 'ところです'],
+      isCorrect: false,
+    },
+  ])(
+    'submits N4 $reviewed.order $label using the existing arrange receipt',
+    async ({ reviewed, picked, isCorrect }) => {
+      const canonical = reviewed.tokens;
       const tokens = canonical
         .map((text, order) => ({ text, order, type: 'noun', meaning: '' }))
         .reverse();
@@ -139,15 +161,13 @@ describe('web resume UI', () => {
         questions: [
           {
             ...question(),
-            questionText: '친구에게 길을 가르쳐 주었습니다',
-            koreanSentence: '친구에게 길을 가르쳐 주었습니다',
-            japaneseSentence: canonical.join(''),
+            questionText: reviewed.koreanSentence,
+            koreanSentence: reviewed.koreanSentence,
+            japaneseSentence: reviewed.japaneseSentence,
             options: [],
             correctOptionId: firstId,
             tokens,
-            alternateTokenOrders: [
-              ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
-            ],
+            alternateTokenOrders: reviewed.alternateTokenOrders,
           },
         ],
       });

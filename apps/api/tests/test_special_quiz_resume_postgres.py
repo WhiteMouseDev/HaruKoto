@@ -384,24 +384,73 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
 
 
 @pytest.mark.asyncio
-async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong_review_sessions):
+@pytest.mark.parametrize(
+    "order,prompt,original,reviewed_orders",
+    [
+        pytest.param(
+            21,
+            "친구에게 길을 가르쳐 주었습니다",
+            "ともだち に みち を おしえて あげました",
+            ["みち を ともだち に おしえて あげました"],
+            id="recipient",
+        ),
+        pytest.param(
+            3,
+            "내일을 위해 자료를 읽어 두었습니다",
+            "あした の ために しりょう を よんで おきました",
+            ["しりょう を あした の ために よんで おきました"],
+            id="purpose",
+        ),
+        pytest.param(
+            32,
+            "선생님이 교실에 들어오자 모두 조용해졌습니다",
+            "せんせい が きょうしつ に はいると みんな しずかに なりました",
+            ["きょうしつ に せんせい が はいると みんな しずかに なりました"],
+            id="destination",
+        ),
+        pytest.param(
+            45,
+            "지금 막 밥을 먹은 참입니다",
+            "いま ちょうど ごはん を たべた ところです",
+            [
+                "ごはん を いま ちょうど たべた ところです",
+                "ちょうど いま ごはん を たべた ところです",
+                "ごはん を ちょうど いま たべた ところです",
+            ],
+            id="just-finished",
+        ),
+    ],
+)
+async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong_review_sessions, order, prompt, original, reviewed_orders):
     sessions = wrong_review_sessions
     user_id = uuid.uuid4()
     item_id = uuid.uuid4()
-    canonical = ["ともだち", "に", "みち", "を", "おしえて", "あげました"]
-    alternatives = [["みち", "を", "ともだち", "に", "おしえて", "あげました"]]
+    canonical = original.split()
+    alternatives = [reviewed.split() for reviewed in reviewed_orders]
+    distractor_words = {"医者": "いしゃ", "安心": "あんしん", "相談": "そうだん"}
     async with sessions() as db:
         db.add(User(id=user_id, email=f"{user_id}@example.test", nickname="대체 어순"))
         db.add(
             SentenceArrangeQuestion(
                 id=item_id,
                 jlpt_level=JlptLevel.N4,
-                order=21,
-                korean_sentence="친구에게 길을 가르쳐 주었습니다",
-                japanese_sentence="ともだちにみちをおしえてあげました",
+                order=order,
+                korean_sentence=prompt,
+                japanese_sentence="".join(canonical),
                 tokens=[{"text": token} for token in canonical],
                 explanation="어순",
             )
+        )
+        db.add_all(
+            Vocabulary(
+                word=word,
+                reading=reading,
+                jlpt_level=JlptLevel.N4,
+                part_of_speech=PartOfSpeech.NOUN,
+                review_status=ReviewStatus.APPROVED,
+                meaning_ko="뜻",
+            )
+            for word, reading in distractor_words.items()
         )
         await db.commit()
 
@@ -415,24 +464,33 @@ async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong
         assert "alternateTokenOrders" not in legacy_data["questions"][0]
         assert initial["questions"][0]["tokens"] == canonical
         assert initial["questions"][0]["alternateTokenOrders"] == alternatives
+        assert set(initial["questions"][0]["distractors"]) == set(distractor_words.values())
 
         session_id = uuid.UUID(initial["sessionId"])
         async with sessions() as db:
             saved = await db.get(QuizSession, session_id)
             original_question = deepcopy(saved.questions_data["questions"][0])
             assert original_question["alternateTokenOrders"] == alternatives
+            assert original_question["distractors"] == initial["questions"][0]["distractors"]
             await db.execute(
-                update(SentenceArrangeQuestion)
-                .where(SentenceArrangeQuestion.id == item_id)
-                .values(korean_sentence="친구에게 길을 알려 줬습니다")
+                update(SentenceArrangeQuestion).where(SentenceArrangeQuestion.id == item_id).values(korean_sentence=f"{prompt}.")
             )
+            await db.execute(update(Vocabulary).values(review_status=ReviewStatus.REJECTED))
             await db.commit()
 
         changed = await client.post("/api/v1/quiz/start", json=params | capability)
         assert changed.status_code == 200
         assert "alternateTokenOrders" not in changed.json()["questions"][0]
+        assert not changed.json()["questions"][0].get("distractors")
 
         await answer(sessions, user_id, session_id, original_question, correct=True)
+        await answer(sessions, user_id, session_id, original_question, correct=True)
+        with pytest.raises(QuizAnswerServiceError, match="이미 제출한 답안은 변경할 수 없습니다"):
+            await answer(sessions, user_id, session_id, original_question, correct=False)
+        async with sessions() as db:
+            recorded = (await db.scalars(select(QuizAnswer).where(QuizAnswer.session_id == session_id))).one()
+            assert recorded.question_id == item_id and recorded.is_correct
+            assert recorded.selected_option_id == original_question["correctOptionId"]
         before_resume = await snapshot(sessions)
         blocked = await client.post("/api/v1/quiz/resume", json={"sessionId": str(session_id)})
         assert blocked.status_code == 409
