@@ -147,6 +147,9 @@ void main() {
 
         final breakdown =
             tester.getRect(find.byType(TodayStudyDistributionBreakdown));
+        expect(find.text('새로운 단어'), findsOneWidget);
+        expect(find.text('복습할 단어'), findsOneWidget);
+        expect(find.text('재도전 단어'), findsOneWidget);
         final progress = tester.getRect(find.byType(TodayStudyProgressSummary));
         final start = tester.getRect(find.byType(TodayStudyStartButton));
         expect(find.text('학습 시작 (12문제)'), findsOneWidget);
@@ -270,9 +273,9 @@ void main() {
       final startBounds = tester.getRect(startButton);
       expect(find.text('오늘의 문법'), findsOneWidget);
       expect(find.text('하루 목표 15개'), findsOneWidget);
-      expect(find.text('복습할 문법'), findsOneWidget);
+      expect(find.text('복습할\n문법'), findsOneWidget);
       expect(find.text('4개'), findsOneWidget);
-      expect(find.text('재도전 문법'), findsOneWidget);
+      expect(find.text('재도전\n문법'), findsOneWidget);
       expect(find.text('1개'), findsOneWidget);
       expect(find.text('N5 문법 학습 현황'), findsOneWidget);
       await tester.drag(
@@ -287,6 +290,54 @@ void main() {
       container.dispose();
     }
   });
+
+  for (final (category, subject, width) in [
+    ('VOCABULARY', '단어', 375.0),
+    ('GRAMMAR', '문법', 320.0),
+  ]) {
+    testWidgets('$subject captions wrap between words at 200% text size',
+        (tester) async {
+      final container = await _pumpSheet(
+        tester,
+        _Scenario(),
+        category: category,
+        viewport: Size(width, 640),
+        textScale: 2,
+      );
+      try {
+        final card = find.byType(TodayStudyDistributionBreakdown);
+        for (final qualifier in ['새로운', '복습할', '재도전']) {
+          final caption = find.descendant(
+            of: card,
+            matching: find.text('$qualifier\n$subject'),
+          );
+          expect(tester.widget<Text>(caption).semanticsLabel,
+              '$qualifier $subject');
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: caption, matching: find.byType(RichText)),
+          );
+          final lineTops = paragraph
+              .getBoxesForSelection(
+                TextSelection(
+                  baseOffset: 0,
+                  extentOffset: qualifier.length + 1 + subject.length,
+                ),
+                boxHeightStyle: BoxHeightStyle.max,
+              )
+              .map((box) => box.top)
+              .toSet();
+          expect(lineTops, hasLength(2));
+        }
+        expect(
+            find.byType(TodayStudyStartButton).hitTestable(), findsOneWidget);
+        expect(_start(tester).onStart, isNotNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        container.dispose();
+      }
+    });
+  }
 
   for (final (category, count, width) in [
     ('VOCABULARY', 10, 375.0),
