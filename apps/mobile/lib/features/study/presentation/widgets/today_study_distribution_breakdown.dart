@@ -29,14 +29,23 @@ class TodayStudyDistributionBreakdown extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _DistItem(
-          label: '새로운 $subject',
+          qualifier: '새로운',
+          subject: subject,
           count: distribution?.newCount,
           color: isLight ? AppColors.brandPink : theme.colorScheme.primary,
         ),
         const SizedBox(width: AppSizes.sm),
-        _DistItem(label: '복습할 $subject', count: distribution?.review),
+        _DistItem(
+          qualifier: '복습할',
+          subject: subject,
+          count: distribution?.review,
+        ),
         const SizedBox(width: AppSizes.sm),
-        _DistItem(label: '재도전 $subject', count: distribution?.retry),
+        _DistItem(
+          qualifier: '재도전',
+          subject: subject,
+          count: distribution?.retry,
+        ),
       ],
     );
     final status = statusMessage;
@@ -71,12 +80,14 @@ class TodayStudyDistributionBreakdown extends StatelessWidget {
 }
 
 class _DistItem extends StatelessWidget {
-  final String label;
+  final String qualifier;
+  final String subject;
   final int? count;
   final Color? color;
 
   const _DistItem({
-    required this.label,
+    required this.qualifier,
+    required this.subject,
     required this.count,
     this.color,
   });
@@ -88,6 +99,17 @@ class _DistItem extends StatelessWidget {
 
     final foreground =
         isLight ? AppColors.redesignForeground : theme.colorScheme.onSurface;
+    final label = '$qualifier $subject';
+    final captionStyle = theme.textTheme.labelSmall?.copyWith(
+      fontFamily: redesignFontFamily,
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.5,
+      letterSpacing: -0.3,
+      color: isLight
+          ? const Color(0xFF767676)
+          : theme.colorScheme.onSurfaceVariant,
+    );
 
     Widget countText(int value) => Text.rich(
           TextSpan(
@@ -124,19 +146,30 @@ class _DistItem extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontFamily: redesignFontFamily,
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              height: 1.5,
-              letterSpacing: -0.3,
-              color: isLight
-                  ? const Color(0xFF767676)
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final style =
+                  DefaultTextStyle.of(context).style.merge(captionStyle);
+              final painter = TextPainter(
+                text: TextSpan(
+                  text: label,
+                  style: MediaQuery.boldTextOf(context)
+                      ? style.copyWith(fontWeight: FontWeight.bold)
+                      : style,
+                ),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                locale: Localizations.maybeLocaleOf(context),
+              )..layout();
+              final fitsOnOneLine = painter.width <= constraints.maxWidth;
+              painter.dispose();
+              return Text(
+                fitsOnOneLine ? label : '$qualifier\n$subject',
+                semanticsLabel: label,
+                style: captionStyle,
+                textAlign: TextAlign.center,
+              );
+            },
           ),
         ],
       ),
