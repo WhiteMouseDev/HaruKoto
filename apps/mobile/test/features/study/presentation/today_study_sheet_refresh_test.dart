@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show BoxHeightStyle, SemanticsAction;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
@@ -147,6 +149,7 @@ void main() {
             tester.getRect(find.byType(TodayStudyDistributionBreakdown));
         final progress = tester.getRect(find.byType(TodayStudyProgressSummary));
         final start = tester.getRect(find.byType(TodayStudyStartButton));
+        expect(find.text('학습 시작 (12문제)'), findsOneWidget);
         final goalButton = find.ancestor(
           of: find.text('하루 목표 20개'),
           matching: find.byType(TextButton),
@@ -262,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
       final sheet = find.byType(BottomSheet);
       expect(tester.getTopLeft(sheet).dy, statusBarInset);
-      final startButton = find.text('학습 시작 (7문제)');
+      final startButton = find.byType(TodayStudyStartButton);
       expect(startButton.hitTestable(), findsOneWidget);
       final startBounds = tester.getRect(startButton);
       expect(find.text('오늘의 문법'), findsOneWidget);
@@ -284,6 +287,80 @@ void main() {
       container.dispose();
     }
   });
+
+  for (final (category, count, width) in [
+    ('VOCABULARY', 10, 375.0),
+    ('GRAMMAR', 15, 320.0),
+  ]) {
+    testWidgets('$category CTA keeps the count together at maximum text size',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      var starts = 0;
+      try {
+        await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(3.12),
+              boldText: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: Padding(
+                  padding: AppSizes.pageHorizontalEdge,
+                  child: TodayStudyStartButton(
+                    totalCount: count,
+                    category: category,
+                    onStart: () => starts++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ));
+        final button = find.byType(FilledButton);
+        final action = find.text('학습 시작');
+        final countLabel = '($count문제)';
+        final problemCount = find.text(countLabel);
+        final buttonBounds = tester.getRect(button);
+        final countBounds = tester.getRect(problemCount);
+        expect(
+            tester.getRect(action).bottom, lessThanOrEqualTo(countBounds.top));
+        expect(countBounds.left, greaterThan(buttonBounds.left));
+        expect(countBounds.right, lessThan(buttonBounds.right));
+        expect(countBounds.bottom, lessThan(buttonBounds.bottom));
+        expect(
+          tester
+              .renderObject<RenderParagraph>(problemCount)
+              .getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: countLabel.length),
+                boxHeightStyle: BoxHeightStyle.max,
+              )
+              .map((box) => box.top)
+              .toSet(),
+          hasLength(1),
+        );
+
+        final accessibleLabel = find.bySemanticsLabel('학습 시작 $countLabel');
+        expect(accessibleLabel, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(accessibleLabel)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        await tester.tap(button);
+        expect(starts, 1);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
 
   testWidgets(
       'goal confirmation reloads once and disables start until fresh distribution arrives',

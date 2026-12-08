@@ -24,11 +24,52 @@ class TodayStudyStartButton extends StatelessWidget {
       child: FilledButton(
         style: HaruButtonStyles.primary(context, size: HaruButtonSize.regular),
         onPressed: onStart,
-        child: Text(
-          label ?? (totalCount > 0 ? '학습 시작 ($totalCount문제)' : emptyLabel),
-          textAlign: TextAlign.center,
-        ),
+        child: label != null || totalCount <= 0
+            ? Text(label ?? emptyLabel, textAlign: TextAlign.center)
+            : _startLabel(),
       ),
+    );
+  }
+
+  Widget _startLabel() {
+    const action = '학습 시작';
+    final count = '($totalCount문제)';
+    final fullLabel = '$action $count';
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final style = DefaultTextStyle.of(context).style;
+        final painter = TextPainter(
+          text: TextSpan(
+            text: fullLabel,
+            style: MediaQuery.boldTextOf(context)
+                ? style.copyWith(fontWeight: FontWeight.bold)
+                : style,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout();
+        final fitsOnOneLine = painter.width <= constraints.maxWidth;
+        painter.dispose();
+        if (fitsOnOneLine) {
+          return Text(fullLabel, textAlign: TextAlign.center);
+        }
+
+        return Semantics(
+          label: fullLabel,
+          excludeSemantics: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(action, textAlign: TextAlign.center),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(count, softWrap: false),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
