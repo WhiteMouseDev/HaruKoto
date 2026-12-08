@@ -7,7 +7,9 @@ import { validAlternateTokenOrders } from '@/lib/sentence-arrange-orders';
 describe('approved N4 sentence orders', () => {
   it('ships the same reviewed questions in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
-    expect(webOrders.map(({ order }) => order)).toEqual([21, 40, 49, 50]);
+    expect(webOrders.map(({ order }) => order)).toEqual([
+      2, 4, 5, 21, 40, 49, 50, 55,
+    ]);
   });
 
   it.each(webOrders)('matches canonical N4 question $order', (reviewed) => {
@@ -24,5 +26,12 @@ describe('approved N4 sentence orders', () => {
     expect(
       validAlternateTokenOrders(reviewed.tokens, reviewed.alternateTokenOrders)
     ).toBe(true);
+  });
+
+  it('keeps the calendar as the pasted item in N4 question 2', () => {
+    const calendarQuestion = webOrders.find(({ order }) => order === 2)!;
+    expect(calendarQuestion.alternateTokenOrders).toEqual([
+      ['カレンダー', 'が', 'かべ', 'に', 'はって', 'あります'],
+    ]);
   });
 });
