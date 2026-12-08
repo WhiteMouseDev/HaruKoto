@@ -8,7 +8,7 @@ describe('approved N4 sentence orders', () => {
   it('ships the same reviewed questions in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
     expect(webOrders.map(({ order }) => order)).toEqual([
-      2, 4, 5, 21, 40, 49, 50, 55,
+      2, 4, 5, 21, 27, 39, 40, 49, 50, 55, 59,
     ]);
   });
 
