@@ -5958,6 +5958,75 @@
         }
       }
     },
+    "/api/v1/study/wrong-answers/{vocabulary_id}/practice": {
+      "get": {
+        "tags": [
+          "study"
+        ],
+        "summary": "Get Wrong Answer Practice",
+        "description": "오답노트 단어 연습 문제를 가져옵니다. 학습 기록에는 반영되지 않습니다.",
+        "operationId": "get_wrong_answer_practice_api_v1_study_wrong_answers__vocabulary_id__practice_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vocabulary_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vocabulary Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizQuestion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "해당 단어의 오답 기록 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "연습 보기가 부족함",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/study/stages": {
       "get": {
         "tags": [
@@ -9991,6 +10060,19 @@
             "type": "array"
           }
         ]
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
       },
       "FeedbackSummary": {
         "properties": {

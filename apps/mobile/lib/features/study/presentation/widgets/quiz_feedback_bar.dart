@@ -13,6 +13,7 @@ class QuizFeedbackBar extends StatelessWidget {
   final VoidCallback onNext;
   final bool awaitingConfirmation;
   final VoidCallback? onConfirm;
+  final String? completionLabel;
 
   const QuizFeedbackBar({
     super.key,
@@ -23,6 +24,7 @@ class QuizFeedbackBar extends StatelessWidget {
     required this.onNext,
     required this.awaitingConfirmation,
     this.onConfirm,
+    this.completionLabel,
   });
 
   /// 피드백에 표시할 보충 정보 (정답/오답 공통)
@@ -90,7 +92,8 @@ class QuizFeedbackBar extends StatelessWidget {
     if (awaitingConfirmation) {
       buttonLabel = '정답 확인';
     } else {
-      buttonLabel = answered && isLastQuestion ? '결과 보기' : '다음 문제';
+      buttonLabel =
+          answered && isLastQuestion ? completionLabel ?? '결과 보기' : '다음 문제';
     }
 
     return Padding(

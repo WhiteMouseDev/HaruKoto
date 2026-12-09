@@ -20,6 +20,7 @@ import logging
 import random
 from dataclasses import dataclass
 from typing import Any, TypedDict, cast
+from unicodedata import normalize
 from uuid import UUID
 
 from sqlalchemy import select
@@ -86,6 +87,10 @@ def _has_meaning_overlap(tokens_a: set[str], tokens_b: set[str]) -> bool:
     return bool(tokens_a & tokens_b)
 
 
+def _display_text_key(text: str) -> str:
+    return " ".join(normalize("NFKC", text).split()).casefold()
+
+
 # ---------------------------------------------------------------------------
 # Main API
 # ---------------------------------------------------------------------------
@@ -129,6 +134,7 @@ async def generate_distractors(
     user_id: UUID | None = None,
     *,
     pool: DistractorPool | None = None,
+    unique_display_text: bool = False,
 ) -> list[DistractorOption]:
     """Generate safe distractor options for a quiz question.
 
@@ -141,6 +147,7 @@ async def generate_distractors(
     3. Prefer items the user has seen before (if user_id provided)
     4. Prefer items from same category_tag (if available)
     5. Never include the correct answer itself
+    6. When requested, require distinct, non-empty displayed meanings
     """
     model = _content_model(item_type)
     if pool is not None:
@@ -208,6 +215,7 @@ async def generate_distractors(
 
     # ── 6. Select top `count`, ensuring no inter-distractor overlap ──
     selected: list[DistractorOption] = []
+    display_texts = {_display_text_key(correct_item.meaning_ko), ""} if unique_display_text else set()
 
     for candidate, _is_cat, _is_seen, candidate_tokens in safe_candidates:
         if len(selected) >= count:
@@ -220,6 +228,12 @@ async def generate_distractors(
         )
         if has_inter_overlap:
             continue
+
+        if unique_display_text:
+            display_key = _display_text_key(candidate.meaning_ko)
+            if display_key in display_texts:
+                continue
+            display_texts.add(display_key)
 
         accepted_token_sets.append(candidate_tokens)
         selected.append(

@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/haru_button_styles.dart';
 import '../../data/models/word_entry_model.dart';
 import 'wrong_answers_mini_stat.dart';
 
@@ -14,6 +15,7 @@ class WrongAnswerCard extends StatelessWidget {
     required this.saved,
     required this.onTap,
     required this.onSaveToWordbook,
+    required this.onPracticeWord,
   });
 
   final WrongEntryModel entry;
@@ -21,6 +23,7 @@ class WrongAnswerCard extends StatelessWidget {
   final bool saved;
   final VoidCallback onTap;
   final Future<void> Function() onSaveToWordbook;
+  final VoidCallback onPracticeWord;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +58,7 @@ class WrongAnswerCard extends StatelessWidget {
                 entry: entry,
                 saved: saved,
                 onSaveToWordbook: onSaveToWordbook,
+                onPracticeWord: onPracticeWord,
               ),
             ),
         ],
@@ -202,11 +206,13 @@ class _WrongAnswerCardDetail extends StatelessWidget {
     required this.entry,
     required this.saved,
     required this.onSaveToWordbook,
+    required this.onPracticeWord,
   });
 
   final WrongEntryModel entry;
   final bool saved;
   final Future<void> Function() onSaveToWordbook;
+  final VoidCallback onPracticeWord;
 
   @override
   Widget build(BuildContext context) {
@@ -314,6 +320,32 @@ class _WrongAnswerCardDetail extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: onPracticeWord,
+            icon: const Icon(LucideIcons.rotateCcw, size: 16),
+            label: const Text('이 단어 복습하기', textAlign: TextAlign.center),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: foreground,
+              side: BorderSide(
+                color:
+                    light ? AppColors.redesignOutline : colors.outlineVariant,
+              ),
+              minimumSize: const Size(0, 44),
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(
+                fontFamily: redesignFontFamily,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ).copyWith(
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: HaruButtonStyles.pressOverlay(foreground),
+            ),
+          ),
         ),
       ],
     );

@@ -23,7 +23,7 @@ class FourChoiceQuiz extends StatefulWidget {
   });
 
   final QuizQuestionModel question;
-  final int questionNumber;
+  final int? questionNumber;
   final String? selectedOptionId;
   final bool answered;
   final bool isCorrect;
@@ -90,31 +90,33 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(500),
-              color: light
-                  ? AppColors.redesignVocabulary
-                  : theme.colorScheme.surfaceContainerHigh,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Text(
-                'Q${widget.questionNumber}',
-                style: TextStyle(
-                  fontFamily: redesignFontFamily,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  height: 1.35,
-                  letterSpacing: -0.3,
-                  color: light ? Colors.white : accent,
+        if (widget.questionNumber case final questionNumber?) ...[
+          Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(500),
+                color: light
+                    ? AppColors.redesignVocabulary
+                    : theme.colorScheme.surfaceContainerHigh,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Text(
+                  'Q$questionNumber',
+                  style: TextStyle(
+                    fontFamily: redesignFontFamily,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    letterSpacing: -0.3,
+                    color: light ? Colors.white : accent,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: AppSizes.lg),
+          const SizedBox(height: AppSizes.lg),
+        ],
         Text(
           widget.question.questionText,
           style: theme.textTheme.headlineMedium?.copyWith(
