@@ -52,11 +52,14 @@ enum AppThemePreference {
   }
 }
 
+enum VocabularyQuizGradingMode { confirm, immediate }
+
 class DeviceSettings {
   const DeviceSettings({
     this.themePreference = AppThemePreference.light,
     this.soundEnabled = true,
     this.hapticEnabled = true,
+    this.vocabularyQuizGradingMode = VocabularyQuizGradingMode.confirm,
     this.reminderEnabled = true,
     this.reminderHour = 9,
     this.reminderMinute = 0,
@@ -66,6 +69,7 @@ class DeviceSettings {
   final AppThemePreference themePreference;
   final bool soundEnabled;
   final bool hapticEnabled;
+  final VocabularyQuizGradingMode vocabularyQuizGradingMode;
   final bool reminderEnabled;
   final int reminderHour;
   final int reminderMinute;
@@ -87,6 +91,7 @@ class DeviceSettings {
     AppThemePreference? themePreference,
     bool? soundEnabled,
     bool? hapticEnabled,
+    VocabularyQuizGradingMode? vocabularyQuizGradingMode,
     bool? reminderEnabled,
     int? reminderHour,
     int? reminderMinute,
@@ -96,6 +101,8 @@ class DeviceSettings {
       themePreference: themePreference ?? this.themePreference,
       soundEnabled: soundEnabled ?? this.soundEnabled,
       hapticEnabled: hapticEnabled ?? this.hapticEnabled,
+      vocabularyQuizGradingMode:
+          vocabularyQuizGradingMode ?? this.vocabularyQuizGradingMode,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderHour: reminderHour ?? this.reminderHour,
       reminderMinute: reminderMinute ?? this.reminderMinute,

@@ -50,9 +50,59 @@ void main() {
     });
   }
 
+  for (final firstFails in [false, true]) {
+    test('grading writes stay ordered and committed on success: $firstFails',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repository = _StagedGradingRepository(sharedPreferences: prefs);
+      final container = ProviderContainer(
+        overrides: [
+          deviceSettingsRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(deviceSettingsProvider.notifier);
+      final firstRequest = notifier.setVocabularyQuizGradingMode(
+        VocabularyQuizGradingMode.immediate,
+      );
+      final firstResult = firstFails
+          ? expectLater(firstRequest, throwsStateError)
+          : firstRequest;
+      final latestMode = firstFails
+          ? VocabularyQuizGradingMode.immediate
+          : VocabularyQuizGradingMode.confirm;
+      final latestRequest = notifier.setVocabularyQuizGradingMode(latestMode);
+
+      await repository.firstWriteStarted.future;
+      expect(repository.writes, [VocabularyQuizGradingMode.immediate]);
+      expect(
+        container.read(deviceSettingsProvider).vocabularyQuizGradingMode,
+        VocabularyQuizGradingMode.confirm,
+      );
+      if (firstFails) {
+        repository.firstWrite
+            .completeError(StateError('Setting was not saved'));
+      } else {
+        repository.firstWrite.complete();
+      }
+      await firstResult;
+      await latestRequest;
+
+      expect(
+          repository.writes, [VocabularyQuizGradingMode.immediate, latestMode]);
+      expect(
+        container.read(deviceSettingsProvider).vocabularyQuizGradingMode,
+        latestMode,
+      );
+      await prefs.reload();
+      expect(repository.load().vocabularyQuizGradingMode, latestMode);
+    });
+  }
+
   group('DeviceSettingsRepository', () {
     test(
-      'defaults to light theme when no theme preference is stored',
+      'uses defaults for theme and quiz grading when storage is empty',
       () async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
@@ -67,14 +117,37 @@ void main() {
 
         expect(settings.themeMode, ThemeMode.light);
         expect(const DeviceSettings().themeMode, ThemeMode.light);
+        expect(settings.vocabularyQuizGradingMode,
+            VocabularyQuizGradingMode.confirm);
+        expect(
+          const DeviceSettings().vocabularyQuizGradingMode,
+          VocabularyQuizGradingMode.confirm,
+        );
       },
     );
+
+    test('uses confirm grading for unrecognized settings', () async {
+      SharedPreferences.setMockInitialValues({
+        'vocabulary_quiz_grading_mode': 'unrecognized',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final repository = DeviceSettingsRepository(
+        sharedPreferences: prefs,
+        notificationScheduler: _FakeNotificationScheduler(),
+        soundDriver: _FakeToggleSettingDriver(),
+        hapticDriver: _FakeToggleSettingDriver(),
+      );
+
+      expect(repository.load().vocabularyQuizGradingMode,
+          VocabularyQuizGradingMode.confirm);
+    });
 
     test('loads persisted settings synchronously', () async {
       SharedPreferences.setMockInitialValues({
         'device_theme_mode': 'dark',
         'sound_enabled': false,
         'haptic_enabled': false,
+        'vocabulary_quiz_grading_mode': 'immediate',
         'notification_reminder_enabled': false,
         'notification_reminder_hour': 7,
         'notification_reminder_minute': 30,
@@ -93,6 +166,8 @@ void main() {
       expect(settings.themeMode, ThemeMode.dark);
       expect(settings.soundEnabled, isFalse);
       expect(settings.hapticEnabled, isFalse);
+      expect(settings.vocabularyQuizGradingMode,
+          VocabularyQuizGradingMode.immediate);
       expect(settings.reminderEnabled, isFalse);
       expect(settings.reminderHour, equals(7));
       expect(settings.reminderMinute, equals(30));
@@ -183,6 +258,31 @@ class _StagedThemeRepository extends DeviceSettingsRepository {
       await firstWrite.future;
     }
     await super.persistThemeMode(themeMode);
+  }
+}
+
+class _StagedGradingRepository extends DeviceSettingsRepository {
+  _StagedGradingRepository({required super.sharedPreferences})
+      : super(
+          notificationScheduler: _FakeNotificationScheduler(),
+          soundDriver: _FakeToggleSettingDriver(),
+          hapticDriver: _FakeToggleSettingDriver(),
+        );
+
+  final firstWriteStarted = Completer<void>();
+  final firstWrite = Completer<void>();
+  final writes = <VocabularyQuizGradingMode>[];
+
+  @override
+  Future<void> persistVocabularyQuizGradingMode(
+    VocabularyQuizGradingMode mode,
+  ) async {
+    writes.add(mode);
+    if (writes.length == 1) {
+      firstWriteStarted.complete();
+      await firstWrite.future;
+    }
+    await super.persistVocabularyQuizGradingMode(mode);
   }
 }
 

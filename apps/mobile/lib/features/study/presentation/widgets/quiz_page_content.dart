@@ -23,6 +23,7 @@ class QuizPageContent extends ConsumerWidget {
     required this.onSubmitSpecialAnswer,
     this.onRetryLoad,
     this.bottomNavigationBar,
+    this.confirmVocabularyAnswer = true,
     this.exitLabel = '돌아가기',
   });
 
@@ -37,6 +38,7 @@ class QuizPageContent extends ConsumerWidget {
   final QuizSpecialAnswerHandler onSubmitSpecialAnswer;
   final VoidCallback? onRetryLoad;
   final Widget? bottomNavigationBar;
+  final bool confirmVocabularyAnswer;
   final String exitLabel;
   static const _specialModeBuilder = QuizSpecialModeBuilder();
 
@@ -153,7 +155,7 @@ class QuizPageContent extends ConsumerWidget {
           onBack: onBackRequested,
           onAnswer: onAnswer,
           onNext: onNext,
-          requiresConfirmation:
+          requiresConfirmation: confirmVocabularyAnswer &&
               session.effectiveQuizType(quizType) == 'VOCABULARY',
         ));
   }

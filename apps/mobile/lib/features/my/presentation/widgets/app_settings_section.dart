@@ -10,11 +10,13 @@ import '../../../../core/providers/notification_settings_provider.dart';
 import '../../../../core/providers/quiz_settings_provider.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/haptic_service.dart';
+import '../../../../core/settings/device_settings.dart';
 import '../../providers/settings_sync_provider.dart';
 import 'my_settings_group.dart';
 import 'my_settings_toggle_tile.dart';
 import 'reminder_time_dialog.dart';
 import 'theme_picker_sheet.dart';
+import 'vocabulary_quiz_grading_sheet.dart';
 
 class AppSettingsSection extends ConsumerStatefulWidget {
   const AppSettingsSection({super.key});
@@ -25,6 +27,7 @@ class AppSettingsSection extends ConsumerStatefulWidget {
 
 class _AppSettingsSectionState extends ConsumerState<AppSettingsSection> {
   bool _themePickerOpenOrSaving = false;
+  bool _gradingPickerOpenOrSaving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +102,33 @@ class _AppSettingsSectionState extends ConsumerState<AppSettingsSection> {
               );
             }
           },
+        ),
+
+        ListTile(
+          leading: Image.asset(
+            'assets/icons/figma-quiz-mode-normal.png',
+            width: AppSizes.iconLg,
+            height: AppSizes.iconLg,
+            excludeFromSemantics: true,
+          ),
+          title: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSizes.sm,
+            runSpacing: AppSizes.xs,
+            children: [
+              const Text(vocabularyQuizGradingTitle),
+              Text(
+                vocabularyQuizGradingModeLabel(
+                  deviceSettings.vocabularyQuizGradingMode,
+                ),
+                style: valueStyle,
+              ),
+            ],
+          ),
+          onTap: () => _showGradingSheet(
+            deviceSettings.vocabularyQuizGradingMode,
+          ),
         ),
 
         // Sound Effects
@@ -204,6 +234,41 @@ class _AppSettingsSectionState extends ConsumerState<AppSettingsSection> {
       );
     } finally {
       _themePickerOpenOrSaving = false;
+    }
+  }
+
+  Future<void> _showGradingSheet(VocabularyQuizGradingMode current) async {
+    if (_gradingPickerOpenOrSaving) return;
+    _gradingPickerOpenOrSaving = true;
+    try {
+      final theme = Theme.of(context);
+      final selected = await showModalBottomSheet<VocabularyQuizGradingMode>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: false,
+        shape: AppSizes.sheetShape,
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: theme.brightness == Brightness.light
+            ? AppColors.lightCard
+            : theme.colorScheme.surfaceContainer,
+        builder: (_) => VocabularyQuizGradingSheet(currentMode: current),
+      );
+      if (!mounted || selected == null || selected == current) return;
+      await ref
+          .read(deviceSettingsProvider.notifier)
+          .setVocabularyQuizGradingMode(selected);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('채점 방식을 저장하지 못했어요. 다시 시도해주세요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      _gradingPickerOpenOrSaving = false;
     }
   }
 }

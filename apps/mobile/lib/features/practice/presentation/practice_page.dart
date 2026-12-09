@@ -194,6 +194,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                           // size after the fixed navigation tiles.
                           SavedQuizSection(
                             redesigned: true,
+                            useVocabularyGradingPreference: true,
                             padding: const EdgeInsets.only(top: 20),
                             onSelectPracticeTab:
                                 MainShell.tabSelectorOf(context),
@@ -242,6 +243,8 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           jlptLevel: selection.level,
           count: _quizQuestionCount,
           mode: selection.mode == 'normal' ? null : selection.mode,
+          useVocabularyGradingPreference:
+              selection.type == 'VOCABULARY' && selection.mode == 'normal',
           onSelectPracticeTab: onSelectPracticeTab,
         );
       } else {
