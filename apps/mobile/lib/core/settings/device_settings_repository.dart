@@ -90,6 +90,7 @@ class DeviceSettingsRepository {
   static const _keyThemeMode = 'device_theme_mode';
   static const _keySoundEnabled = 'sound_enabled';
   static const _keyHapticEnabled = 'haptic_enabled';
+  static const _keyVocabularyQuizGradingMode = 'vocabulary_quiz_grading_mode';
   static const _keyReminderEnabled = 'notification_reminder_enabled';
   static const _keyReminderHour = 'notification_reminder_hour';
   static const _keyReminderMinute = 'notification_reminder_minute';
@@ -101,12 +102,16 @@ class DeviceSettingsRepository {
   final ToggleSettingDriver _hapticDriver;
 
   DeviceSettings load() {
+    final gradingMode = _sharedPreferences.get(_keyVocabularyQuizGradingMode);
     return DeviceSettings(
       themePreference: AppThemePreference.fromStorage(
         _sharedPreferences.getString(_keyThemeMode),
       ),
       soundEnabled: _sharedPreferences.getBool(_keySoundEnabled) ?? true,
       hapticEnabled: _sharedPreferences.getBool(_keyHapticEnabled) ?? true,
+      vocabularyQuizGradingMode: gradingMode == 'immediate'
+          ? VocabularyQuizGradingMode.immediate
+          : VocabularyQuizGradingMode.confirm,
       reminderEnabled: _sharedPreferences.getBool(_keyReminderEnabled) ?? true,
       reminderHour: _sharedPreferences.getInt(_keyReminderHour) ?? 9,
       reminderMinute: _sharedPreferences.getInt(_keyReminderMinute) ?? 0,
@@ -115,13 +120,29 @@ class DeviceSettingsRepository {
     );
   }
 
-  Future<void> persistThemeMode(ThemeMode themeMode) async {
-    try {
-      final saved = await _sharedPreferences.setString(
+  Future<void> persistThemeMode(ThemeMode themeMode) => _persistPreference(
         _keyThemeMode,
         AppThemePreference.fromThemeMode(themeMode).toStorage(),
+        failureMessage: 'Theme preference was not saved',
       );
-      if (!saved) throw StateError('Theme preference was not saved');
+
+  Future<void> persistVocabularyQuizGradingMode(
+    VocabularyQuizGradingMode mode,
+  ) =>
+      _persistPreference(
+        _keyVocabularyQuizGradingMode,
+        mode.name,
+        failureMessage: 'Vocabulary quiz grading mode was not saved',
+      );
+
+  Future<void> _persistPreference(
+    String key,
+    String value, {
+    required String failureMessage,
+  }) async {
+    try {
+      final saved = await _sharedPreferences.setString(key, value);
+      if (!saved) throw StateError(failureMessage);
     } catch (_) {
       // A failed write can still change SharedPreferences' in-memory value.
       await _sharedPreferences.reload();

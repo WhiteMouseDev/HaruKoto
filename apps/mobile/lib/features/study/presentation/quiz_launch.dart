@@ -11,6 +11,7 @@ class QuizLaunchRequest {
     this.resumeSessionId,
     this.stageId,
     this.sourceSessionId,
+    this.useVocabularyGradingPreference = false,
     this.onSelectPracticeTab,
   });
 
@@ -21,6 +22,7 @@ class QuizLaunchRequest {
   final String? resumeSessionId;
   final String? stageId;
   final String? sourceSessionId;
+  final bool useVocabularyGradingPreference;
   final ValueChanged<int>? onSelectPracticeTab;
 }
 
@@ -36,6 +38,7 @@ Route<void> buildQuizPageRoute(QuizLaunchRequest request) {
       resumeSessionId: request.resumeSessionId,
       stageId: request.stageId,
       sourceSessionId: request.sourceSessionId,
+      useVocabularyGradingPreference: request.useVocabularyGradingPreference,
       onSelectPracticeTab: request.onSelectPracticeTab,
     ),
   );
@@ -63,6 +66,7 @@ Future<void> openQuizPageForSession(
   String? mode,
   String? resumeSessionId,
   String? stageId,
+  bool useVocabularyGradingPreference = false,
   ValueChanged<int>? onSelectPracticeTab,
   bool replace = false,
   QuizRouteBuilder routeBuilder = buildQuizPageRoute,
@@ -76,6 +80,7 @@ Future<void> openQuizPageForSession(
       mode: mode,
       resumeSessionId: resumeSessionId,
       stageId: stageId,
+      useVocabularyGradingPreference: useVocabularyGradingPreference,
       onSelectPracticeTab: onSelectPracticeTab,
     ),
     replace: replace,

@@ -19,12 +19,14 @@ class SavedQuizSection extends ConsumerWidget {
     super.key,
     this.compact = false,
     this.redesigned = false,
+    this.useVocabularyGradingPreference = false,
     this.padding = EdgeInsets.zero,
     this.onSelectPracticeTab,
   });
 
   final bool compact;
   final bool redesigned;
+  final bool useVocabularyGradingPreference;
   final EdgeInsetsGeometry padding;
   final ValueChanged<int>? onSelectPracticeTab;
 
@@ -59,6 +61,7 @@ class SavedQuizSection extends ConsumerWidget {
         await Navigator.of(context, rootNavigator: true).push<void>(
           MaterialPageRoute(
             builder: (_) => SavedQuizListPage(
+              useVocabularyGradingPreference: useVocabularyGradingPreference,
               onSelectPracticeTab: onSelectPracticeTab,
             ),
           ),
@@ -97,6 +100,7 @@ class SavedQuizSection extends ConsumerWidget {
                 session: current.sessions.first,
                 compact: compact,
                 redesigned: redesigned,
+                useVocabularyGradingPreference: useVocabularyGradingPreference,
                 onSelectPracticeTab: onSelectPracticeTab,
               ),
             ] else if (!compact && !redesigned)
@@ -125,8 +129,13 @@ class SavedQuizSection extends ConsumerWidget {
 }
 
 class SavedQuizListPage extends ConsumerWidget {
-  const SavedQuizListPage({super.key, this.onSelectPracticeTab});
+  const SavedQuizListPage({
+    super.key,
+    this.useVocabularyGradingPreference = false,
+    this.onSelectPracticeTab,
+  });
 
+  final bool useVocabularyGradingPreference;
   final ValueChanged<int>? onSelectPracticeTab;
 
   @override
@@ -164,6 +173,8 @@ class SavedQuizListPage extends ConsumerWidget {
                           key: ValueKey(session.id),
                           owner: owner,
                           session: session,
+                          useVocabularyGradingPreference:
+                              useVocabularyGradingPreference,
                           onSelectPracticeTab: selectPracticeTab == null
                               ? null
                               : (index) {
@@ -233,12 +244,14 @@ class _SavedQuizTile extends ConsumerStatefulWidget {
     required this.session,
     this.compact = false,
     this.redesigned = false,
+    this.useVocabularyGradingPreference = false,
     this.onSelectPracticeTab,
   });
   final String? owner;
   final SavedQuizModel session;
   final bool compact;
   final bool redesigned;
+  final bool useVocabularyGradingPreference;
   final ValueChanged<int>? onSelectPracticeTab;
 
   @override
@@ -271,6 +284,7 @@ class _SavedQuizTileState extends ConsumerState<_SavedQuizTile> {
         count: session.totalQuestions,
         resumeSessionId: session.id,
         mode: session.mode,
+        useVocabularyGradingPreference: widget.useVocabularyGradingPreference,
         onSelectPracticeTab: widget.onSelectPracticeTab,
       );
       if (mounted && _accountCurrent(ref, owner)) {

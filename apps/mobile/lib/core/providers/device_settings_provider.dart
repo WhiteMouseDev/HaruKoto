@@ -14,7 +14,7 @@ final deviceSettingsRepositoryProvider = Provider<DeviceSettingsRepository>(
 );
 
 class DeviceSettingsNotifier extends Notifier<DeviceSettings> {
-  Future<void> _pendingThemeWrite = Future<void>.value();
+  Future<void> _pendingPreferenceWrite = Future<void>.value();
 
   DeviceSettingsRepository get _repository =>
       ref.read(deviceSettingsRepositoryProvider);
@@ -24,16 +24,30 @@ class DeviceSettingsNotifier extends Notifier<DeviceSettings> {
     return _repository.load();
   }
 
-  Future<void> setThemeMode(ThemeMode themeMode) {
-    final write = _pendingThemeWrite.then((_) async {
-      if (!ref.mounted || state.themeMode == themeMode) return;
-      await _repository.persistThemeMode(themeMode);
+  Future<void> setThemeMode(ThemeMode themeMode) =>
+      _enqueuePreferenceWrite(() async {
+        if (state.themeMode == themeMode) return;
+        await _repository.persistThemeMode(themeMode);
+        if (!ref.mounted) return;
+        state = state.copyWith(
+          themePreference: AppThemePreference.fromThemeMode(themeMode),
+        );
+      });
+
+  Future<void> setVocabularyQuizGradingMode(VocabularyQuizGradingMode mode) =>
+      _enqueuePreferenceWrite(() async {
+        if (state.vocabularyQuizGradingMode == mode) return;
+        await _repository.persistVocabularyQuizGradingMode(mode);
+        if (!ref.mounted) return;
+        state = state.copyWith(vocabularyQuizGradingMode: mode);
+      });
+
+  Future<void> _enqueuePreferenceWrite(Future<void> Function() persist) {
+    final write = _pendingPreferenceWrite.then((_) async {
       if (!ref.mounted) return;
-      state = state.copyWith(
-        themePreference: AppThemePreference.fromThemeMode(themeMode),
-      );
+      await persist();
     });
-    _pendingThemeWrite =
+    _pendingPreferenceWrite =
         write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return write;
   }

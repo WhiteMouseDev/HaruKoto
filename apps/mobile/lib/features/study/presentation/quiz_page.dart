@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/providers/device_settings_provider.dart';
+import '../../../core/settings/device_settings.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/bottom_nav.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
@@ -29,6 +31,7 @@ class QuizPage extends ConsumerStatefulWidget {
   final String? resumeSessionId;
   final String? stageId;
   final String? sourceSessionId;
+  final bool useVocabularyGradingPreference;
   final ValueChanged<int>? onSelectPracticeTab;
 
   const QuizPage({
@@ -40,6 +43,7 @@ class QuizPage extends ConsumerStatefulWidget {
     this.resumeSessionId,
     this.stageId,
     this.sourceSessionId,
+    this.useVocabularyGradingPreference = false,
     this.onSelectPracticeTab,
   });
 
@@ -201,6 +205,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
         quizType: destination.quizType,
         jlptLevel: destination.jlptLevel,
         sessionId: destination.sessionId,
+        useVocabularyGradingPreference: _usesVocabularyGradingPreference(
+          session,
+        ),
         allowWrongAnswerActions: retryRequest == null,
         retryLauncher: retryRequest == null
             ? null
@@ -275,6 +282,13 @@ class _QuizPageState extends ConsumerState<QuizPage>
       session: session,
       quizType: widget.quizType,
       jlptLevel: widget.jlptLevel,
+      confirmVocabularyAnswer: !_usesVocabularyGradingPreference(session) ||
+          ref.watch(
+                deviceSettingsProvider.select(
+                  (settings) => settings.vocabularyQuizGradingMode,
+                ),
+              ) ==
+              VocabularyQuizGradingMode.confirm,
       onBackRequested: () {
         unawaited(_requestPop());
       },
@@ -324,6 +338,11 @@ class _QuizPageState extends ConsumerState<QuizPage>
       ),
     );
   }
+
+  bool _usesVocabularyGradingPreference(QuizSessionState session) =>
+      widget.useVocabularyGradingPreference &&
+      session.effectiveQuizType(widget.quizType) == 'VOCABULARY' &&
+      (session.resolvedMode == null || session.resolvedMode == 'normal');
 
   void _submitSpecialAnswer(
     String qId,

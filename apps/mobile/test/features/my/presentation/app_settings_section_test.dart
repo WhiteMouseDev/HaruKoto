@@ -5,14 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/constants/colors.dart';
 import 'package:harukoto_mobile/core/providers/device_settings_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/theme_provider.dart';
+import 'package:harukoto_mobile/core/settings/device_settings.dart';
 import 'package:harukoto_mobile/core/settings/device_settings_repository.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/app_settings_section.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/my_settings_toggle_tile.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/reminder_time_dialog.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/theme_picker_sheet.dart';
+import 'package:harukoto_mobile/features/my/presentation/widgets/vocabulary_quiz_grading_sheet.dart';
+import 'package:harukoto_mobile/shared/widgets/app_sheet_handle.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _channel = MethodChannel('com.harukoto.app/app_version');
@@ -81,6 +86,7 @@ void main() {
       '앱 버전',
       '테마 선택',
       '읽기(후리가나) 표시',
+      '단어 퀴즈 채점 방식',
       '효과음',
       '진동 피드백',
       '학습 리마인더',
@@ -121,6 +127,115 @@ void main() {
     await tester.tap(soundToggle);
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(soundToggle).value, enabled);
+  });
+
+  testWidgets('grading picker saves a choice and restores it when reopened',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    try {
+      await _pumpSettings(tester, largeText: true);
+      final prefs = await SharedPreferences.getInstance();
+      final entry = find.widgetWithText(ListTile, '단어 퀴즈 채점 방식');
+      final sheet = find.byType(VocabularyQuizGradingSheet);
+      final confirm = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(ListTile, '확인 후 채점'),
+      );
+      final immediate = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(ListTile, '선택 즉시 채점'),
+      );
+      Color borderColor(Finder choice) =>
+          (tester.widget<ListTile>(choice).shape as RoundedRectangleBorder)
+              .side
+              .color;
+      Finder checkIn(Finder choice) =>
+          find.descendant(of: choice, matching: find.byIcon(LucideIcons.check));
+      expect(find.descendant(of: entry, matching: find.text('확인 후 채점')),
+          findsOneWidget);
+
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text('퀴즈 탭의 일반 단어 4지선다에 적용돼요.'), findsOneWidget);
+      expect(tester.getSemantics(confirm), isSemantics(isSelected: true));
+      expect(borderColor(confirm), AppColors.brandPink);
+      expect(borderColor(immediate), AppColors.redesignOutline);
+      expect(checkIn(confirm), findsOneWidget);
+      expect(checkIn(immediate), findsNothing);
+
+      final handle = find.descendant(
+        of: sheet,
+        matching: find.byType(AppSheetHandle),
+      );
+      final handleBar = find.descendant(
+        of: handle,
+        matching: find.byType(Container),
+      );
+      final title = find.descendant(
+        of: sheet,
+        matching: find.text('단어 퀴즈 채점 방식'),
+      );
+      expect(tester.getSize(handleBar), const Size(36, 3));
+      expect(
+        tester.getTopLeft(title).dy - tester.getBottomLeft(handleBar).dy,
+        20,
+      );
+      expect(
+        tester.getTopLeft(immediate).dy - tester.getBottomLeft(confirm).dy,
+        8,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(prefs.getString('vocabulary_quiz_grading_mode'), isNull);
+
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(immediate);
+      await tester.tap(immediate);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(prefs.getString('vocabulary_quiz_grading_mode'), 'immediate');
+      expect(find.descendant(of: entry, matching: find.text('선택 즉시 채점')),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(immediate);
+      expect(tester.getSemantics(immediate), isSemantics(isSelected: true));
+      expect(borderColor(confirm), AppColors.redesignOutline);
+      expect(borderColor(immediate), AppColors.brandPink);
+      expect(checkIn(confirm), findsNothing);
+      expect(checkIn(immediate), findsOneWidget);
+
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(prefs.getString('vocabulary_quiz_grading_mode'), 'confirm');
+      expect(find.descendant(of: entry, matching: find.text('확인 후 채점')),
+          findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('grading save failure leaves the last selected mode visible',
+      (tester) async {
+    await _pumpSettings(tester, rejectGradingSave: true);
+    final entry = find.widgetWithText(ListTile, '단어 퀴즈 채점 방식');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '선택 즉시 채점'));
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: entry, matching: find.text('확인 후 채점')),
+        findsOneWidget);
+    expect(find.text('채점 방식을 저장하지 못했어요. 다시 시도해주세요.'), findsOneWidget);
   });
 
   testWidgets('theme cards stage a choice until Apply and restore it on reopen',
@@ -288,6 +403,7 @@ Future<void> _pumpSettings(
   WidgetTester tester, {
   bool largeText = false,
   bool rejectThemeSave = false,
+  bool rejectGradingSave = false,
   Map<String, Object> initialSettings = const {},
   NotificationScheduler? scheduler,
 }) async {
@@ -302,6 +418,10 @@ Future<void> _pumpSettings(
       if (rejectThemeSave)
         deviceSettingsRepositoryProvider.overrideWithValue(
           _RejectThemeSave(sharedPreferences: prefs),
+        )
+      else if (rejectGradingSave)
+        deviceSettingsRepositoryProvider.overrideWithValue(
+          _RejectGradingSave(sharedPreferences: prefs),
         )
       else if (scheduler != null)
         deviceSettingsRepositoryProvider.overrideWithValue(
@@ -334,6 +454,17 @@ class _RejectThemeSave extends DeviceSettingsRepository {
 
   @override
   Future<void> persistThemeMode(ThemeMode themeMode) async {
+    throw StateError('Setting was not saved');
+  }
+}
+
+class _RejectGradingSave extends DeviceSettingsRepository {
+  _RejectGradingSave({required super.sharedPreferences});
+
+  @override
+  Future<void> persistVocabularyQuizGradingMode(
+    VocabularyQuizGradingMode mode,
+  ) async {
     throw StateError('Setting was not saved');
   }
 }

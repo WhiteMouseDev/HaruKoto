@@ -27,6 +27,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
   final String sessionId;
   final QuizResultLaunch? reviewLauncher;
   final QuizResultLaunch? retryLauncher;
+  final bool useVocabularyGradingPreference;
   final bool allowWrongAnswerActions;
   final bool returnToPreviousResult;
   final bool rewardConfirmed;
@@ -39,6 +40,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
     required this.sessionId,
     this.reviewLauncher,
     this.retryLauncher,
+    this.useVocabularyGradingPreference = false,
     this.allowWrongAnswerActions = true,
     this.returnToPreviousResult = false,
     this.rewardConfirmed = true,
@@ -165,6 +167,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
       quizType: widget.quizType,
       jlptLevel: widget.jlptLevel,
       count: 10,
+      useVocabularyGradingPreference: widget.useVocabularyGradingPreference,
       replace: true,
     );
   }

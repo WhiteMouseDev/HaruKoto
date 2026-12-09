@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/constants/colors.dart';
+import 'package:harukoto_mobile/core/providers/device_settings_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
+import 'package:harukoto_mobile/core/settings/device_settings.dart';
 import 'package:harukoto_mobile/core/theme/haru_typography.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
@@ -99,6 +101,120 @@ void main() {
         );
         expect(sheetLabels, findsOneWidget);
         expect(find.byType(QuizPage), findsNothing);
+      });
+    }
+
+    for (final mode in VocabularyQuizGradingMode.values) {
+      testWidgets('new vocabulary quiz uses ${mode.name} grading',
+          (tester) async {
+        final repository = _QuizStartSpy(questions: _vocabularyQuestions);
+        await _pumpPracticePage(tester, repository: repository);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(PracticePage)),
+        );
+        if (mode == VocabularyQuizGradingMode.immediate) {
+          await container
+              .read(deviceSettingsProvider.notifier)
+              .setVocabularyQuizGradingMode(mode);
+        }
+
+        await tester.tap(find.byKey(_start));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '퀴즈 시작'));
+        await tester.pumpAndSettle();
+
+        final answer = find.text('먹다');
+        final confirm = find.widgetWithText(FilledButton, '정답 확인');
+        await tester.tap(answer);
+        await tester.pumpAndSettle();
+        if (mode == VocabularyQuizGradingMode.confirm) {
+          expect(repository.answers, isEmpty);
+          expect(find.text('정답이에요!'), findsNothing);
+          await tester.tap(confirm);
+          await tester.pumpAndSettle();
+        } else {
+          expect(confirm, findsNothing);
+        }
+        expect(repository.answers, [('q1', 'o1')]);
+        expect(find.text('정답이에요!'), findsOneWidget);
+        expect(find.text('見る'), findsNothing);
+
+        await tester.tap(answer);
+        await tester.pumpAndSettle();
+        expect(repository.answers, [('q1', 'o1')]);
+        await tester.tap(find.widgetWithText(FilledButton, '다음 문제'));
+        await tester.pumpAndSettle();
+        expect(find.text('見る'), findsOneWidget);
+        if (mode == VocabularyQuizGradingMode.immediate) {
+          await tester.tap(find.text('보다'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('결과 보기'));
+          await tester.pumpAndSettle();
+          final retry = find.text('한 번 더 도전');
+          await tester.ensureVisible(retry);
+          await tester.tap(retry);
+          await tester.pumpAndSettle();
+          expect(find.text('食べる'), findsOneWidget);
+          expect(find.text('정답 확인'), findsNothing);
+          expect(repository.starts, [
+            ('VOCABULARY', 'N5', 10, null),
+            ('VOCABULARY', 'N5', 10, null),
+          ]);
+        }
+        Navigator.of(tester.element(find.byType(QuizPage))).pop();
+        await tester.pumpAndSettle();
+      });
+    }
+
+    for (final savedMode in ['normal', 'smart']) {
+      testWidgets('saved $savedMode vocabulary resumes with the right grading',
+          (tester) async {
+        await tester.binding.setSurfaceSize(const Size(375, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final repository = _QuizStartSpy(
+          questions: _vocabularyQuestions,
+          resumeMode: savedMode,
+        );
+        await _pumpPracticePage(
+          tester,
+          repository: repository,
+          incomplete: IncompleteSessionModel(
+            id: 'test-session',
+            quizType: 'VOCABULARY',
+            jlptLevel: 'N5',
+            totalQuestions: 2,
+            answeredCount: 1,
+            correctCount: 1,
+            startedAt: '2026-05-11T00:00:00Z',
+            mode: savedMode,
+          ),
+        );
+        await ProviderScope.containerOf(
+                tester.element(find.byType(PracticePage)))
+            .read(deviceSettingsProvider.notifier)
+            .setVocabularyQuizGradingMode(VocabularyQuizGradingMode.immediate);
+
+        final resume = find.descendant(
+          of: find.byKey(const ValueKey('saved-quiz-test-session')),
+          matching: find.widgetWithText(FilledButton, '퀴즈 풀기'),
+        );
+        await tester.ensureVisible(resume);
+        await tester.tap(resume);
+        await tester.pumpAndSettle();
+        expect(find.text('見る'), findsOneWidget);
+        expect(find.text('食べる'), findsNothing);
+        await tester.tap(find.text('보다'));
+        await tester.pumpAndSettle();
+
+        if (savedMode == 'smart') {
+          expect(find.text('정답 확인'), findsOneWidget);
+          expect(repository.answers, isEmpty);
+        } else {
+          expect(find.text('정답 확인'), findsNothing);
+          expect(repository.answers, [('q2', 'o2')]);
+        }
+        Navigator.of(tester.element(find.byType(QuizPage))).pop();
+        await tester.pumpAndSettle();
       });
     }
 
@@ -438,11 +554,40 @@ DashboardModel _dashboard({int total = 0, int correct = 0}) =>
       'today': {'totalAnswers': total, 'correctAnswers': correct},
     });
 
+const _vocabularyOptions = [
+  QuizOption(id: 'o1', text: '먹다'),
+  QuizOption(id: 'o2', text: '보다'),
+  QuizOption(id: 'o3', text: '읽다'),
+  QuizOption(id: 'o4', text: '걷다'),
+];
+
+const _vocabularyQuestions = [
+  QuizQuestionModel(
+    questionId: 'q1',
+    questionText: '食べる',
+    options: _vocabularyOptions,
+    correctOptionId: 'o1',
+  ),
+  QuizQuestionModel(
+    questionId: 'q2',
+    questionText: '見る',
+    options: _vocabularyOptions,
+    correctOptionId: 'o2',
+  ),
+];
+
 class _QuizStartSpy extends Fake implements StudyRepository {
-  _QuizStartSpy({this.onComplete});
+  _QuizStartSpy({
+    this.onComplete,
+    this.questions = const [],
+    this.resumeMode,
+  });
 
   final VoidCallback? onComplete;
+  final List<QuizQuestionModel> questions;
+  final String? resumeMode;
   final starts = <(String, String, int, String?)>[];
+  final answers = <(String, String)>[];
 
   @override
   Future<({String sessionId, List<QuizQuestionModel> questions, String? mode})>
@@ -456,15 +601,54 @@ class _QuizStartSpy extends Fake implements StudyRepository {
     starts.add((quizType, jlptLevel, count, mode));
     return (
       sessionId: 'test-session',
-      questions: const <QuizQuestionModel>[],
+      questions: questions,
       mode: mode,
     );
+  }
+
+  @override
+  Future<
+      ({
+        String sessionId,
+        List<QuizQuestionModel> questions,
+        List<String> answeredQuestionIds,
+        int correctCount,
+        String? quizType,
+        String? mode,
+      })> resumeQuiz(String sessionId) async => (
+        sessionId: sessionId,
+        questions: questions,
+        answeredQuestionIds: ['q1'],
+        correctCount: 1,
+        quizType: 'VOCABULARY',
+        mode: resumeMode,
+      );
+
+  @override
+  Future<void> answerQuestion({
+    required String sessionId,
+    required String questionId,
+    required String selectedOptionId,
+    required bool isCorrect,
+    required int timeSpentSeconds,
+    required String questionType,
+  }) async {
+    answers.add((questionId, selectedOptionId));
   }
 
   @override
   Future<QuizResultModel> completeQuiz(String sessionId,
       {String? stageId}) async {
     onComplete?.call();
-    return QuizResultModel.fromJson({});
+    return QuizResultModel.fromJson({
+      'totalQuestions': questions.length,
+      'correctCount': questions.length,
+    });
   }
+
+  @override
+  Future<List<WrongAnswerModel>> fetchWrongAnswersBySession(
+    String sessionId,
+  ) async =>
+      [];
 }
