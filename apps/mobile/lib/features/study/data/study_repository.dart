@@ -330,6 +330,32 @@ class ApiStudyRepository implements StudyRepository {
   // ── Wrong Answers Page ──
 
   @override
+  Future<QuizQuestionModel> fetchWrongWordPractice(String vocabularyId) async {
+    final encodedId = Uri.encodeComponent(vocabularyId);
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/study/wrong-answers/$encodedId/practice',
+    );
+    final data = response.data;
+    if (data == null) throw const FormatException('Missing practice question');
+    final question = QuizQuestionModel.fromJson(data);
+    final options = question.options;
+    final ids = options.map((option) => option.id).toSet();
+    final meanings = options.map((option) => option.text.trim()).toSet();
+    if (question.questionId != vocabularyId ||
+        question.questionText.trim().isEmpty ||
+        options.length < 2 ||
+        options.length > 4 ||
+        ids.length != options.length ||
+        ids.any((id) => id.trim().isEmpty) ||
+        meanings.length != options.length ||
+        meanings.contains('') ||
+        !ids.contains(question.correctOptionId)) {
+      throw const FormatException('Invalid practice question');
+    }
+    return question;
+  }
+
+  @override
   Future<
       ({
         List<WrongEntryModel> entries,

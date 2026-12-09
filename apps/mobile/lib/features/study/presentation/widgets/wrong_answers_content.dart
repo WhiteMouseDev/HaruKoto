@@ -36,6 +36,7 @@ class WrongAnswersContent extends StatelessWidget {
     required this.onSortChanged,
     required this.onToggleExpand,
     required this.onSaveToWordbook,
+    required this.onPracticeWord,
     required this.onPagePrev,
     required this.onPageNext,
   });
@@ -52,6 +53,7 @@ class WrongAnswersContent extends StatelessWidget {
   final ValueChanged<String> onSortChanged;
   final ValueChanged<String> onToggleExpand;
   final Future<void> Function(WrongEntryModel) onSaveToWordbook;
+  final ValueChanged<WrongEntryModel> onPracticeWord;
   final VoidCallback onPagePrev;
   final VoidCallback onPageNext;
 
@@ -221,6 +223,7 @@ class WrongAnswersContent extends StatelessWidget {
                           saved: state.savedWords.contains(entry.vocabularyId),
                           onTap: () => onToggleExpand(entry.id),
                           onSaveToWordbook: () => onSaveToWordbook(entry),
+                          onPracticeWord: () => onPracticeWord(entry),
                         ),
                       );
                     },

@@ -99,6 +99,8 @@ abstract class StudyRepository {
     int limit = 20,
   });
 
+  Future<QuizQuestionModel> fetchWrongWordPractice(String vocabularyId);
+
   Future<
       ({
         List<LearnedWordModel> entries,

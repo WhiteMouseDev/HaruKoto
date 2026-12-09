@@ -76,6 +76,7 @@ REVIEWED_ALLOW_ROUTES = frozenset(
         ("POST", "/api/v1/vocab/tts"),
         ("GET", "/api/v1/study/learned-words"),
         ("GET", "/api/v1/study/wrong-answers"),
+        ("GET", "/api/v1/study/wrong-answers/{vocabulary_id}/practice"),
         ("GET", "/api/v1/study/stages"),
         ("GET", "/api/v1/study/capabilities"),
         ("GET", "/api/v1/lessons/{lesson_id}/submissions/{submission_id}"),

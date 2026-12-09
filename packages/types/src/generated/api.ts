@@ -1818,6 +1818,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/study/wrong-answers/{vocabulary_id}/practice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Wrong Answer Practice
+         * @description 오답노트 단어 연습 문제를 가져옵니다. 학습 기록에는 반영되지 않습니다.
+         */
+        get: operations["get_wrong_answer_practice_api_v1_study_wrong_answers__vocabulary_id__practice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/study/stages": {
         parameters: {
             query?: never;
@@ -2948,6 +2968,11 @@ export interface components {
         ErrorDetails: {
             [key: string]: unknown;
         } | unknown[];
+        /** ErrorResponse */
+        ErrorResponse: {
+            /** Detail */
+            detail: string;
+        };
         /** FeedbackSummary */
         FeedbackSummary: {
             /** Overallscore */
@@ -8741,6 +8766,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyWrongAnswersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_wrong_answer_practice_api_v1_study_wrong_answers__vocabulary_id__practice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vocabulary_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizQuestion"];
+                };
+            };
+            /** @description 해당 단어의 오답 기록 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 연습 보기가 부족함 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */

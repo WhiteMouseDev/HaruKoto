@@ -58,4 +58,38 @@ void main() {
     expect(requests[2].queryParameters['status'], 'MASTERED');
     expect(requests[2].queryParameters.containsKey('search'), isFalse);
   });
+
+  test('word practice reads one question and rejects malformed options',
+      () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    addTearDown(dio.close);
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      requests.add(request);
+      handler.resolve(Response<Map<String, dynamic>>(
+        requestOptions: request,
+        data: {
+          'questionId': 'vocab-id',
+          'questionText': '南',
+          'questionSubText': 'みなみ',
+          'correctOptionId': 'south',
+          'options': [
+            {'id': 'south', 'text': '남쪽'},
+            {'id': 'north', 'text': requests.length == 1 ? '북쪽' : ' 남쪽 '},
+          ],
+        },
+      ));
+    }));
+    final repository = ApiStudyRepository(dio);
+
+    final question = await repository.fetchWrongWordPractice('vocab-id');
+    expect(requests.single.method, 'GET');
+    expect(requests.single.path, '/study/wrong-answers/vocab-id/practice');
+    expect(question.options.map((option) => option.text), ['남쪽', '북쪽']);
+    expect(question.correctOptionId, 'south');
+    await expectLater(
+      repository.fetchWrongWordPractice('vocab-id'),
+      throwsFormatException,
+    );
+  });
 }

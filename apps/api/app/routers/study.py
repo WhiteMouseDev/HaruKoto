@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
+from app.schemas.common import ErrorResponse
+from app.schemas.quiz import QuizQuestion
 from app.schemas.stats import CategoryGoalRequest, DailyGoalRequest, DailyGoalResponse
 from app.schemas.study import (
     LearnedWordsResponse,
@@ -27,6 +30,7 @@ from app.services.study_responses import (
 )
 from app.services.study_stage_query import get_stages_data
 from app.services.study_word_progress import WrongAnswerStatus, get_learned_words_data, get_study_wrong_answers_data
+from app.services.study_wrong_answer_practice import WrongAnswerPracticeError, get_wrong_answer_practice_question
 
 router = APIRouter(prefix="/api/v1/study", tags=["study"])
 
@@ -77,6 +81,29 @@ async def get_study_wrong_answers(
     )
 
     return to_study_wrong_answers_response(result)
+
+
+@router.get(
+    "/wrong-answers/{vocabulary_id}/practice",
+    response_model=QuizQuestion,
+    responses={
+        404: {"model": ErrorResponse, "description": "해당 단어의 오답 기록 없음"},
+        409: {"model": ErrorResponse, "description": "연습 보기가 부족함"},
+    },
+)
+async def get_wrong_answer_practice(
+    vocabulary_id: UUID,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> QuizQuestion:
+    """오답노트 단어 연습 문제를 가져옵니다. 학습 기록에는 반영되지 않습니다."""
+    try:
+        question = await get_wrong_answer_practice_question(db, user_id=user.id, vocabulary_id=vocabulary_id)
+    except WrongAnswerPracticeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    response.headers["Cache-Control"] = "private, no-store"
+    return question
 
 
 @router.get("/stages", response_model=list[StudyStageResponse], status_code=200)

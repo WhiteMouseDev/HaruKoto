@@ -13,6 +13,7 @@ import '../data/models/word_entry_model.dart';
 import '../providers/wrong_answers_provider.dart';
 import 'quiz_launch.dart';
 import 'widgets/wrong_answers_content.dart';
+import 'wrong_word_practice_page.dart';
 
 class WrongAnswersPage extends ConsumerStatefulWidget {
   const WrongAnswersPage({super.key});
@@ -24,6 +25,7 @@ class WrongAnswersPage extends ConsumerStatefulWidget {
 class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
+  bool _openingWordPractice = false;
 
   @override
   void initState() {
@@ -89,6 +91,30 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
       count: summary.remaining.clamp(1, 20),
       mode: 'review',
     );
+  }
+
+  Future<void> _practiceWord(WrongEntryModel entry) async {
+    final owner = ref.read(currentAccountIdProvider);
+    if (_openingWordPractice ||
+        owner == null ||
+        ref.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
+
+    setState(() => _openingWordPractice = true);
+    FocusManager.instance.primaryFocus?.unfocus();
+    final route = MaterialPageRoute<void>(
+      builder: (_) => WrongWordPracticePage(
+        accountId: owner,
+        vocabularyId: entry.vocabularyId,
+      ),
+    );
+    try {
+      await Navigator.of(context, rootNavigator: true).push(route);
+      await route.completed;
+    } finally {
+      if (mounted) setState(() => _openingWordPractice = false);
+    }
   }
 
   void _openStudy() {
@@ -161,28 +187,32 @@ class _WrongAnswersPageState extends ConsumerState<WrongAnswersPage> {
       ),
       body: SafeArea(
         top: false,
-        child: WrongAnswersContent(
-          state: wrongAnswers,
-          searchController: _search,
-          scrollController: _scroll,
-          onRetry: controller.refresh,
-          onOpenStudy: _openStudy,
-          onStartReview: _startReviewQuiz,
-          onSearchChanged: controller.changeSearch,
-          onStatusChanged: controller.changeStatus,
-          onClearFilters: () {
-            _search.clear();
-            unawaited(controller.clearFilters());
-          },
-          onSortChanged: (sort) {
-            if (sort != wrongAnswers.sort) {
-              _fromTop(() => controller.changeSort(sort));
-            }
-          },
-          onToggleExpand: controller.toggleExpanded,
-          onSaveToWordbook: _saveToWordbook,
-          onPagePrev: () => _fromTop(controller.previousPage),
-          onPageNext: () => _fromTop(controller.nextPage),
+        child: ExcludeFocus(
+          excluding: _openingWordPractice,
+          child: WrongAnswersContent(
+            state: wrongAnswers,
+            searchController: _search,
+            scrollController: _scroll,
+            onRetry: controller.refresh,
+            onOpenStudy: _openStudy,
+            onStartReview: _startReviewQuiz,
+            onSearchChanged: controller.changeSearch,
+            onStatusChanged: controller.changeStatus,
+            onClearFilters: () {
+              _search.clear();
+              unawaited(controller.clearFilters());
+            },
+            onSortChanged: (sort) {
+              if (sort != wrongAnswers.sort) {
+                _fromTop(() => controller.changeSort(sort));
+              }
+            },
+            onToggleExpand: controller.toggleExpanded,
+            onSaveToWordbook: _saveToWordbook,
+            onPracticeWord: (entry) => unawaited(_practiceWord(entry)),
+            onPagePrev: () => _fromTop(controller.previousPage),
+            onPageNext: () => _fromTop(controller.nextPage),
+          ),
         ),
       ),
     );

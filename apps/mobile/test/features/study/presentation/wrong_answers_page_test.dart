@@ -5,12 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/theme/app_theme.dart';
+import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/word_entry_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/wrong_answers_page.dart';
+import 'package:harukoto_mobile/features/study/presentation/wrong_word_practice_page.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 import 'package:harukoto_mobile/features/study/providers/wrong_answers_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('the loading header reserves review, filter and sort positions',
@@ -264,6 +268,187 @@ void main() {
     expect(find.text('학습 탭 도착'), findsOneWidget);
   });
 
+  testWidgets(
+      'practice reads the expanded word and returns to the same filters',
+      (tester) async {
+    final gate = Completer<QuizQuestionModel>();
+    final repository = _WrongAnswersRepository(readPractice: () => gate.future);
+    await _pumpPage(tester, repository);
+
+    final action = find.text('이 단어 복습하기');
+    final learning = find.widgetWithText(ChoiceChip, '학습중');
+    expect(action, findsNothing);
+    await tester.tap(learning);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), _entry.word);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('wrong-one')),
+      matching: find.text(_entry.word),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(action.hitTestable(), 80,
+        scrollable: _listScroll);
+    final readsBeforePractice = repository.filters.length;
+    final open = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, '이 단어 복습하기'),
+    );
+    open.onPressed!.call();
+    open.onPressed!.call();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repository.practiced, [_entry.vocabularyId]);
+    expect(find.text('복습 문제를 불러오는 중이에요.'), findsOneWidget);
+    gate.complete(_practiceQuestion);
+    await tester.pumpAndSettle();
+
+    const notice = '이 연습은 학습 기록과 XP에 반영되지 않아요.';
+    final confirm = find.widgetWithText(FilledButton, '정답 확인');
+    expect(find.text(notice), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.text('보다'));
+    await tester.tap(find.text('먹다'));
+    await tester.pumpAndSettle();
+    expect(find.text('정답이에요!'), findsNothing);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('정답이에요!'), findsOneWidget);
+    final done = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '오답노트로 돌아가기'),
+    );
+    done.onPressed!.call();
+    done.onPressed!.call();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WrongWordPracticePage), findsNothing);
+    expect(action, findsOneWidget);
+    expect(tester.widget<ChoiceChip>(learning).selected, isTrue);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        _entry.word);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isFalse,
+    );
+    expect(repository.filters.length, readsBeforePractice);
+    expect(repository.practiced, [_entry.vocabularyId]);
+  });
+
+  testWidgets('practice retries the same word and scrolls at large text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var shouldFail = true;
+    final repository = _WrongAnswersRepository(readPractice: () async {
+      if (shouldFail) throw StateError('offline');
+      return _practiceQuestion;
+    });
+    await _pumpPage(tester, repository, textScale: 2);
+    await tester.scrollUntilVisible(
+      find.text(_entry.word).hitTestable(),
+      80,
+      scrollable: _listScroll,
+    );
+    await tester.tap(find.text(_entry.word));
+    await tester.pumpAndSettle();
+    final action = find.text('이 단어 복습하기');
+    await tester.scrollUntilVisible(action.hitTestable(), 80,
+        scrollable: _listScroll);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('복습 문제를 불러오지 못했어요.'), findsOneWidget);
+    shouldFail = false;
+    await tester.tap(find.text('다시 시도하기'));
+    await tester.pumpAndSettle();
+    expect(repository.practiced, [_entry.vocabularyId, _entry.vocabularyId]);
+
+    final choice = find.text('보다');
+    await tester.scrollUntilVisible(choice.hitTestable(), 90,
+        scrollable: _listScroll);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final confirm = find.text('정답 확인');
+    await tester.scrollUntilVisible(confirm.hitTestable(), 90,
+        scrollable: _listScroll);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('아쉬워요!'), findsOneWidget);
+    expect(find.text('정답: 먹다'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (providerOwner, liveOwner) in [
+    ('first', 'second'),
+    ('second', 'first')
+  ]) {
+    testWidgets(
+        'practice with owner $providerOwner/$liveOwner skips the initial request',
+        (tester) async {
+      final repository = _WrongAnswersRepository();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          currentAccountIdProvider.overrideWithValue(providerOwner),
+          currentAccountReaderProvider.overrideWithValue(() => liveOwner),
+          studyRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(
+          home: WrongWordPracticePage(
+            accountId: 'first',
+            vocabularyId: 'vocab-one',
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(repository.practiced, isEmpty);
+      expect(find.text('계정이 바뀌어 복습을 종료했어요.'), findsOneWidget);
+      expect(find.text('정답 확인'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final deliverAuthEvent in [true, false]) {
+    testWidgets(
+        'practice hides a late answer set with account event delivery $deliverAuthEvent',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final gate = Completer<QuizQuestionModel>();
+      final repository =
+          _WrongAnswersRepository(readPractice: () => gate.future);
+      var owner = 'first';
+      final container = ProviderContainer(
+        overrides: [
+          currentAccountIdProvider.overrideWith((ref) => owner),
+          currentAccountReaderProvider.overrideWithValue(() => owner),
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          studyRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: WrongWordPracticePage(
+            accountId: 'first',
+            vocabularyId: 'vocab-one',
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(repository.practiced, ['vocab-one']);
+      owner = 'second';
+      if (deliverAuthEvent) container.invalidate(currentAccountIdProvider);
+      gate.complete(_practiceQuestion);
+      await tester.pumpAndSettle();
+      expect(find.text('계정이 바뀌어 복습을 종료했어요.'), findsOneWidget);
+      expect(find.text(_practiceQuestion.questionText), findsNothing);
+      expect(find.text('정답 확인'), findsNothing);
+    });
+  }
+
   testWidgets('loading and expanded cards fit narrow dark mode and large type',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -318,10 +503,13 @@ Future<void> _pumpPage(
   _WrongAnswersRepository repository, {
   double textScale = 1,
 }) async {
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(ProviderScope(
     overrides: [
       currentAccountIdProvider.overrideWithValue('owner'),
       currentAccountReaderProvider.overrideWithValue(() => 'owner'),
+      sharedPreferencesProvider.overrideWithValue(preferences),
       studyRepositoryProvider.overrideWithValue(repository),
     ],
     child: MaterialApp(
@@ -344,16 +532,25 @@ class _WrongAnswersRepository extends Fake implements StudyRepository {
     this.failFirst = false,
     this.readGate,
     this.supportsFilters = true,
+    this.readPractice,
   });
 
   final List<WrongEntryModel> entries;
   final bool failFirst;
   Completer<void>? readGate;
   final bool supportsFilters;
+  final Future<QuizQuestionModel> Function()? readPractice;
   final saveGate = Completer<void>();
   final sorts = <String>[];
   final filters = <(String, WrongAnswerStatus)>[];
   final saved = <(String, String)>[];
+  final practiced = <String>[];
+
+  @override
+  Future<QuizQuestionModel> fetchWrongWordPractice(String vocabularyId) {
+    practiced.add(vocabularyId);
+    return readPractice?.call() ?? Future.value(_practiceQuestion);
+  }
 
   @override
   Future<
@@ -374,7 +571,8 @@ class _WrongAnswersRepository extends Fake implements StudyRepository {
     filters.add((search, status));
     if (failFirst && sorts.length == 1) throw StateError('offline');
     if (readGate case final gate?) await gate.future;
-    final matches = search.isEmpty ? entries : const <WrongEntryModel>[];
+    final matches =
+        entries.where((entry) => entry.word.contains(search)).toList();
     return (
       entries: matches,
       total: matches.length,
@@ -414,4 +612,16 @@ const _entry = WrongEntryModel(
   correctCount: 2,
   incorrectCount: 3,
   mastered: false,
+);
+
+const _practiceQuestion = QuizQuestionModel(
+  questionId: 'vocab-one',
+  questionText: '食べる',
+  questionSubText: 'たべる',
+  correctOptionId: 'correct',
+  options: [
+    QuizOption(id: 'correct', text: '먹다'),
+    QuizOption(id: 'other', text: '보다'),
+    QuizOption(id: 'another', text: '걷다'),
+  ],
 );
