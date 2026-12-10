@@ -85,13 +85,13 @@ class SavedQuizList extends AsyncNotifier<SavedQuizListState> {
       ref.read(currentAccountIdProvider) == owner &&
       ref.read(currentAccountReaderProvider)() == owner;
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool restartActiveRefresh = false}) async {
     final previous = state.asData?.value;
     if (previous == null) {
       ref.invalidateSelf();
       return;
     }
-    if (previous.refreshing) return;
+    if (previous.refreshing && !restartActiveRefresh) return;
     await _load(previous, refresh: true);
   }
 

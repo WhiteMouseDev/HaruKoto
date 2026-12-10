@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/auth/current_account_provider.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/providers/study_clock_provider.dart';
 import '../../../../core/services/haptic_service.dart';
 import '../../../../shared/widgets/app_segmented_tabs.dart';
@@ -45,6 +46,13 @@ class QuickStartCard extends ConsumerStatefulWidget {
 
 class _QuickStartCardState extends ConsumerState<QuickStartCard> {
   int _selectedIndex = 0;
+  ({
+    String owner,
+    DateTime date,
+    String category,
+    String jlptLevel,
+    int count,
+  })? _reviewSnapshot;
 
   void _selectTab(int index) {
     if (index == _selectedIndex) return;
@@ -104,10 +112,31 @@ class _QuickStartCardState extends ConsumerState<QuickStartCard> {
         : null;
     final canShowPreview = preview != null &&
         (preview.isLoading || (preview.hasValue && !preview.hasError));
-    final reviewCount =
+    final freshReviewCount =
         preview != null && !preview.isLoading && !preview.hasError
-            ? preview.value?.sessionDistribution.review
+            ? preview.asData?.value.sessionDistribution.review
             : null;
+    final snapshot = _reviewSnapshot;
+    if (!canStart ||
+        preview == null ||
+        studyDate != studyDateInKorea(ref.read(studyClockProvider)())) {
+      _reviewSnapshot = null;
+    } else if (freshReviewCount != null) {
+      _reviewSnapshot = (
+        owner: owner,
+        date: studyDate,
+        category: quizType,
+        jlptLevel: jlptLevel,
+        count: freshReviewCount,
+      );
+    } else if (snapshot?.owner != owner ||
+        snapshot?.date != studyDate ||
+        snapshot?.category != quizType ||
+        snapshot?.jlptLevel != jlptLevel ||
+        (preview.hasError && !isTemporaryReadFailure(preview.error))) {
+      _reviewSnapshot = null;
+    }
+    final reviewCount = _reviewSnapshot?.count;
     final entry = resolveStudyEntryDecision(
       category: quizType,
       hasIncomplete: savedQuiz.session != null,
@@ -188,7 +217,7 @@ class _QuickStartCardState extends ConsumerState<QuickStartCard> {
                           iconAsset: 'assets/icons/figma-home-review.png',
                           label: '복습할 문제',
                           labelColor: secondary,
-                          value: preview.isLoading
+                          value: preview.isLoading && reviewCount == null
                               ? Semantics(
                                   label: '복습할 문제를 불러오는 중',
                                   child: const AppSkeletonBlock(

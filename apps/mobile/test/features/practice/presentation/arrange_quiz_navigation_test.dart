@@ -254,6 +254,7 @@ void main() {
       (tester) async {
     final repository = _ArrangeRepository(loseStartResponse: true);
     final router = await _pumpShell(tester, repository);
+    final initialSavedListReads = repository.savedListReads;
     await tester.tap(find.byKey(_start));
     await tester.pumpAndSettle();
 
@@ -261,6 +262,7 @@ void main() {
     expect(find.textContaining('퀴즈 탭에서 저장된 퀴즈를 확인해 주세요.'), findsOneWidget);
     expect(find.text('다시 불러오기'), findsNothing);
     expect(repository.startCalls, 1);
+    expect(repository.savedListReads, initialSavedListReads + 1);
 
     await tester.tap(find.text('돌아가기'));
     await tester.pumpAndSettle();
@@ -270,6 +272,7 @@ void main() {
     expect(find.byKey(const ValueKey('saved-quiz-arrange-session')),
         findsOneWidget);
     expect(repository.startCalls, 1);
+    expect(repository.savedListReads, initialSavedListReads + 1);
   });
 }
 
@@ -369,6 +372,7 @@ class _ArrangeRepository extends Fake implements StudyRepository {
   })>[];
   final bool loseStartResponse;
   int startCalls = 0;
+  int savedListReads = 0;
   bool hasSavedQuiz;
   bool _completed = false;
 
@@ -428,6 +432,7 @@ class _ArrangeRepository extends Fake implements StudyRepository {
     String? quizType,
     String? jlptLevel,
   }) async {
+    savedListReads++;
     return SavedQuizPageModel(
       sessions: [
         if (hasSavedQuiz)

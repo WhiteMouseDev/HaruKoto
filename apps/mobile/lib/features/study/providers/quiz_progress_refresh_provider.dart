@@ -10,8 +10,7 @@ final quizProgressRefreshProvider = Provider<QuizProgressRefresh>((ref) {
   return QuizProgressRefresh(ref);
 });
 
-/// Reload saved answers and the next quiz preview after leaving a quiz or
-/// returning to the app. Home stays mounted underneath the quiz route.
+/// Reload saved answers and the next quiz preview when progress may change.
 class QuizProgressRefresh {
   const QuizProgressRefresh(this._ref);
 
@@ -19,10 +18,13 @@ class QuizProgressRefresh {
 
   void refresh() {
     _refreshQuizLists();
-    // Saved answers contribute before the quiz is completed. Home remains
-    // mounted under the quiz route, so it must reload on a saved-answer exit.
     if (_ref.mounted) _ref.invalidate(dashboardProvider);
   }
+
+  /// Answer acknowledgments have already refreshed the dashboard.
+  void afterSavingAnswers() => _refreshQuizLists(restartActiveRefresh: true);
+
+  void afterUnconfirmedStart() => _refreshSavedList(restartActiveRefresh: true);
 
   /// The completion service refreshes activity as part of the same receipt.
   void afterCompletion() {
@@ -30,12 +32,17 @@ class QuizProgressRefresh {
     if (_ref.mounted) _ref.invalidate(reviewSummaryProvider);
   }
 
-  void _refreshQuizLists() {
+  void _refreshQuizLists({bool restartActiveRefresh = false}) {
     if (!_ref.mounted) return;
     _ref.invalidate(incompleteQuizProvider);
-    if (_ref.exists(savedQuizListProvider)) {
-      unawaited(_ref.read(savedQuizListProvider.notifier).refresh());
-    }
+    _refreshSavedList(restartActiveRefresh: restartActiveRefresh);
     _ref.invalidate(smartPreviewProvider);
+  }
+
+  void _refreshSavedList({required bool restartActiveRefresh}) {
+    if (!_ref.mounted || !_ref.exists(savedQuizListProvider)) return;
+    unawaited(_ref
+        .read(savedQuizListProvider.notifier)
+        .refresh(restartActiveRefresh: restartActiveRefresh));
   }
 }

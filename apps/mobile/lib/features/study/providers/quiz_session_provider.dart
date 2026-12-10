@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
@@ -6,6 +8,7 @@ import '../../../core/auth/current_account_provider.dart';
 import '../domain/quiz_resume_exception.dart';
 import '../data/models/quiz_question_model.dart';
 import '../data/models/quiz_result_model.dart';
+import 'quiz_progress_refresh_provider.dart';
 import 'quiz_session_service.dart';
 
 class QuizSessionRequest {
@@ -232,6 +235,10 @@ class QuizSessionController extends Notifier<QuizSessionState> {
             : const ApiException(message: '잠시 후 다시 시도해 주세요.').userMessage,
         loadErrorCanRetry: cause is! QuizResumeException,
       );
+      if (request.resumeSessionId == null &&
+          (cause is TimeoutException || isTemporaryReadFailure(error))) {
+        ref.read(quizProgressRefreshProvider).afterUnconfirmedStart();
+      }
     }
   }
 
@@ -360,7 +367,8 @@ class QuizSessionController extends Notifier<QuizSessionState> {
 
   /// Keep this session alive until every submitted answer is durable. Reuse
   /// the same payload when an exit or completion retries a failed request.
-  Future<void> flushPendingAnswers() async {
+  /// Returns whether this visit saved any answers.
+  Future<bool> flushPendingAnswers() async {
     if (!_accountCurrent) {
       throw const ApiException(message: '계정이 변경되었어요. 학습 화면에서 다시 열어주세요.');
     }
@@ -378,6 +386,7 @@ class QuizSessionController extends Notifier<QuizSessionState> {
         errorCode: 'QUIZ_ANSWER_SAVE_FAILED',
       );
     }
+    return answers.isNotEmpty;
   }
 
   void _saveAnswer(String questionId, Future<void> Function() save) {
