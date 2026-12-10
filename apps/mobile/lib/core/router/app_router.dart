@@ -84,6 +84,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
+    errorBuilder: (context, _) => Scaffold(
+      appBar: AppBar(title: const Text('페이지를 열 수 없어요')),
+      body: Center(
+        child: TextButton(
+          onPressed: () => context.go('/splash'),
+          child: const Text('앱으로 돌아가기'),
+        ),
+      ),
+    ),
     redirect: (context, state) {
       final isAuthenticated = ref.read(isAuthenticatedProvider);
       final path = state.uri.path;
