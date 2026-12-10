@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/auth/current_session_scope_provider.dart';
 import 'package:harukoto_mobile/core/network/connectivity_service.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/router/app_router.dart';
@@ -13,6 +14,7 @@ import 'package:harukoto_mobile/features/home/data/models/user_profile_model.dar
 import 'package:harukoto_mobile/features/home/presentation/home_page.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/my/data/models/achievement_model.dart';
+import 'package:harukoto_mobile/features/my/data/my_repository.dart';
 import 'package:harukoto_mobile/features/my/presentation/achievements_page.dart';
 import 'package:harukoto_mobile/features/my/providers/my_provider.dart';
 import 'package:harukoto_mobile/features/notifications/data/models/notification_model.dart';
@@ -22,6 +24,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  const testSession = (owner: 'test-account', sessionId: 'session-a');
   for (final (width, textScale) in [(375.0, 1.0), (320.0, 2.0)]) {
     testWidgets(
         'badge rows reserve titles and dates before data at $width / $textScale',
@@ -31,6 +34,10 @@ void main() {
       final pending = Completer<List<AchievementItem>>();
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('test-account'),
+          currentSessionScopeProvider.overrideWithValue(
+            (key: testSession, readCurrent: () => testSession),
+          ),
           achievementsProvider.overrideWith((ref) => pending.future),
         ],
         child: MaterialApp(
@@ -71,6 +78,10 @@ void main() {
     try {
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('test-account'),
+          currentSessionScopeProvider.overrideWithValue(
+            (key: testSession, readCurrent: () => testSession),
+          ),
           achievementsProvider.overrideWith((ref) async => _catalog),
         ],
         child: MaterialApp(
@@ -111,6 +122,10 @@ void main() {
     final retry = Completer<List<AchievementItem>>();
     var requests = 0;
     final scope = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWithValue('test-account'),
+      currentSessionScopeProvider.overrideWithValue(
+        (key: testSession, readCurrent: () => testSession),
+      ),
       achievementsProvider.overrideWith((ref) {
         requests++;
         return requests == 1 ? initial.future : retry.future;
@@ -160,6 +175,9 @@ void main() {
     final scope = ProviderContainer(retry: (_, __) => null, overrides: [
       currentAccountIdProvider.overrideWithValue('test-account'),
       currentAccountReaderProvider.overrideWithValue(() => 'test-account'),
+      currentSessionScopeProvider.overrideWithValue(
+        (key: testSession, readCurrent: () => testSession),
+      ),
       isAuthenticatedProvider.overrideWithValue(true),
       connectivityProvider.overrideWith((ref) => Stream.value(true)),
       sharedPreferencesProvider.overrideWithValue(preferences),
@@ -208,6 +226,57 @@ void main() {
       scope.dispose();
     }
   });
+
+  testWidgets(
+      'drops badges and late results when the same account logs in again',
+      (tester) async {
+    AccountSessionKey current = testSession;
+    final repository = _DeferredAchievements();
+    final scope = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWithValue('test-account'),
+      currentSessionScopeProvider.overrideWith(
+        (ref) => (key: current, readCurrent: () => current),
+      ),
+      myRepositoryProvider.overrideWithValue(repository),
+    ]);
+    addTearDown(scope.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: scope,
+      child: const MaterialApp(home: AchievementsPage()),
+    ));
+    repository.requests.single.complete(_catalog);
+    await tester.pumpAndSettle();
+    expect(find.text('1개 달성'), findsOneWidget);
+
+    scope.invalidate(achievementsProvider);
+    await tester.pumpAndSettle();
+    current = (owner: 'test-account', sessionId: 'session-b');
+    tester.element(find.byType(AchievementsPage)).markNeedsBuild();
+    await tester.pump();
+    expect(find.text('1개 달성'), findsNothing);
+
+    scope.invalidate(currentSessionScopeProvider);
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(3));
+    expect(find.text('1개 달성'), findsNothing);
+    repository.requests[1].complete(_catalog);
+    await tester.pumpAndSettle();
+    expect(find.text('1개 달성'), findsNothing);
+    repository.requests.last.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('아직 표시할 도전과제가 없어요.'), findsOneWidget);
+  });
+}
+
+class _DeferredAchievements extends Fake implements MyRepository {
+  final requests = <Completer<List<AchievementItem>>>[];
+
+  @override
+  Future<List<AchievementItem>> fetchAchievements() {
+    final request = Completer<List<AchievementItem>>();
+    requests.add(request);
+    return request.future;
+  }
 }
 
 const _catalog = [

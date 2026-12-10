@@ -24,14 +24,39 @@ class StatsPage extends ConsumerStatefulWidget {
 class _StatsPageState extends ConsumerState<StatsPage> {
   int _selectedTab = 0;
   int? _selectedHeatmapYear;
+  String? _owner;
+  final _visitedTabs = <int>{};
 
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(currentAccountIdProvider);
     final accountCurrent =
         owner != null && ref.watch(currentAccountReaderProvider)() == owner;
+    final scopeOwner = accountCurrent ? owner : null;
+    if (_owner != scopeOwner) {
+      _owner = scopeOwner;
+      _selectedTab = 0;
+      _selectedHeatmapYear = null;
+      _visitedTabs.clear();
+    }
     const tabLabels = ['기간별', '학습별', 'JLPT진도'];
     final activeTab = accountCurrent ? _selectedTab : 0;
+    if (accountCurrent) {
+      _visitedTabs.add(activeTab);
+      // Keep previous queries available while this stats route is open. The
+      // visible tab still owns its UI state, including JLPT's initial grade.
+      if (activeTab != 0 && _visitedTabs.contains(0)) {
+        final year = _selectedHeatmapYear ?? ref.watch(studyDateProvider).year;
+        ref.listen(dashboardProvider, (_, __) {});
+        ref.listen(statsHistoryProvider(year), (_, __) {});
+      }
+      if (activeTab != 1 && _visitedTabs.contains(1)) {
+        ref.listen(studyOverviewProvider, (_, __) {});
+      }
+      if (activeTab != 2 && _visitedTabs.contains(2)) {
+        ref.listen(jlptProgressProvider, (_, __) {});
+      }
+    }
     final content = switch (activeTab) {
       0 => _buildPeriod(accountCurrent ? owner : null),
       1 => _scroll(StudyTab(key: ValueKey(owner))),

@@ -14,10 +14,10 @@ class CharacterCardWidget extends StatelessWidget {
       _avatarSize + 2 * (AppSizes.md + _borderWidth);
 
   final CharacterListItem character;
-  final int callCount;
-  final bool isFavorite;
+  final int? callCount;
+  final bool? isFavorite;
   final VoidCallback onTap;
-  final VoidCallback onToggleFavorite;
+  final VoidCallback? onToggleFavorite;
 
   const CharacterCardWidget({
     super.key,
@@ -135,14 +135,16 @@ class CharacterCardWidget extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             character.name,
                             style: theme.textTheme.titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
-                          const SizedBox(width: 4),
                           Text(
                             '(${character.nameJa})',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -163,7 +165,7 @@ class CharacterCardWidget extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         unlocked
-                            ? '${character.speechStyle} · ${character.targetLevel}${callCount > 0 ? ' · $callCount회 통화' : ''}'
+                            ? '${character.speechStyle} · ${character.targetLevel} · ${callCount == null ? '통화 —' : '$callCount회 통화'}'
                             : _lockedMessage,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.onSurface.withValues(alpha: 0.5),
@@ -175,23 +177,27 @@ class CharacterCardWidget extends StatelessWidget {
 
                 // Favorite + Call
                 if (unlocked) ...[
-                  InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      HapticService().selection();
-                      onToggleFavorite();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Icon(
-                        isFavorite ? LucideIcons.heart : LucideIcons.heart,
-                        size: 18,
-                        color: isFavorite
-                            ? AppColors.hkRed(theme.brightness)
-                            : colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                    ),
-                  ),
+                  Tooltip(
+                      message: isFavorite == null ? '즐겨찾기 상태 확인 필요' : '즐겨찾기 변경',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onToggleFavorite == null
+                            ? null
+                            : () {
+                                HapticService().selection();
+                                onToggleFavorite!();
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            LucideIcons.heart,
+                            size: 18,
+                            color: isFavorite == true
+                                ? AppColors.hkRed(theme.brightness)
+                                : colorScheme.onSurface.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      )),
                   const SizedBox(width: 4),
                   Container(
                     width: 40,

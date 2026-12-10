@@ -13,12 +13,15 @@ final homeRepositoryProvider = Provider((ref) {
   return HomeRepository(ref.watch(dioProvider));
 });
 
-final dashboardProvider =
-    FutureProvider.autoDispose<DashboardModel>((ref) async {
-  ref.watch(currentAccountIdProvider);
-  ref.watch(studyDateProvider);
-  return await ref.watch(homeRepositoryProvider).fetchDashboard();
-});
+final dashboardProvider = FutureProvider.autoDispose<DashboardModel>(
+  (ref) async {
+    ref.watch(currentAccountIdProvider);
+    ref.watch(studyDateProvider);
+    return await ref.watch(homeRepositoryProvider).fetchDashboard();
+  },
+  // The client already retries temporary reads. Keep the UI retry actionable.
+  retry: (_, __) => null,
+);
 
 final profileProvider = FutureProvider.autoDispose<UserProfileModel>((ref) {
   ref.watch(currentAccountIdProvider);

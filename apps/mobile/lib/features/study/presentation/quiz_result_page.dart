@@ -7,10 +7,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
-import '../../home/providers/home_provider.dart';
 import '../data/models/quiz_result_model.dart';
 import '../providers/quiz_result_provider.dart';
-import '../providers/study_provider.dart';
 import 'quiz_launch.dart';
 import 'widgets/result_score_display.dart';
 import 'widgets/quiz_wrong_answers_status.dart';
@@ -51,7 +49,6 @@ class QuizResultPage extends ConsumerStatefulWidget {
 }
 
 class _QuizResultPageState extends ConsumerState<QuizResultPage> {
-  ProviderContainer? _container;
   bool _openingReview = false;
 
   @override
@@ -68,30 +65,6 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
         oldWidget.result.totalQuestions != widget.result.totalQuestions) {
       _scheduleLoadWrongAnswers();
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _container ??= ProviderScope.containerOf(context, listen: false);
-  }
-
-  @override
-  void dispose() {
-    // Refresh all dependent providers across tabs (deferred to avoid build-phase conflicts)
-    final container = _container;
-    if (container != null) {
-      Future(() {
-        container.invalidate(incompleteQuizProvider);
-        container.invalidate(smartPreviewProvider(
-            (category: 'VOCABULARY', jlptLevel: widget.jlptLevel)));
-        container.invalidate(smartPreviewProvider(
-            (category: 'GRAMMAR', jlptLevel: widget.jlptLevel)));
-        container.invalidate(reviewSummaryProvider(widget.jlptLevel));
-        container.invalidate(dashboardProvider);
-      });
-    }
-    super.dispose();
   }
 
   void _scheduleLoadWrongAnswers() {

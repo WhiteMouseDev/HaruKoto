@@ -116,6 +116,29 @@ void main() {
 
       expect(find.text('데이터를 불러올 수 없습니다'), findsOneWidget);
       expect(find.text('다시 시도'), findsOneWidget);
+      expect(find.text('테마 선택'), findsOneWidget);
+    });
+
+    testWidgets('keeps the profile and waits for a pull refresh to finish',
+        (tester) async {
+      final repository = _FakeMyRepository();
+      await tester.pumpWidget(await _buildMyPage(repository));
+      await tester.pumpAndSettle();
+      expect(find.text('하루님'), findsOneWidget);
+
+      final pending = Completer<ProfileDetailModel>();
+      repository.profileLoad = pending;
+      final refresh =
+          tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+      var finished = false;
+      final refreshing = refresh.onRefresh().then((_) => finished = true);
+      await tester.pump();
+      expect(finished, isFalse);
+      expect(find.text('하루님'), findsOneWidget);
+      pending.complete(_profileDetail);
+      await refreshing;
+      await tester.pumpAndSettle();
+      expect(finished, isTrue);
     });
 
     testWidgets('trims nickname and patches profile', (tester) async {

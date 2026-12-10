@@ -9,6 +9,7 @@ import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/data/models/user_profile_model.dart';
 import 'package:harukoto_mobile/features/home/presentation/home_page.dart';
+import 'package:harukoto_mobile/features/home/presentation/widgets/streak_daily_card.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,11 +54,17 @@ void main() {
       await tester.pump();
       expect(find.text('20 / 20개'), findsNothing);
       expect(find.text('100%'), findsNothing);
-      expect(find.text('오늘 학습량 확인 필요'), findsNothing);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsNothing);
       expect(find.text('0%'), findsNothing);
       failed.completeError(StateError('synthetic unavailable dashboard'));
       await tester.pumpAndSettle();
-      expect(find.text('오늘 학습량 확인 필요'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsOneWidget);
       expect(find.text('100%'), findsNothing);
 
       response = Future.value(_dashboard('2026-10-30', 8));
@@ -73,7 +80,10 @@ void main() {
       // Even a successful stale server response cannot become the new day.
       expect(find.text('8 / 20개'), findsNothing);
       expect(find.text('40%'), findsNothing);
-      expect(find.text('오늘 학습량 확인 필요'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsOneWidget);
 
       response = Future.value(_dashboard('2026-10-31', 0));
       container.invalidate(dashboardProvider);
@@ -86,19 +96,21 @@ void main() {
     }
   });
 
-  testWidgets('home rejects a late response after the account reader changes',
+  testWidgets(
+      'home drops previous activity and late responses on account change',
       (tester) async {
     SharedPreferences.setMockInitialValues(
         {'user_daily_goal_v2:account-a': 20});
     final prefs = await SharedPreferences.getInstance();
     var account = 'account-a';
     final pending = Completer<DashboardModel>();
+    var response = Future.value(_dashboard('2026-10-30', 20));
     final container = ProviderContainer(overrides: [
       currentAccountIdProvider.overrideWithValue('account-a'),
       currentAccountReaderProvider.overrideWithValue(() => account),
       sharedPreferencesProvider.overrideWithValue(prefs),
       studyClockProvider.overrideWithValue(() => DateTime.utc(2026, 10, 30)),
-      dashboardProvider.overrideWith((ref) => pending.future),
+      dashboardProvider.overrideWith((ref) => response),
       profileProvider.overrideWith((ref) async => const UserProfileModel(
           nickname: 'Test', dailyGoal: 20, showKana: false, jlptLevel: 'N5')),
       missionsProvider.overrideWith((ref) async => []),
@@ -109,13 +121,23 @@ void main() {
         container: container,
         child: const MaterialApp(home: HomePage()),
       ));
+      await tester.pumpAndSettle();
+      expect(find.byType(StreakDailyCard), findsOneWidget);
+      response = pending.future;
+      container.invalidate(dashboardProvider);
       await tester.pump();
+      expect(find.byType(StreakDailyCard), findsOneWidget);
+
       account = 'account-b';
       pending.complete(_dashboard('2026-10-30', 20));
       await tester.pumpAndSettle();
+      expect(find.byType(StreakDailyCard), findsNothing);
       expect(find.text('20 / 20개'), findsNothing);
       expect(find.text('100%'), findsNothing);
-      expect(find.text('오늘 학습량 확인 필요'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsOneWidget);
       final start = find.widgetWithText(FilledButton, '오늘의 단어 학습하기');
       expect(tester.widget<FilledButton>(start).onPressed, isNull);
     } finally {

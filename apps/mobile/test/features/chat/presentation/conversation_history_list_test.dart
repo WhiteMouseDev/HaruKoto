@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/widgets/conversation_history_list.dart';
@@ -88,7 +89,7 @@ void main() {
 
     await tester.tap(more);
     await tester.pumpAndSettle();
-    expect(more, findsNothing);
+    expect(more.hitTestable(), findsNothing);
     expect(find.text('유키와의 통화'), findsOneWidget);
 
     selectedMode.value = ConversationHistoryMode.practice;
@@ -146,7 +147,9 @@ class _HistoryRepository extends ChatRepository {
       case null:
         return HistoryPage(history: [friendCall], nextCursor: 'page-two');
       case 'page-two':
-        if (cursors.length == 2) throw StateError('temporary error');
+        if (cursors.length == 2) {
+          throw const ApiException(message: 'temporary error', statusCode: 503);
+        }
         return HistoryPage(
           history: [
             _record('free-voice', scenario: freeVoice),

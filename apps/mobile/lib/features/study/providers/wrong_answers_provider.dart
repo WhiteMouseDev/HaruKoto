@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -121,24 +122,42 @@ class WrongAnswersController extends Notifier<WrongAnswersState> {
     state = next.copyWith(loading: true, error: null);
 
     try {
-      final data = await ref.read(studyRepositoryProvider).fetchWrongAnswers(
-            page: next.page,
-            sort: next.sort,
-            search: next.search,
-            status: next.status,
-          );
-      if (!_isCurrent(requestId, owner)) return;
-      state = state.copyWith(
-        loading: false,
-        hasResult: true,
-        entries: data.entries,
-        summary: data.summary,
-        total: data.total,
-        totalPages: data.totalPages,
-        supportsSearchAndStatus: data.supportsSearchAndStatus,
-        search: data.supportsSearchAndStatus ? null : '',
-        status: data.supportsSearchAndStatus ? null : WrongAnswerStatus.all,
-      );
+      final repository = ref.read(studyRepositoryProvider);
+      var page = next.page;
+      while (true) {
+        final data = await repository.fetchWrongAnswers(
+          page: page,
+          sort: next.sort,
+          search: next.search,
+          status: next.status,
+        );
+        if (!_isCurrent(requestId, owner)) return;
+        final lastPage = math.max(1, data.totalPages);
+        if (data.total > 0 &&
+            page > 1 &&
+            (page > lastPage || data.entries.isEmpty)) {
+          // The count and rows can change before the current page is read.
+          page = math.min(page - 1, lastPage);
+          continue;
+        }
+        final expanded = state.expandedId;
+        state = state.copyWith(
+          loading: false,
+          hasResult: true,
+          entries: data.entries,
+          summary: data.summary,
+          total: data.total,
+          totalPages: lastPage,
+          page: data.total == 0 ? 1 : page,
+          supportsSearchAndStatus: data.supportsSearchAndStatus,
+          search: data.supportsSearchAndStatus ? null : '',
+          status: data.supportsSearchAndStatus ? null : WrongAnswerStatus.all,
+          expandedId: data.entries.any((entry) => entry.id == expanded)
+              ? expanded
+              : null,
+        );
+        return;
+      }
     } catch (error, stackTrace) {
       if (!_isCurrent(requestId, owner)) return;
       unawaited(Sentry.captureException(error, stackTrace: stackTrace));

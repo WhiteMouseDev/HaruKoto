@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,101 +13,179 @@ import '../../../shared/widgets/app_skeleton.dart';
 import '../data/models/notification_model.dart';
 import '../providers/notification_provider.dart';
 
-class NotificationPage extends ConsumerWidget {
+class NotificationPage extends ConsumerStatefulWidget {
   const NotificationPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final notificationsAsync = ref.watch(notificationsProvider);
+  ConsumerState<NotificationPage> createState() => _NotificationPageState();
+}
 
-    final accountId = ref.watch(currentAccountIdProvider);
+class _NotificationPageState extends ConsumerState<NotificationPage> {
+  ({String owner, NotificationsResponse data})? _snapshot;
+  bool _marking = false;
 
-    bool isCurrentAccount() =>
-        context.mounted &&
-        accountId != null &&
-        accountId == ref.read(currentAccountReaderProvider)();
-
-    Future<void> markRead([String? id]) async {
-      if (!isCurrentAccount()) return;
-      final repository = ref.read(notificationRepositoryProvider);
-      try {
-        if (id == null) {
-          await repository.markAllAsRead();
-        } else {
-          await repository.markAsRead(id);
-        }
-      } on Exception catch (error) {
-        if (context.mounted && isCurrentAccount()) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_notificationErrorMessage(error))),
-          );
-        }
-        return;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final owner = ref.read(currentAccountIdProvider);
+      final state = ref.read(notificationsProvider);
+      // The first request already covers a cold entry to this route.
+      if (!state.isLoading && (state.hasValue || state.hasError)) {
+        unawaited(_reload(owner));
       }
-      if (isCurrentAccount()) ref.invalidate(notificationsProvider);
+    });
+  }
+
+  bool _isCurrent(String? owner) =>
+      mounted &&
+      owner != null &&
+      ref.read(currentAccountIdProvider) == owner &&
+      ref.read(currentAccountReaderProvider)() == owner;
+
+  Future<void> _reload(String? owner, {bool afterWrite = false}) async {
+    if (!_isCurrent(owner) || (_marking && !afterWrite)) return;
+    final inProgress = ref.read(notificationsProvider).isLoading;
+    if (!inProgress || afterWrite) ref.invalidate(notificationsProvider);
+    try {
+      await ref.read(notificationsProvider.future);
+    } catch (_) {
+      // The view handles both full errors and retry with retained rows.
     }
+  }
+
+  Future<void> _markRead(String owner, [String? id]) async {
+    if (!_isCurrent(owner) || _marking) return;
+    setState(() => _marking = true);
+    try {
+      final repository = ref.read(notificationRepositoryProvider);
+      if (id == null) {
+        await repository.markAllAsRead();
+      } else {
+        await repository.markAsRead(id);
+      }
+      // Cancel the previous provider generation if a pull started before the
+      // write. Its response could still contain unread rows.
+      await _reload(owner, afterWrite: true);
+    } on Exception catch (error) {
+      if (mounted && _isCurrent(owner)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_notificationErrorMessage(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _marking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final owner = ref.watch(currentAccountIdProvider);
+    ref.watch(currentAccountReaderProvider);
+    final current = _isCurrent(owner);
+    final state = ref.watch(notificationsProvider);
+    final error = current ? state.error : null;
+    if (!current ||
+        _snapshot?.owner != owner ||
+        (error != null && !isTemporaryReadFailure(error))) {
+      _snapshot = null;
+    }
+    if (current && !state.isLoading && !state.hasError && state.hasValue) {
+      _snapshot = (owner: owner!, data: state.requireValue);
+    }
+    final data = _snapshot?.data;
+    Future<void> retry() => _reload(owner);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('알림'),
         actions: [
-          if (notificationsAsync.whenOrNull(
-                data: (data) => data.unreadCount > 0,
-              ) ??
-              false)
+          if (owner != null && (data?.unreadCount ?? 0) > 0)
             IconButton(
-              onPressed: markRead,
+              onPressed: _marking ? null : () => _markRead(owner),
               icon: const Icon(LucideIcons.checkCheck, size: 20),
               tooltip: '모두 읽음',
             ),
         ],
       ),
-      body: notificationsAsync.when(
-        skipLoadingOnRefresh:
-            notificationsAsync.hasValue && !notificationsAsync.hasError,
-        loading: () => Semantics(
-          label: '알림을 불러오는 중',
-          liveRegion: true,
-          child: ExcludeSemantics(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: 5,
-              separatorBuilder: _buildDivider,
-              itemBuilder: (_, index) => _NotificationRow(
-                key: ValueKey('notification-placeholder-$index'),
-              ),
-            ),
-          ),
-        ),
-        error: (error, _) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: AppErrorRetry(
-            message: '알림을 불러오지 못했어요',
-            submessage: _notificationErrorMessage(error),
-            onRetry: () => ref.invalidate(notificationsProvider),
-          ),
-        ),
-        data: (data) {
-          if (data.notifications.isEmpty) return _buildEmpty(theme);
-          return ListView.separated(
-            padding: EdgeInsets.zero,
-            itemCount: data.notifications.length,
-            separatorBuilder: _buildDivider,
-            itemBuilder: (context, index) {
-              final notification = data.notifications[index];
-              return _NotificationRow(
-                key: ValueKey('notification-row-${notification.id}'),
-                notification: notification,
-                onTap: notification.isRead
-                    ? null
-                    : () => markRead(notification.id),
-              );
-            },
-          );
-        },
-      ),
+      body: data != null && owner != null
+          ? Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    return RefreshIndicator(
+                      onRefresh: retry,
+                      child: ListView.separated(
+                        key: ValueKey(owner),
+                        padding: EdgeInsets.zero,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: data.notifications.isEmpty
+                            ? 1
+                            : data.notifications.length,
+                        separatorBuilder: _buildDivider,
+                        itemBuilder: (context, index) {
+                          if (data.notifications.isEmpty) {
+                            return SizedBox(
+                              height: constraints.maxHeight,
+                              child: _buildEmpty(theme),
+                            );
+                          }
+                          final notification = data.notifications[index];
+                          return _NotificationRow(
+                            key:
+                                ValueKey('notification-row-${notification.id}'),
+                            notification: notification,
+                            onTap: notification.isRead || _marking
+                                ? null
+                                : () => _markRead(owner, notification.id),
+                          );
+                        },
+                      ),
+                    );
+                  }),
+                ),
+                if (error != null && !state.isLoading)
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        children: [
+                          const Expanded(child: Text('알림을 업데이트하지 못했어요')),
+                          TextButton(
+                              onPressed: retry, child: const Text('다시 시도')),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          : error != null && !state.isLoading
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: AppErrorRetry(
+                    message: '알림을 불러오지 못했어요',
+                    submessage: _notificationErrorMessage(error),
+                    onRetry: retry,
+                  ),
+                )
+              : Semantics(
+                  label: '알림을 불러오는 중',
+                  liveRegion: true,
+                  child: ExcludeSemantics(
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: 5,
+                      separatorBuilder: _buildDivider,
+                      itemBuilder: (_, index) => _NotificationRow(
+                        key: ValueKey('notification-placeholder-$index'),
+                      ),
+                    ),
+                  ),
+                ),
     );
   }
 

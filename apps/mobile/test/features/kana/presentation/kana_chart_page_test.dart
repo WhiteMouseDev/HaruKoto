@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/theme/text_theme.dart';
+import 'package:harukoto_mobile/features/kana/data/kana_repository.dart';
 import 'package:harukoto_mobile/features/kana/data/models/kana_character_model.dart';
 import 'package:harukoto_mobile/features/kana/presentation/kana_chart_page.dart';
 import 'package:harukoto_mobile/features/kana/presentation/widgets/kana_chart_grid.dart';
@@ -11,6 +14,101 @@ import 'package:harukoto_mobile/features/kana/providers/kana_provider.dart';
 import 'package:harukoto_mobile/shared/widgets/tts_play_button.dart';
 
 void main() {
+  testWidgets('temporary refresh keeps the chart and retry in place',
+      (tester) async {
+    var data = Future.value(_characters('HIRAGANA'));
+    await _pumpChart(tester,
+        load: (type) async => type == 'HIRAGANA' ? data : _characters(type));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(KanaChartPage)),
+    );
+    final provider = kanaBasicCharactersProvider('HIRAGANA');
+    final grid = find.byType(KanaChartGrid);
+    final position = tester.getTopLeft(grid);
+
+    final failure = Completer<List<KanaCharacterModel>>();
+    data = failure.future;
+    container.invalidate(provider);
+    await tester.pump();
+    expect(find.text('か'), findsWidgets);
+    failure.completeError(const ApiException(message: '오류', statusCode: 503));
+    await tester.pumpAndSettle();
+    final retry = find.byTooltip('가나 차트 갱신 실패. 다시 불러오기');
+    expect(retry, findsOneWidget);
+    expect(find.text('か'), findsWidgets);
+    expect(tester.getTopLeft(grid), position);
+
+    data = Future.value(_characters('HIRAGANA'));
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(tester.getTopLeft(grid), position);
+
+    final denied = Completer<List<KanaCharacterModel>>();
+    data = denied.future;
+    container.invalidate(provider);
+    await tester.pump();
+    denied.completeError(const ApiException(message: '오류', statusCode: 403));
+    await tester.pumpAndSettle();
+    expect(grid, findsNothing);
+    expect(find.text('히라가나를 불러오지 못했어요.'), findsOneWidget);
+  });
+
+  testWidgets('reopening the chart reuses only a fresh same-account read',
+      (tester) async {
+    var owner = 'chart-account';
+    final repository = _ChartRepository(() => owner);
+    final container = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWith((ref) => owner),
+      currentAccountReaderProvider.overrideWithValue(() => owner),
+      kanaRepositoryProvider.overrideWithValue(repository),
+    ]);
+    Future<void> show(Widget page) async {
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(home: page),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    try {
+      await show(const KanaChartPage());
+      expect(repository.calls, [
+        ('chart-account', 'HIRAGANA', 'basic'),
+        ('chart-account', 'KATAKANA', 'basic'),
+      ]);
+      expect(find.text('か'), findsWidgets);
+      await show(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+      await show(const KanaChartPage());
+      expect(repository.calls, hasLength(2));
+      expect(find.text('か'), findsWidgets);
+
+      await show(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+      await show(const KanaChartPage());
+      expect(repository.calls, hasLength(4));
+      expect(find.text('か'), findsWidgets);
+
+      owner = 'new-account';
+      container.invalidate(currentAccountIdProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('か'), findsNothing);
+      expect(find.text('계정을 확인한 뒤 가나 차트를 다시 열어 주세요.'), findsOneWidget);
+
+      await show(const SizedBox());
+      await show(const KanaChartPage());
+      expect(repository.calls.where((request) => request.$1 == owner), [
+        ('new-account', 'HIRAGANA', 'basic'),
+        ('new-account', 'KATAKANA', 'basic'),
+      ]);
+      expect(find.text('か'), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+    }
+  });
+
   testWidgets('pending characters preserve the grid dimensions without cells',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -236,6 +334,8 @@ Future<void> _pumpChart(
     ProviderScope(
       retry: (attempt, error) => null,
       overrides: [
+        currentAccountIdProvider.overrideWithValue('chart-account'),
+        currentAccountReaderProvider.overrideWithValue(() => 'chart-account'),
         for (final type in ['HIRAGANA', 'KATAKANA'])
           kanaBasicCharactersProvider(type).overrideWith((ref) => load(type)),
       ],
@@ -254,6 +354,21 @@ Future<void> _pumpChart(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _ChartRepository extends Fake implements KanaRepository {
+  _ChartRepository(this.readOwner);
+
+  final String Function() readOwner;
+  final calls = <(String, String, String?)>[];
+
+  @override
+  Future<List<KanaCharacterModel>> fetchCharacters(String type,
+      {String? category}) async {
+    final owner = readOwner();
+    calls.add((owner, type, category));
+    return owner == 'chart-account' ? _characters(type) : [];
+  }
 }
 
 List<KanaCharacterModel> _characters(String type) {

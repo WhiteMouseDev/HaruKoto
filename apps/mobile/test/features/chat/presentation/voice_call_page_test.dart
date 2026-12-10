@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/features/chat/presentation/voice_call_page.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_end_call_handler.dart';
 import 'package:harukoto_mobile/features/chat/providers/voice_call_end_flow_coordinator.dart';
@@ -17,6 +18,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            currentAccountIdProvider.overrideWithValue('read-owner'),
+            currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
             voiceCallSessionStartCoordinatorProvider.overrideWith(
               (ref) => VoiceCallSessionStartCoordinator(
                 prepareStartFlow: (_) async =>

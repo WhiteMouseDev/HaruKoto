@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/current_account_provider.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../data/chat_repository.dart';
 import '../data/models/scenario_model.dart';
@@ -13,11 +14,101 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 final scenariosProvider =
     FutureProvider.autoDispose.family<List<ScenarioModel>, String>(
   (ref, category) {
+    if (ref.watch(currentAccountIdProvider) == null) return const [];
     return ref.watch(chatRepositoryProvider).fetchScenarios(category: category);
   },
   // The hub and category view show a retry action on the first failed load.
   retry: (_, __) => null,
 );
+
+/// Tags retained catalog data with its owner without changing repository models.
+/// A refresh may retain this snapshot; an account change must never reuse it.
+class ScenarioCatalog {
+  const ScenarioCatalog(this.ownerAccountId, this.scenarios);
+
+  final String? ownerAccountId;
+  final List<ScenarioModel> scenarios;
+}
+
+final scenarioCatalogProvider =
+    FutureProvider.autoDispose.family<ScenarioCatalog, String>(
+  (ref, category) async {
+    final owner = ref.watch(currentAccountIdProvider);
+    final scenarios = await ref.watch(scenariosProvider(category).future);
+    return ScenarioCatalog(owner, scenarios);
+  },
+  retry: (_, __) => null,
+);
+
+ScenarioCatalog? visibleScenarioCatalog(
+  AsyncValue<ScenarioCatalog> catalog,
+  String? owner,
+  String? activeOwner,
+) {
+  final previous = retainedChatRead(catalog);
+  return owner == activeOwner && previous?.ownerAccountId == owner
+      ? previous
+      : null;
+}
+
+/// Previous server data is useful only while refreshing or after a temporary
+/// read failure. Auth/permission and invalid-response failures fail closed.
+T? retainedChatRead<T>(AsyncValue<T> value) {
+  if (value.hasError && !isTemporaryReadFailure(value.error)) return null;
+  return value.value;
+}
+
+class AccountChatRead<T> {
+  const AccountChatRead(this.ownerAccountId, this.value);
+
+  final String ownerAccountId;
+  final T value;
+}
+
+Future<AccountChatRead<T>> readAccountChat<T>(
+  Ref ref,
+  Future<T> Function(ChatRepository repository) load, {
+  String? expectedOwnerAccountId,
+}) async {
+  final currentOwner = ref.watch(currentAccountIdProvider);
+  final owner = expectedOwnerAccountId ?? currentOwner;
+  void verifyOwner() {
+    if (!ref.mounted ||
+        owner == null ||
+        ref.read(currentAccountIdProvider) != owner ||
+        ref.read(currentAccountReaderProvider)() != owner) {
+      throw const ApiException(
+        message: '계정이 바뀌었어요. 화면을 다시 열어 주세요.',
+        statusCode: 401,
+        errorCode: 'AUTH_SCOPE_CHANGED',
+      );
+    }
+  }
+
+  verifyOwner();
+  final value = await load(ref.watch(chatRepositoryProvider));
+  verifyOwner();
+  return AccountChatRead(owner!, value);
+}
+
+T? visibleAccountChatRead<T>(
+  AsyncValue<AccountChatRead<T>> value,
+  String? owner,
+  String? activeOwner,
+) {
+  return visibleAccountChatSnapshot(value, owner, activeOwner)?.value;
+}
+
+AccountChatRead<T>? visibleAccountChatSnapshot<T>(
+  AsyncValue<AccountChatRead<T>> value,
+  String? owner,
+  String? activeOwner,
+) {
+  final read = retainedChatRead(value);
+  return owner != null && owner == activeOwner && read?.ownerAccountId == owner
+      ? read
+      : null;
+}
 
 final chatHistoryProvider =
     AsyncNotifierProvider.autoDispose<ChatHistory, ChatHistoryState>(
@@ -56,6 +147,22 @@ class ChatHistory extends AsyncNotifier<ChatHistoryState> {
     final generation = _generation;
     final previousLength = _latestHistory?.page.history.length ?? 0;
     final repository = ref.watch(chatRepositoryProvider);
+    try {
+      return await _refresh(repository, owner, generation, previousLength);
+    } catch (error) {
+      if (_isCurrent(generation, owner) && !isTemporaryReadFailure(error)) {
+        _latestHistory = null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<ChatHistoryState> _refresh(
+    ChatRepository repository,
+    String owner,
+    int generation,
+    int previousLength,
+  ) async {
     var page = await repository.fetchHistory();
     final items = {for (final item in page.history) item.id: item};
     final requestedCursors = <String>{};
@@ -90,7 +197,7 @@ class ChatHistory extends AsyncNotifier<ChatHistoryState> {
 
   Future<void> loadMore() async {
     final current = state;
-    final history = current.asData?.value;
+    final history = retainedChatRead(current);
     final cursor = history?.page.nextCursor;
     if (history == null ||
         history.isLoadingMore ||
@@ -133,8 +240,13 @@ class ChatHistory extends AsyncNotifier<ChatHistoryState> {
       );
       _latestHistory = updated;
       state = AsyncData(updated);
-    } catch (_) {
+    } catch (error, stack) {
       if (_isCurrent(generation, owner)) {
+        if (!isTemporaryReadFailure(error)) {
+          _latestHistory = null;
+          state = AsyncError(error, stack);
+          return;
+        }
         state = AsyncData(ChatHistoryState(history.page,
             ownerAccountId: owner, hasLoadMoreError: true));
       }
@@ -148,22 +260,22 @@ class ChatHistory extends AsyncNotifier<ChatHistoryState> {
 }
 
 final charactersProvider =
-    FutureProvider.autoDispose<List<CharacterListItem>>((ref) {
-  if (ref.watch(currentAccountIdProvider) == null) return const [];
-  return ref.watch(chatRepositoryProvider).fetchCharacters();
-});
+    FutureProvider.autoDispose<AccountChatRead<List<CharacterListItem>>>(
+  (ref) => readAccountChat(ref, (repository) => repository.fetchCharacters()),
+  retry: (_, __) => null,
+);
 
 final characterStatsProvider =
-    FutureProvider.autoDispose<Map<String, int>>((ref) {
-  if (ref.watch(currentAccountIdProvider) == null) return const {};
-  return ref.watch(chatRepositoryProvider).fetchCharacterStats();
-});
+    FutureProvider.autoDispose<AccountChatRead<Map<String, int>>>(
+  (ref) =>
+      readAccountChat(ref, (repository) => repository.fetchCharacterStats()),
+  retry: (_, __) => null,
+);
 
-final characterFavoritesProvider = FutureProvider.autoDispose<Set<String>>(
-  (ref) {
-    if (ref.watch(currentAccountIdProvider) == null) return const {};
-    return ref.watch(chatRepositoryProvider).fetchCharacterFavorites();
-  },
+final characterFavoritesProvider =
+    FutureProvider.autoDispose<AccountChatRead<Set<String>>>(
+  (ref) => readAccountChat(
+      ref, (repository) => repository.fetchCharacterFavorites()),
   // Contacts can use the catalog order immediately after a failed first load.
   retry: (_, __) => null,
 );

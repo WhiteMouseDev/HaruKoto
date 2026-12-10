@@ -72,3 +72,33 @@ class LessonReadStatus extends StatelessWidget {
     );
   }
 }
+
+/// Use an existing section gap for retry on an already populated section.
+class StudyRefreshRetry extends StatelessWidget {
+  const StudyRefreshRetry({
+    super.key,
+    required this.label,
+    required this.onRetry,
+  });
+
+  final String label;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerRight,
+        child: Semantics(
+          liveRegion: true,
+          child: TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
+            ),
+            child: Text(label, textAlign: TextAlign.end),
+          ),
+        ),
+      );
+}

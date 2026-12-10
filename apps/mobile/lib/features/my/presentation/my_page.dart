@@ -85,11 +85,11 @@ class _MyPageState extends ConsumerState<MyPage> {
                 ),
               ),
               Expanded(
-                child: hasError
-                    ? _buildError(context)
-                    : data == null || owner == null
-                        ? const MyPageSkeleton()
-                        : _buildContent(context, theme, data, owner),
+                child: owner == null ||
+                        !_isCurrent(owner) ||
+                        (data == null && !hasError)
+                    ? const MyPageSkeleton()
+                    : _buildContent(context, theme, data, owner),
               ),
             ],
           ),
@@ -99,13 +99,19 @@ class _MyPageState extends ConsumerState<MyPage> {
   }
 
   Widget _buildContent(BuildContext context, ThemeData theme,
-      ProfileDetailModel data, String owner) {
+      ProfileDetailModel? data, String owner) {
     final light = theme.brightness == Brightness.light;
     return RefreshIndicator(
       color: theme.colorScheme.primary,
       onRefresh: () async {
-        ref.invalidate(profileDetailProvider);
+        if (!_isCurrent(owner)) return;
         ref.invalidate(subscriptionStatusProvider);
+        ref.invalidate(profileDetailProvider);
+        try {
+          await ref.read(profileDetailProvider.future);
+        } catch (_) {
+          // Leave the previous profile or show its inline retry.
+        }
       },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -114,12 +120,18 @@ class _MyPageState extends ConsumerState<MyPage> {
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
             sliver: SliverList.list(children: [
               // Profile Hero
-              ProfileHero(
-                profile: data.profile,
-                summary: data.summary,
-                onEditNickname: () =>
-                    _showNicknameSheet(context, owner, data.profile.nickname),
-              ),
+              if (data == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: _buildError(context),
+                )
+              else
+                ProfileHero(
+                  profile: data.profile,
+                  summary: data.summary,
+                  onEditNickname: () =>
+                      _showNicknameSheet(context, owner, data.profile.nickname),
+                ),
               const SizedBox(height: 8),
 
               // Subscription — hidden for free launch (re-enable when IAP ready)

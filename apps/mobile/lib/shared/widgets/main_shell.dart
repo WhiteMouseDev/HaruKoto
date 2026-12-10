@@ -22,6 +22,10 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
+  static const _minimumBackgroundDuration = Duration(minutes: 1);
+
+  DateTime? _backgroundedAt;
+
   @override
   void initState() {
     super.initState();
@@ -34,15 +38,8 @@ class _MainShellState extends ConsumerState<MainShell>
     super.dispose();
   }
 
-  void _refreshActivity() {
-    ref.read(quizProgressRefreshProvider).refresh();
-    ref.read(studyDateProvider.notifier).refresh();
-    ref.read(studyActivityRefreshProvider).refresh();
-  }
-
   void _selectTab(int index) {
     if (!mounted) return;
-    if (index == 0) _refreshActivity();
     final navigationShell = widget.navigationShell;
     navigationShell.goBranch(
       index,
@@ -52,7 +49,28 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshActivity();
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _backgroundedAt ??= ref.read(studyClockProvider)();
+      return;
+    }
+    if (state != AppLifecycleState.resumed) return;
+
+    final backgroundedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    // The date timer may have fired while the app was hidden.
+    final previousDate = backgroundedAt == null
+        ? ref.read(studyDateProvider)
+        : studyDateInKorea(backgroundedAt);
+    ref.read(studyDateProvider.notifier).refresh();
+    final studyDateChanged = ref.read(studyDateProvider) != previousDate;
+    final wasAwayLongEnough = backgroundedAt != null &&
+        ref.read(studyClockProvider)().difference(backgroundedAt) >=
+            _minimumBackgroundDuration;
+    if (studyDateChanged || wasAwayLongEnough) {
+      ref.read(quizProgressRefreshProvider).refresh();
+      ref.read(studyActivityRefreshProvider).refresh();
+    }
   }
 
   @override
@@ -60,10 +78,19 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.watch(studyDateProvider);
     final navigationShell = widget.navigationShell;
     return Scaffold(
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          const OfflineBanner(),
-          Expanded(child: navigationShell),
+          navigationShell,
+          const Positioned(
+            top: 4,
+            left: 12,
+            right: 12,
+            child: SafeArea(
+              bottom: false,
+              child: Center(heightFactor: 1, child: OfflineBanner()),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: BottomNav(

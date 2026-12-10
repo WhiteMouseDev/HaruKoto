@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../core/constants/colors.dart';
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -24,6 +26,7 @@ class VoiceCallSummaryPage extends StatefulWidget {
     this.isScenarioPractice = false,
     this.initialFeedback,
     this.feedbackUnavailable = false,
+    this.ownerAccountId,
   });
 
   final VoiceCallAnalysisRequest request;
@@ -32,6 +35,7 @@ class VoiceCallSummaryPage extends StatefulWidget {
   final bool isScenarioPractice;
   final FeedbackSummary? initialFeedback;
   final bool feedbackUnavailable;
+  final String? ownerAccountId;
 
   @override
   State<VoiceCallSummaryPage> createState() => _VoiceCallSummaryPageState();
@@ -45,7 +49,13 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
       widget.isScenarioPractice || widget.request.scenarioId != null;
 
   Future<void> _openFeedback() async {
-    if (_openingFeedback) return;
+    final owner = widget.ownerAccountId;
+    if (_openingFeedback || owner == null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (container.read(currentAccountIdProvider) != owner ||
+        container.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
     final openCustomFeedback = widget.onRequestFeedback;
     if (openCustomFeedback != null) {
       openCustomFeedback();
@@ -65,8 +75,10 @@ class _VoiceCallSummaryPageState extends State<VoiceCallSummaryPage> {
     try {
       if (feedback != null) {
         await navigator.push(conversationFeedbackRoute(
+          context,
           conversationId: conversationId,
           initialFeedback: feedback,
+          ownerAccountId: widget.ownerAccountId,
           isScenarioPractice: true,
         ));
       } else {

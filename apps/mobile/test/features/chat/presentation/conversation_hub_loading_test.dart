@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/conversation_journey_episode.dart';
@@ -201,12 +202,13 @@ void main() {
 
     container.invalidate(scenariosProvider('TRAVEL'));
     await tester.pumpAndSettle();
-    expect(_themeState('loading'), findsOneWidget);
-    expect(find.text('0개'), findsNothing);
-    repository.catalogRequests.last.completeError(StateError('refresh down'));
+    expect(_themeState('empty'), findsOneWidget);
+    expect(find.text('0개'), findsOneWidget);
+    repository.catalogRequests.last.completeError(_temporaryFailure);
     await tester.pumpAndSettle();
-    expect(_themeState('error'), findsOneWidget);
-    expect(find.text('0개'), findsNothing);
+    expect(_themeState('empty'), findsOneWidget);
+    expect(find.text('0개'), findsOneWidget);
+    expect(_themeState('retry'), findsOneWidget);
   });
 
   testWidgets(
@@ -247,7 +249,7 @@ void main() {
     container.invalidate(conversationJourneyProgressProvider('learner'));
     await tester.pumpAndSettle();
     expect(tester.getRect(card), position);
-    progressRequests.last.completeError(StateError('progress refresh failed'));
+    progressRequests.last.completeError(_temporaryFailure);
     await tester.pumpAndSettle();
     expect(tester.getRect(card), position);
     expect(_themeState('refresh-error'), findsOneWidget);
@@ -375,7 +377,7 @@ void main() {
     expect(find.text('아직 회화 기록이 없어요'), findsOneWidget);
     expect(position(), closeTo(loadingTop, 2));
 
-    repository.historyRequests.last.completeError(StateError('refresh down'));
+    repository.historyRequests.last.completeError(_temporaryFailure);
     await tester.pumpAndSettle();
     expect(find.text('아직 회화 기록이 없어요'), findsOneWidget);
     expect(find.text('최신 기록을 불러오지 못했어요.'), findsOneWidget);
@@ -415,7 +417,7 @@ void main() {
     await tester.pump();
     expect(repository.historyRequests, hasLength(2));
     expect(find.text('기존 연습'), findsOneWidget);
-    repository.historyRequests.last.completeError(StateError('failed refresh'));
+    repository.historyRequests.last.completeError(_temporaryFailure);
     await tester.pumpAndSettle();
     expect(find.text('최신 기록을 불러오지 못했어요.'), findsOneWidget);
     expect(find.text('기존 연습'), findsOneWidget);
@@ -434,7 +436,230 @@ void main() {
     expect(find.text('새 계정 연습'), findsOneWidget);
     expect(find.text('기존 연습'), findsNothing);
   });
+
+  testWidgets(
+      'catalog refresh preserves the summary and retry slot, auth does not',
+      (tester) async {
+    final repository = _DeferredRepository();
+    final container = await _mountHub(tester, repository);
+    repository.catalogRequests.single
+        .complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+    await tester.pumpAndSettle();
+    final category = find.text('상황별 회화 연습');
+    final position = tester.getTopLeft(category).dy;
+
+    container.invalidate(scenariosProvider('TRAVEL'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsOneWidget);
+    expect(tester.getTopLeft(category).dy, closeTo(position, 2));
+    repository.catalogRequests.last.completeError(_temporaryFailure);
+    await tester.pumpAndSettle();
+    final retry =
+        find.byKey(const ValueKey('conversation-journey-refresh-retry'));
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(find.text('연습 시작'), findsOneWidget);
+    expect(tester.getTopLeft(category).dy, closeTo(position, 2));
+
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(repository.catalogRequests, hasLength(3));
+    expect(find.byType(ConversationJourneyCard), findsOneWidget);
+    repository.catalogRequests.last.completeError(
+      const ApiException(message: 'expired', statusCode: 401),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsNothing);
+    expect(find.text('연습 시작'), findsNothing);
+    expect(find.text('추천 회화를 불러오지 못했어요.'), findsOneWidget);
+  });
+
+  testWidgets('a switched account never sees a pending old catalog response',
+      (tester) async {
+    final repository = _DeferredRepository();
+    var account = 'learner';
+    final container = await _mountHub(
+      tester,
+      repository,
+      accountReader: () => account,
+    );
+    repository.catalogRequests.single
+        .complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsOneWidget);
+    container.invalidate(scenariosProvider('TRAVEL'));
+    await tester.pump();
+    final oldRefresh = repository.catalogRequests.last;
+
+    account = 'different-learner';
+    container.invalidate(conversationJourneyProgressProvider('learner'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsNothing);
+    expect(repository.catalogRequests, hasLength(2));
+    container.invalidate(currentAccountIdProvider);
+    await tester.pumpAndSettle();
+    expect(repository.catalogRequests, hasLength(3));
+    expect(find.byType(ConversationJourneyCard), findsNothing);
+    oldRefresh.complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsNothing);
+    repository.catalogRequests.last.completeError(_temporaryFailure);
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationJourneyCard), findsNothing);
+    expect(find.text('연습 시작'), findsNothing);
+  });
+
+  testWidgets('loaded history and scroll survive a transient refresh failure',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 812));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = _DeferredRepository();
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final container = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWithValue('learner'),
+      currentAccountReaderProvider.overrideWithValue(() => 'learner'),
+      chatRepositoryProvider.overrideWithValue(repository),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: scroll,
+            child: const Column(children: [
+              ConversationHistoryList(mode: ConversationHistoryMode.practice),
+              Text('After loaded history'),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    final records =
+        List.generate(14, (index) => _history('기록 $index').history.single);
+    repository.historyRequests.single.complete(HistoryPage(history: records));
+    await tester.pumpAndSettle();
+    scroll.jumpTo(300);
+    await tester.pump();
+    final afterTop = tester.getTopLeft(find.text('After loaded history')).dy;
+
+    container.invalidate(chatHistoryProvider);
+    await tester.pump();
+    expect(scroll.offset, 300);
+    expect(find.text('기록 13'), findsOneWidget);
+    repository.historyRequests.last.completeError(_temporaryFailure);
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 300);
+    expect(find.text('기록 13'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('After loaded history')).dy, afterTop);
+
+    container.invalidate(chatHistoryProvider);
+    await tester.pump();
+    repository.historyRequests.last.completeError(
+      const ApiException(message: 'forbidden', statusCode: 403),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('기록 13'), findsNothing);
+    expect(find.text('기록을 불러올 수 없습니다.'), findsOneWidget);
+    expect(retainedChatRead(container.read(chatHistoryProvider)), isNull);
+
+    container.invalidate(chatHistoryProvider);
+    await tester.pump();
+    expect(find.text('기록 13'), findsNothing);
+    repository.historyRequests.last.complete(_history('다시 확인', cursor: 'next'));
+    await tester.pumpAndSettle();
+    expect(repository.historyRequests, hasLength(4));
+    expect(find.text('다시 확인'), findsOneWidget);
+  });
+
+  for (final status in [401, 403]) {
+    testWidgets('history pagination $status hides the old account snapshot',
+        (tester) async {
+      final repository = _DeferredRepository();
+      final container = ProviderContainer(overrides: [
+        currentAccountIdProvider.overrideWithValue('learner'),
+        currentAccountReaderProvider.overrideWithValue(() => 'learner'),
+        chatRepositoryProvider.overrideWithValue(repository),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body:
+                ConversationHistoryList(mode: ConversationHistoryMode.practice),
+          ),
+        ),
+      ));
+      repository.historyRequests.single
+          .complete(_history('보호할 기록', cursor: 'older'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('이전 기록 더 보기'));
+      await tester.pump();
+      repository.historyRequests.last.completeError(
+        ApiException(message: 'not authorized', statusCode: status),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('보호할 기록'), findsNothing);
+      expect(find.text('기록을 불러올 수 없습니다.'), findsOneWidget);
+      expect(retainedChatRead(container.read(chatHistoryProvider)), isNull);
+      await container.read(chatHistoryProvider.notifier).loadMore();
+      expect(repository.historyRequests, hasLength(2));
+    });
+  }
+
+  for (final failure in <Object>[
+    const ApiException(message: 'expired', statusCode: 401),
+    const ApiException(message: 'forbidden', statusCode: 403),
+    const FormatException('invalid progress'),
+  ]) {
+    testWidgets(
+        'progress $failure excludes its old summary without refetching catalog',
+        (tester) async {
+      final repository = _DeferredRepository();
+      final progress = <Completer<Set<String>>>[];
+      final container = await _mountHub(
+        tester,
+        repository,
+        loadProgress: () {
+          final request = Completer<Set<String>>();
+          progress.add(request);
+          return request.future;
+        },
+      );
+      repository.catalogRequests.single
+          .complete(tokyoFirstDayEpisodes.map(_scenario).toList());
+      progress.single.complete({tokyoFirstDayEpisodes.first.scenarioId});
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationJourneyCard), findsOneWidget);
+      container.invalidate(conversationJourneyProgressProvider('learner'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationJourneyCard), findsOneWidget);
+      progress.last.completeError(failure);
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationJourneyCard), findsNothing);
+      expect(find.text('연습 시작'), findsNothing);
+      expect(find.text('추천 회화를 불러오지 못했어요.'), findsOneWidget);
+      expect(repository.catalogRequests, hasLength(1));
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(progress, hasLength(3));
+      expect(repository.catalogRequests, hasLength(1));
+      expect(find.byType(ConversationJourneyCard), findsNothing);
+      progress.last.complete({});
+      await tester.pumpAndSettle();
+      expect(find.byType(ConversationJourneyCard), findsOneWidget);
+    });
+  }
 }
+
+const _temporaryFailure = ApiException(message: 'unavailable', statusCode: 503);
 
 Future<void> _openThemePage(WidgetTester tester) async {
   final menu = _themeState('menu');

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/current_account_provider.dart';
+import '../../../core/auth/current_session_scope_provider.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/providers/study_clock_provider.dart';
 import '../data/models/by_category_model.dart';
@@ -12,9 +13,27 @@ import '../data/models/volume_chart_model.dart';
 import '../data/stats_repository.dart';
 
 final statsRepositoryProvider = Provider((ref) {
-  return StatsRepository(ref.watch(dioProvider),
-      now: ref.watch(studyClockProvider));
+  // Invalidate the repository directly on logout to clear its in-memory
+  // cache even when all dependent screens and subscriptions are paused.
+  final session = watchSessionScope(ref);
+  final repository = StatsRepository(
+    ref.watch(dioProvider),
+    now: ref.watch(studyClockProvider),
+    isHistorySessionCurrent: () =>
+        session.key != null && session.readCurrent() == session.key,
+  );
+  ref.onDispose(repository.disposeHistory);
+  return repository;
 });
+
+void invalidateStatsHistoryMonth(Ref ref, DateTime activityDate) {
+  // Without a repository there are no past-month records to evict.
+  if (ref.exists(statsRepositoryProvider)) {
+    ref
+        .read(statsRepositoryProvider)
+        .invalidateHistoryMonth(activityDate.year, activityDate.month);
+  }
+}
 
 final statsHistoryProvider =
     FutureProvider.autoDispose.family<List<StatsHistoryRecord>, int>(

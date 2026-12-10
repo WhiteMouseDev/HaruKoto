@@ -8,6 +8,7 @@ import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/network/network_base.dart';
 import 'package:harukoto_mobile/core/providers/dio_provider.dart';
+import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/core/providers/user_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
@@ -422,13 +423,20 @@ void main() {
     });
 
     testWidgets(
-        'refresh keeps the recommendation in place but blocks a pending action',
+        'temporary refresh failures keep both cards and path in place until recovery',
         (tester) async {
       var reads = 0;
       final pending = Completer<ChapterListModel>();
+      var reviewReads = 0;
+      final nextReview = Completer<ReviewSummaryModel>();
       final f = await _pump(tester,
           showKana: false,
           dashboard: () async => _dashboard(),
+          reviewRead: () => switch (++reviewReads) {
+                1 => Future.value(_reviewSummary(10)),
+                2 => nextReview.future,
+                _ => Future.value(_reviewSummary(0)),
+              },
           chapterRead: (_) {
             reads++;
             if (reads == 1) return Future.value(_lessonData('이전 레슨'));
@@ -443,6 +451,7 @@ void main() {
               find.byKey(const ValueKey('lesson-continue-action')))
           .onPressed!;
       f.container.invalidate(chaptersProvider('N5'));
+      f.container.invalidate(reviewSummaryProvider('N5'));
       await _lessonFrames(tester);
       expect(find.byType(LessonStationListSkeleton), findsNothing);
       expect(find.text('이전 레슨'), findsOneWidget);
@@ -451,13 +460,121 @@ void main() {
       await tester.pump();
       expect(f.repository.detailReads, isEmpty);
       pending.completeError(_transportError());
+      nextReview.completeError(_transportError());
       await _lessonFrames(tester);
-      expect(find.text('레슨을 불러오지 못했어요.'), findsOneWidget);
-      expect(find.text('이전 레슨'), findsNothing);
-      await tester.tap(_lessonRetry);
+      expect(tester.getTopLeft(route).dy, loadedY);
+      expect(find.text('이전 레슨'), findsOneWidget);
+      expect(find.text('단어 10개 · 문법 0개'), findsOneWidget);
+      expect(find.byType(LessonChapterList), findsOneWidget);
+      expect(find.text('레슨을 불러오지 못했어요.'), findsNothing);
+      expect(find.text('복습 현황을 확인하지 못했어요.'), findsNothing);
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('lesson-continue-action')))
+              .onPressed,
+          isNull);
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('review-category-VOCABULARY')))
+              .onPressed,
+          isNull);
+      action();
+      await tester.pump();
+      expect(f.repository.detailReads, isEmpty);
+      final retryChapter = find.text('레슨 갱신 실패 · 다시 불러오기');
+      final retryReview = find.text('복습 갱신 실패 · 다시 확인');
+      await tester.tap(retryChapter);
       await _lessonFrames(tester);
       expect(find.text('현재 레슨'), findsOneWidget);
-      expect(f.repository.reviewReads, 1);
+      expect(retryChapter, findsNothing);
+      expect(f.repository.reviewReads, 2);
+      await tester.tap(retryReview);
+      await _lessonFrames(tester);
+      expect(find.text('지금 복습할 표현이 없어요'), findsOneWidget);
+      expect(retryReview, findsNothing);
+      expect(f.repository.reviewReads, 3);
+      expect(f.repository.chapterReads, 3);
+    });
+
+    testWidgets('rollover clears the last review but retains the all-time path',
+        (tester) async {
+      var now = DateTime.utc(2026, 12, 10, 14, 59);
+      final nextReview = Completer<ReviewSummaryModel>();
+      var reads = 0;
+      final fixture = await _pump(
+        tester,
+        showKana: false,
+        dashboard: () async => _dashboard(),
+        clock: () => now,
+        reviewRead: () =>
+            ++reads == 1 ? Future.value(_reviewSummary(10)) : nextReview.future,
+      );
+      final oldAction = tester
+          .widget<FilledButton>(
+              find.byKey(const ValueKey('review-category-VOCABULARY')))
+          .onPressed!;
+      now = now.add(const Duration(minutes: 1));
+      oldAction();
+      await _lessonFrames(tester);
+      expect(find.byType(StudyPage), findsOneWidget);
+      fixture.container.read(studyDateProvider.notifier).refresh();
+      await _lessonFrames(tester);
+      expect(find.text('단어 10개 · 문법 0개'), findsNothing);
+      expect(find.bySemanticsLabel('복습 현황 불러오는 중'), findsOneWidget);
+      expect(find.byType(LessonContinueBanner), findsOneWidget);
+      expect(fixture.repository.chapterReads, 1);
+      nextReview.completeError(_transportError());
+      await _lessonFrames(tester);
+      expect(find.text('단어 10개 · 문법 0개'), findsNothing);
+      expect(find.text('복습 현황을 확인하지 못했어요.'), findsOneWidget);
+    });
+
+    testWidgets('account and access failures discard both prior snapshots',
+        (tester) async {
+      final identity = _Identity();
+      var denied = false;
+      final f = await _pump(
+        tester,
+        identity: identity,
+        showKana: false,
+        dashboard: () async => _dashboard(),
+        reviewRead: () async {
+          if (denied) throw _accessDenied();
+          if (identity.current == 'other-account') throw _transportError();
+          return _reviewSummary(10);
+        },
+        chapterRead: (_) async {
+          if (denied) throw _accessDenied();
+          if (identity.current == 'other-account') throw _transportError();
+          return _lessonData('이전 계정 레슨');
+        },
+      );
+      denied = true;
+      for (final provider in [
+        reviewSummaryProvider('N5'),
+        chaptersProvider('N5'),
+      ]) {
+        f.container.invalidate(provider);
+      }
+      await _lessonFrames(tester);
+      expect(find.text('단어 10개 · 문법 0개'), findsNothing);
+      expect(find.text('이전 계정 레슨'), findsNothing);
+      expect(find.text('복습 현황을 확인하지 못했어요.'), findsOneWidget);
+      expect(find.text('레슨을 불러오지 못했어요.'), findsOneWidget);
+      denied = false;
+      f.container.invalidate(reviewSummaryProvider('N5'));
+      f.container.invalidate(chaptersProvider('N5'));
+      await _lessonFrames(tester);
+      expect(find.text('이전 계정 레슨'), findsOneWidget);
+      identity.current = 'other-account';
+      f.container.invalidate(currentAccountIdProvider);
+      await _lessonFrames(tester);
+      expect(find.text('단어 10개 · 문법 0개'), findsNothing);
+      expect(find.text('이전 계정 레슨'), findsNothing);
+      expect(find.text('복습 현황을 확인하지 못했어요.'), findsOneWidget);
+      expect(find.text('레슨을 불러오지 못했어요.'), findsOneWidget);
     });
 
     testWidgets('known empty response differs from failure', (tester) async {
@@ -686,6 +803,7 @@ Future<_Fixture> _pump(
   double textScale = 1,
   Future<ReviewSummaryModel> Function()? reviewRead,
   Future<ChapterListModel> Function(String)? chapterRead,
+  DateTime Function()? clock,
   _Identity? identity,
   bool allowLevelChange = false,
 }) async {
@@ -736,33 +854,26 @@ Future<_Fixture> _pump(
   final repository =
       _StudyRepository(reviewRead: reviewRead, chapterRead: chapterRead);
   final owner = identity ?? _Identity();
-  final container = ProviderContainer(
-    retry: (_, __) => null,
-    overrides: [
-      currentAccountIdProvider.overrideWith((ref) => owner.current),
-      currentAccountReaderProvider.overrideWithValue(() => owner.current),
-      sharedPreferencesProvider.overrideWithValue(prefs),
-      dioProvider.overrideWithValue(dio),
-      // Keep unrelated calendar refresh timers outside this view-state fixture;
-      // the real repository still performs every dashboard GET below.
-      dashboardProvider.overrideWith(
-        (ref) => ref.watch(homeRepositoryProvider).fetchDashboard(),
-      ),
-      authSessionManagerProvider.overrideWith(
-        (ref) =>
-            throw StateError('Auth must not be touched by a display retry'),
-      ),
-      authRefreshClientProvider.overrideWith(
-        (ref) => throw StateError('Auth refresh must not be touched'),
-      ),
-      studyRepositoryProvider.overrideWithValue(repository),
-      lessonPilotTelemetrySinkProvider.overrideWithValue((_) {}),
-    ],
-  );
-  // Keep the shared read alive when a completed, zero-height kana section is
-  // temporarily outside the viewport, as another app surface may also do.
-  final dashboardSubscription =
-      showKana ? container.listen(dashboardProvider, (_, __) {}) : null;
+  final overrides = [
+    currentAccountIdProvider.overrideWith((ref) => owner.current),
+    currentAccountReaderProvider.overrideWithValue(() => owner.current),
+    sharedPreferencesProvider.overrideWithValue(prefs),
+    dioProvider.overrideWithValue(dio),
+    // Keep unrelated calendar refresh timers outside this view-state fixture;
+    // the real repository still performs every dashboard GET below.
+    dashboardProvider.overrideWith(
+      (ref) => ref.watch(homeRepositoryProvider).fetchDashboard(),
+    ),
+    authSessionManagerProvider.overrideWith(
+      (ref) => throw StateError('Auth must not be touched by a display retry'),
+    ),
+    authRefreshClientProvider.overrideWith(
+      (ref) => throw StateError('Auth refresh must not be touched'),
+    ),
+    studyRepositoryProvider.overrideWithValue(repository),
+    if (clock != null) studyClockProvider.overrideWithValue(clock),
+    lessonPilotTelemetrySinkProvider.overrideWithValue((_) {}),
+  ];
   final router = GoRouter(initialLocation: '/study', routes: [
     GoRoute(
         path: '/study',
@@ -800,12 +911,11 @@ Future<_Fixture> _pump(
       }
     }
     router.dispose();
-    dashboardSubscription?.close();
-    container.dispose();
     dio.close(force: true);
   });
-  await tester.pumpWidget(UncontrolledProviderScope(
-    container: container,
+  await tester.pumpWidget(ProviderScope(
+    retry: (_, __) => null,
+    overrides: overrides,
     child: MaterialApp.router(
       routerConfig: router,
       theme: ThemeData(brightness: brightness),
@@ -816,6 +926,11 @@ Future<_Fixture> _pump(
       ),
     ),
   ));
+  final container =
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+  // Keep the shared read alive when the zero-height kana section is outside
+  // the viewport, as another app surface may also do.
+  if (showKana) container.listen(dashboardProvider, (_, __) {});
   for (var i = 0; i < 6; i++) {
     await tester.pump();
   }
@@ -840,6 +955,17 @@ DioException _transportError() => DioException(
       type: DioExceptionType.connectionTimeout,
       message: 'RequestOptions.connectTimeout internal details',
     );
+
+DioException _accessDenied() {
+  final request = RequestOptions(path: '/lessons');
+  return DioException.badResponse(
+      statusCode: 403,
+      requestOptions: request,
+      response: Response<void>(requestOptions: request, statusCode: 403));
+}
+
+ReviewSummaryModel _reviewSummary(int words) => ReviewSummaryModel(
+    wordDue: words, grammarDue: 0, totalDue: words, wordNew: 0, grammarNew: 0);
 
 Map<String, dynamic> _dashboard(
         {int learned = 12, int total = 46, int katakanaLearned = 0}) =>

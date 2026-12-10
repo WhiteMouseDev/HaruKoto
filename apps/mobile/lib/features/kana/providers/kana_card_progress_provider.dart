@@ -229,6 +229,7 @@ class KanaCardProgressController extends Notifier<KanaCardProgressState> {
     if (_journal!.receipt != null) {
       ref.read(studyActivityRefreshProvider).refresh();
       ref.invalidate(kanaProgressProvider);
+      ref.invalidate(kanaBasicCharactersProvider);
       _journal = _journal!.advance();
       await _persist(generation);
       if (!_current(generation)) return;

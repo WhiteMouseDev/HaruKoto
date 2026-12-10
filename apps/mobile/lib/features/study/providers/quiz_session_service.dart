@@ -6,6 +6,7 @@ import '../../home/providers/study_activity_refresh_provider.dart';
 import '../data/models/quiz_question_model.dart';
 import '../domain/quiz_resume_exception.dart';
 import '../data/models/quiz_result_model.dart';
+import 'quiz_progress_refresh_provider.dart';
 import 'study_provider.dart';
 
 final quizSessionServiceProvider = Provider<QuizSessionService>((ref) {
@@ -147,6 +148,7 @@ class QuizSessionService {
         _ref.read(currentAccountReaderProvider)() == owner &&
         _ref.read(currentAccountIdProvider) == owner) {
       _ref.read(studyActivityRefreshProvider).refresh();
+      _ref.read(quizProgressRefreshProvider).afterCompletion();
     }
     return result;
   }

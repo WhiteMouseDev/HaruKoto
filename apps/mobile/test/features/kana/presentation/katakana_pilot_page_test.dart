@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,9 +7,11 @@ import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
+import 'package:harukoto_mobile/features/kana/data/models/kana_stage_model.dart';
 import 'package:harukoto_mobile/features/kana/domain/katakana_pilot.dart';
 import 'package:harukoto_mobile/features/kana/presentation/kana_type_page.dart';
 import 'package:harukoto_mobile/features/kana/presentation/katakana_pilot_page.dart';
+import 'package:harukoto_mobile/features/kana/presentation/widgets/kana_stage_card.dart';
 import 'package:harukoto_mobile/features/kana/presentation/widgets/katakana_pilot_strokes.dart';
 import 'package:harukoto_mobile/features/kana/providers/kana_provider.dart';
 import 'package:harukoto_mobile/features/kana/providers/katakana_pilot_review_provider.dart';
@@ -579,6 +583,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('account-a'),
+          currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
           kanaStagesProvider('KATAKANA')
               .overrideWith((ref) async => throw StateError('offline')),
         ],
@@ -595,6 +601,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('account-a'),
+          currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
           kanaStagesProvider('HIRAGANA')
               .overrideWith((ref) async => throw StateError('offline')),
         ],
@@ -604,6 +612,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('다시 시도'), findsOneWidget);
     expect(find.text('히라가나 쓰기 연습'), findsOneWidget);
+  });
+
+  testWidgets('temporary catalogue failure preserves stage rows and recovery',
+      (tester) async {
+    final provider = kanaStagesProvider('HIRAGANA');
+    const list = [
+      KanaStageModel(
+        id: 'first',
+        kanaType: 'HIRAGANA',
+        stageNumber: 1,
+        title: '첫 단계',
+        description: '기본 문자',
+        characters: ['あ'],
+        isUnlocked: true,
+        isCompleted: false,
+      ),
+    ];
+    var data = Future.value(list);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        currentAccountIdProvider.overrideWithValue('account-a'),
+        currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
+        provider.overrideWith((ref) => data),
+      ],
+      child: const MaterialApp(home: KanaTypePage(type: 'hiragana')),
+    ));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(KanaTypePage)),
+    );
+    final stage = find.byType(KanaStageCard);
+    final position = tester.getTopLeft(stage);
+
+    final failure = Completer<List<KanaStageModel>>();
+    data = failure.future;
+    container.invalidate(provider);
+    await tester.pump();
+    expect(tester.widget<KanaStageCard>(stage).onTap, isNotNull);
+    failure.completeError(const ApiException(message: '오류', statusCode: 503));
+    await tester.pumpAndSettle();
+    final retry = find.byTooltip('단계 목록 갱신 실패. 다시 불러오기');
+    expect(tester.getTopLeft(stage), position);
+    expect(tester.widget<KanaStageCard>(stage).onTap, isNull);
+    expect(find.text('히라가나 쓰기 연습'), findsOneWidget);
+
+    data = Future.value(list);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(stage), position);
+    expect(tester.widget<KanaStageCard>(stage).onTap, isNotNull);
+    expect(retry, findsNothing);
   });
 }
 

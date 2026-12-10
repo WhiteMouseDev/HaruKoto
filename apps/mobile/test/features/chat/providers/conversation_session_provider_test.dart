@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/chat_message_model.dart';
 import 'package:harukoto_mobile/features/chat/data/models/feedback_model.dart';
@@ -118,6 +119,7 @@ void main() {
       final repository = _FakeChatRepository();
       final container = ProviderContainer(
         overrides: [
+          currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
           chatRepositoryProvider.overrideWith((ref) => repository),
         ],
       );

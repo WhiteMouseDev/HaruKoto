@@ -1,5 +1,30 @@
 import 'package:dio/dio.dart';
 
+/// Whether a failed read can retain an already verified result for its scope.
+bool isTemporaryReadFailure(Object? error) {
+  final mapped = switch (error) {
+    final ApiException value => value,
+    DioException(error: final ApiException value) => value,
+    _ => null,
+  };
+  if (mapped?.isAuth ?? false) return false;
+  final status = switch (error) {
+    final DioException value =>
+      value.response?.statusCode ?? mapped?.statusCode,
+    _ => mapped?.statusCode,
+  };
+  if (status != null) return status == 408 || status == 429 || status >= 500;
+  return switch (error) {
+    DioException(type: DioExceptionType.connectionError) ||
+    DioException(type: DioExceptionType.connectionTimeout) ||
+    DioException(type: DioExceptionType.sendTimeout) ||
+    DioException(type: DioExceptionType.receiveTimeout) =>
+      true,
+    ApiException(errorCode: 'NETWORK_ERROR' || 'NETWORK_TIMEOUT') => true,
+    _ => false,
+  };
+}
+
 class ApiException implements Exception {
   final String message;
   final int? statusCode;

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/features/chat/data/chat_repository.dart';
 import 'package:harukoto_mobile/features/chat/data/models/character_model.dart';
 import 'package:harukoto_mobile/features/chat/presentation/contacts_page.dart';
@@ -112,7 +113,7 @@ void main() {
     repository.catalogs.single.complete(catalog);
     await tester.pumpAndSettle();
 
-    expect(find.byType(CharacterCardWidget), findsNothing);
+    expect(find.byType(CharacterCardWidget).hitTestable(), findsNothing);
     final initialTops = [
       tester.getTopLeft(firstLoading).dy,
       tester.getTopLeft(secondLoading).dy,
@@ -149,7 +150,8 @@ void main() {
     expect(tops(), initialTops);
     expect(card(firstContact).isFavorite, isTrue);
 
-    repository.favoriteReads.last.completeError(Exception('refresh failed'));
+    repository.favoriteReads.last.completeError(
+        const ApiException(message: 'temporary failure', statusCode: 503));
     await tester.pumpAndSettle();
     expect(tops(), initialTops);
     expect(card(firstContact).isFavorite, isTrue);
@@ -178,18 +180,18 @@ void main() {
     activeAccount = 'account-b';
     container.read(_accountProvider.notifier).switchTo(activeAccount);
     await tester.pump();
-    expect(find.byType(CharacterCardWidget), findsNothing);
+    expect(find.byType(CharacterCardWidget).hitTestable(), findsNothing);
     repository.catalogs.last.complete(catalog);
     await tester.pumpAndSettle();
     expect(firstLoading, findsOneWidget);
-    expect(find.byType(CharacterCardWidget), findsNothing);
+    expect(find.byType(CharacterCardWidget).hitTestable(), findsNothing);
 
     repository.favoriteReads.last.completeError(Exception('first read failed'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(secondContact).dy, initialTops[0]);
     expect(tester.getTopLeft(firstContact).dy, initialTops[1]);
-    expect(card(firstContact).isFavorite, isFalse);
-    expect(card(secondContact).isFavorite, isFalse);
+    expect(card(firstContact).isFavorite, isNull);
+    expect(card(secondContact).isFavorite, isNull);
     await tester.tap(find.text('두 번째 친구'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

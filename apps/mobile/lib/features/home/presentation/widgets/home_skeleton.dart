@@ -8,7 +8,9 @@ import '../../../../shared/widgets/app_skeleton.dart';
 import 'home_header.dart';
 
 class HomeStreakSkeleton extends StatelessWidget {
-  const HomeStreakSkeleton({super.key});
+  const HomeStreakSkeleton({super.key, this.onRetry});
+
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -35,56 +37,73 @@ class HomeStreakSkeleton extends StatelessWidget {
     );
     const arrow = AppSkeletonBlock(width: 6.25, height: 11);
 
-    return Semantics(
-      label: '연속 학습 기록을 불러오는 중',
-      container: true,
-      child: Padding(
-        padding: AppSizes.pageHorizontalEdge,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color:
-                  light ? AppColors.redesignControl : theme.colorScheme.outline,
-            ),
+    final skeleton = Padding(
+      padding: AppSizes.pageHorizontalEdge,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color:
+                light ? AppColors.redesignControl : theme.colorScheme.outline,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth <
-                    countWidth +
-                        AppSizes.gap +
-                        7 * (labelSize + 8) +
-                        AppSizes.iconSm) {
-                  return Column(
-                    children: [
-                      Row(children: [
-                        Flexible(child: count),
-                        const Spacer(),
-                        arrow
-                      ]),
-                      const SizedBox(height: AppSizes.xs),
-                      week,
-                    ],
-                  );
-                }
-                return Row(
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth <
+                  countWidth +
+                      AppSizes.gap +
+                      7 * (labelSize + 8) +
+                      AppSizes.iconSm) {
+                return Column(
                   children: [
-                    count,
-                    const SizedBox(width: AppSizes.gap),
-                    Expanded(child: week),
-                    const SizedBox(width: 4),
-                    arrow,
-                    const SizedBox(width: 5),
+                    Row(children: [
+                      Flexible(child: count),
+                      const Spacer(),
+                      arrow
+                    ]),
+                    const SizedBox(height: AppSizes.xs),
+                    week,
                   ],
                 );
-              },
-            ),
+              }
+              return Row(
+                children: [
+                  count,
+                  const SizedBox(width: AppSizes.gap),
+                  Expanded(child: week),
+                  const SizedBox(width: 4),
+                  arrow,
+                  const SizedBox(width: 5),
+                ],
+              );
+            },
           ),
         ),
       ),
+    );
+    if (onRetry != null) {
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          ExcludeSemantics(child: Opacity(opacity: 0, child: skeleton)),
+          Padding(
+            padding: AppSizes.pageHorizontalEdge,
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onRetry,
+              child: const Text('학습 기록 다시 확인', textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      );
+    }
+    return Semantics(
+      label: '연속 학습 기록을 불러오는 중',
+      container: true,
+      child: skeleton,
     );
   }
 }

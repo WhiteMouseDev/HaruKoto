@@ -54,8 +54,7 @@ void main() {
     expect(fixture.launches, isEmpty);
   });
 
-  testWidgets(
-      'refresh hides retained counts through pending and another failure',
+  testWidgets('refresh keeps retained counts while blocking unverified launch',
       (tester) async {
     final pending = Completer<ReviewSummaryModel>();
     var reads = 0;
@@ -64,15 +63,19 @@ void main() {
             ? Future.value(_summary(words: 12, grammar: 2))
             : pending.future);
     expect(find.text('복습할 표현 14개'), findsOneWidget);
+    final button = find.byKey(const ValueKey('review-category-VOCABULARY'));
+    final launch = tester.widget<FilledButton>(button).onPressed!;
     fixture.container.invalidate(reviewSummaryProvider('N5'));
     await tester.pump();
-    expect(find.text('복습할 표현 14개'), findsNothing);
-    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text('복습할 표현 14개'), findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
     pending.completeError(_timeout());
     await tester.pumpAndSettle();
-    expect(find.text('복습 현황을 확인하지 못했어요.'), findsOneWidget);
-    expect(find.text('복습할 표현 14개'), findsNothing);
-    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text('복습 갱신 실패 · 다시 확인'), findsOneWidget);
+    expect(find.text('복습할 표현 14개'), findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    launch();
+    expect(fixture.launches, isEmpty);
   });
 
   for (final (words, grammar, type, count) in [
@@ -143,7 +146,9 @@ void main() {
         });
     final cache =
         fixture.container.listen(reviewSummaryProvider('N5'), (_, __) {});
-    addTearDown(cache.close);
+    addTearDown(() {
+      if (!cache.closed) cache.close();
+    });
     await fixture.container.read(reviewSummaryProvider('N5').future);
     expect(n5Reads, 1);
 
@@ -227,6 +232,8 @@ void main() {
             find.byKey(const ValueKey('review-category-VOCABULARY')))
         .onPressed!;
     level.value = 'N4';
+    oldAction();
+    expect(fixture.launches, isEmpty);
     await tester.pumpAndSettle();
     oldAction();
     expect(fixture.launches, isEmpty);
@@ -272,17 +279,16 @@ Future<_Fixture> _pump(WidgetTester tester,
   final events = <LessonPilotEvent>[];
   final selectedLevel = level ?? ValueNotifier('N5');
   if (level == null) addTearDown(selectedLevel.dispose);
-  final container = ProviderContainer(retry: (_, __) => null, overrides: [
-    currentAccountIdProvider.overrideWithValue('test-account'),
-    currentAccountReaderProvider.overrideWithValue(() => account.current),
-    reviewSummaryProvider('N5').overrideWith((ref) => (readN5 ?? read)()),
-    reviewSummaryProvider('N4').overrideWith((ref) => read()),
-    reviewSummaryProvider('ABSOLUTE_ZERO').overrideWith((ref) => read()),
-    lessonPilotTelemetrySinkProvider.overrideWithValue(events.add),
-  ]);
-  addTearDown(container.dispose);
-  await tester.pumpWidget(UncontrolledProviderScope(
-    container: container,
+  await tester.pumpWidget(ProviderScope(
+    retry: (_, __) => null,
+    overrides: [
+      currentAccountIdProvider.overrideWithValue('test-account'),
+      currentAccountReaderProvider.overrideWithValue(() => account.current),
+      reviewSummaryProvider('N5').overrideWith((ref) => (readN5 ?? read)()),
+      reviewSummaryProvider('N4').overrideWith((ref) => read()),
+      reviewSummaryProvider('ABSOLUTE_ZERO').overrideWith((ref) => read()),
+      lessonPilotTelemetrySinkProvider.overrideWithValue(events.add),
+    ],
     child: MaterialApp(
       theme: ThemeData(brightness: brightness),
       builder: (context, child) => MediaQuery(
@@ -297,6 +303,7 @@ Future<_Fixture> _pump(WidgetTester tester,
               valueListenable: selectedLevel,
               builder: (_, level, __) => StudyReviewSection(
                 jlptLevel: level,
+                isLevelCurrent: () => selectedLevel.value == level,
                 mapEnabled: true,
                 routeBuilder: (request) {
                   launches.add(request);
@@ -319,6 +326,8 @@ Future<_Fixture> _pump(WidgetTester tester,
   ));
   await tester.pump();
   await tester.pump();
+  final container =
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
   return _Fixture(container, launches, events);
 }
 

@@ -47,6 +47,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         currentAccountIdProvider.overrideWithValue('pilot-account'),
+        currentAccountReaderProvider.overrideWithValue(() => 'pilot-account'),
         sharedPreferencesProvider.overrideWithValue(preferences),
         chatHistoryProvider.overrideWithBuild(
           (_, __) => const ChatHistoryState(HistoryPage(history: [])),
@@ -405,6 +406,8 @@ void main() {
     ScenarioModel? selectedText;
     await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('learner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'learner'),
           scenariosProvider('TRAVEL').overrideWith((ref) async => [hotel]),
           voiceCallSessionProvider.overrideWith(() => controller),
         ],
@@ -448,6 +451,8 @@ void main() {
     final repository = _RecordRepository(ended: true);
     await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWith((ref) => repository),
         ],
         child: const MaterialApp(
@@ -488,7 +493,11 @@ void main() {
         hasGeneratedFeedback: true,
       );
       await tester.pumpWidget(ProviderScope(
-        overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
+          chatRepositoryProvider.overrideWithValue(repository)
+        ],
         child: const MaterialApp(
           home: VoiceCallRecordPage(
             conversation: ConversationModel(
@@ -542,7 +551,11 @@ void main() {
       (tester) async {
     final repository = _RecordRepository(ended: true, hasCachedFeedback: true);
     await tester.pumpWidget(ProviderScope(
-      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        currentAccountIdProvider.overrideWithValue('read-owner'),
+        currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
+        chatRepositoryProvider.overrideWithValue(repository)
+      ],
       child: const MaterialApp(
         home: VoiceCallRecordPage(
           conversation: ConversationModel(
@@ -586,6 +599,8 @@ void main() {
     final repository = _RecordRepository(ended: false);
     await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWith((ref) => repository),
         ],
         child: const MaterialApp(

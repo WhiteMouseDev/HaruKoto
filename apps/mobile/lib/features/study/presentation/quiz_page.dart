@@ -56,6 +56,7 @@ class _QuizPageState extends ConsumerState<QuizPage>
   bool _foreground = true;
   bool _requestingExit = false;
   bool _savingOnExit = false;
+  bool _completionAcknowledged = false;
   ProviderContainer? _container;
   late final QuizTimerCoordinator _timerCoordinator;
   late final QuizFeedbackPlayer _feedbackPlayer;
@@ -101,7 +102,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
       invalidateSession: () {
         if (container == null) return;
         container.invalidate(quizSessionProvider);
-        container.read(quizProgressRefreshProvider).refresh();
+        if (!_completionAcknowledged) {
+          container.read(quizProgressRefreshProvider).refresh();
+        }
       },
     );
     super.dispose();
@@ -186,6 +189,7 @@ class _QuizPageState extends ConsumerState<QuizPage>
   }
 
   void _openQuizResult(QuizCompletionDestination destination) {
+    _completionAcknowledged = true;
     final session = ref.read(quizSessionProvider);
     final retryRequest = session.isSpecialMode
         ? QuizLaunchRequest(

@@ -713,7 +713,7 @@ Future<_Fixture> _mount(WidgetTester tester,
   }
   final repository = repositoryOverride ?? _DisplayRepository();
   final f = _Fixture(localStore, repository);
-  f.container = ProviderContainer(retry: (_, __) => null, overrides: [
+  final overrides = [
     if (mapEnabled != null)
       studyMapEnabledProvider.overrideWithValue(mapEnabled),
     currentAccountIdProvider.overrideWith((ref) => f.account),
@@ -725,8 +725,7 @@ Future<_Fixture> _mount(WidgetTester tester,
       savedLessonEntriesProvider('N5').overrideWith(
           (ref) async => throw StateError('projection unavailable')),
     lessonPilotTelemetrySinkProvider.overrideWithValue((_) {}),
-  ]);
-  addTearDown(f.container.dispose);
+  ];
   final router = GoRouter(initialLocation: '/study', routes: [
     GoRoute(
         path: '/study',
@@ -750,8 +749,9 @@ Future<_Fixture> _mount(WidgetTester tester,
         }),
   ]);
   addTearDown(router.dispose);
-  await tester.pumpWidget(UncontrolledProviderScope(
-      container: f.container,
+  await tester.pumpWidget(ProviderScope(
+      retry: (_, __) => null,
+      overrides: overrides,
       child: MaterialApp.router(
           theme: ThemeData(
               brightness: brightness,
@@ -782,6 +782,8 @@ Future<_Fixture> _mount(WidgetTester tester,
               data: MediaQuery.of(context)
                   .copyWith(textScaler: TextScaler.linear(textScale)),
               child: child!))));
+  f.container =
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
   await tester.pumpAndSettle();
   return f;
 }

@@ -223,7 +223,10 @@ void main() {
       await _pumpCard(tester,
           hasGoal: state.hasGoal, date: state.date, dailyGoal: state.goal);
       expect(find.text('하루 목표'), findsOneWidget);
-      expect(find.text('오늘 학습량 확인 필요'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsOneWidget);
       expect(
           find.byKey(const ValueKey('quick-start-percentage')), findsNothing);
       expect(find.text('0%'), findsNothing);
@@ -313,7 +316,10 @@ void main() {
       await tester.tap(find.byKey(ValueKey('quick-start-tab-$category')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('quick-start-edit-goal')), findsNothing);
-      expect(find.text('오늘 학습량 확인 필요'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsOneWidget);
       expect(find.text('8 / 20개'), findsNothing);
     }
   });

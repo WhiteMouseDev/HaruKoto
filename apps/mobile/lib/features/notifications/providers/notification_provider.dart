@@ -11,10 +11,17 @@ final notificationRepositoryProvider = Provider((ref) {
 
 final notificationsProvider = FutureProvider.autoDispose<NotificationsResponse>(
   (ref) async {
-    if (ref.watch(currentAccountIdProvider) == null) {
+    final owner = ref.watch(currentAccountIdProvider);
+    final currentOwner = ref.watch(currentAccountReaderProvider);
+    if (owner == null || currentOwner() != owner) {
       return const NotificationsResponse(notifications: [], unreadCount: 0);
     }
-    return ref.watch(notificationRepositoryProvider).fetchNotifications();
+    final result =
+        await ref.watch(notificationRepositoryProvider).fetchNotifications();
+    if (!ref.mounted || currentOwner() != owner) {
+      return const NotificationsResponse(notifications: [], unreadCount: 0);
+    }
+    return result;
   },
   // First failure stays visible until the user retries.
   retry: (_, __) => null,

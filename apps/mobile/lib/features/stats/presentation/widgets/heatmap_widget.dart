@@ -33,11 +33,15 @@ class HeatmapWidget extends ConsumerStatefulWidget {
 
 class _HeatmapWidgetState extends ConsumerState<HeatmapWidget> {
   DateTime? _selected;
+  PageStorageBucket _scrollStorage = PageStorageBucket();
 
   @override
   void didUpdateWidget(covariant HeatmapWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.year != oldWidget.year) _selected = null;
+    if (widget.year != oldWidget.year) {
+      _selected = null;
+      _scrollStorage = PageStorageBucket();
+    }
   }
 
   @override
@@ -112,14 +116,17 @@ class _HeatmapWidgetState extends ConsumerState<HeatmapWidget> {
                   ),
                 ),
                 if (available)
-                  _CalendarGrid(
-                    year: widget.year,
-                    today: today,
-                    records: records,
-                    selected: selected,
-                    cellHeight: cellHeight,
-                    monthHeight: monthHeight,
-                    onSelected: (date) => setState(() => _selected = date),
+                  PageStorage(
+                    bucket: _scrollStorage,
+                    child: _CalendarGrid(
+                      year: widget.year,
+                      today: today,
+                      records: records,
+                      selected: selected,
+                      cellHeight: cellHeight,
+                      monthHeight: monthHeight,
+                      onSelected: (date) => setState(() => _selected = date),
+                    ),
                   )
                 else
                   SizedBox(
@@ -271,7 +278,7 @@ class _CalendarGrid extends StatelessWidget {
           const SizedBox(width: 4),
           Expanded(
             child: SingleChildScrollView(
-              key: ValueKey('heatmap-grid-$year'),
+              key: PageStorageKey('heatmap-grid-$year'),
               scrollDirection: Axis.horizontal,
               child: Material(
                 color: Colors.transparent,

@@ -287,9 +287,6 @@ class _SavedQuizTileState extends ConsumerState<_SavedQuizTile> {
         useVocabularyGradingPreference: widget.useVocabularyGradingPreference,
         onSelectPracticeTab: widget.onSelectPracticeTab,
       );
-      if (mounted && _accountCurrent(ref, owner)) {
-        await ref.read(savedQuizListProvider.notifier).refresh();
-      }
     } finally {
       if (mounted) setState(() => _opening = false);
     }

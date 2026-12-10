@@ -10,6 +10,7 @@ import '../../../../core/auth/current_account_provider.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/providers/study_clock_provider.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/app_card.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
@@ -19,6 +20,7 @@ import '../../providers/lesson_pilot_telemetry_provider.dart';
 import '../../providers/study_provider.dart';
 import '../quiz_launch.dart';
 import '../study_map_colors.dart';
+import 'lesson_read_status.dart';
 
 /// Review reads fail independently of the curriculum. A category action always
 /// names the batch it opens; the combined due count is never a mixed quiz.
@@ -26,14 +28,18 @@ class StudyReviewSection extends ConsumerStatefulWidget {
   const StudyReviewSection({
     super.key,
     required this.jlptLevel,
+    required this.isLevelCurrent,
     required this.mapEnabled,
     this.redesigned = false,
+    this.gapAfter = 0,
     this.routeBuilder = buildQuizPageRoute,
   });
 
   final String jlptLevel;
+  final bool Function() isLevelCurrent;
   final bool mapEnabled;
   final bool redesigned;
+  final double gapAfter;
   final QuizRouteBuilder routeBuilder;
 
   @override
@@ -44,6 +50,12 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
   static const _secondaryText = Color(0xFF505050);
 
   bool _opening = false;
+  ({
+    String owner,
+    String level,
+    DateTime date,
+    ReviewSummaryModel data
+  })? _summarySnapshot;
 
   bool _isCurrent(String? owner) =>
       mounted &&
@@ -51,9 +63,15 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
       ref.read(currentAccountIdProvider) == owner &&
       ref.read(currentAccountReaderProvider)() == owner;
 
-  void _retry(String? owner, String level) {
-    if (!_isCurrent(owner) ||
-        widget.jlptLevel != level ||
+  bool _scopeCurrent(String? owner, String level, DateTime date) =>
+      _isCurrent(owner) &&
+      widget.jlptLevel == level &&
+      widget.isLevelCurrent() &&
+      ref.read(studyDateProvider) == date &&
+      studyDateInKorea(ref.read(studyClockProvider)()) == date;
+
+  void _retry(String? owner, String level, DateTime date) {
+    if (!_scopeCurrent(owner, level, date) ||
         ref.read(reviewSummaryProvider(level)).isLoading) {
       return;
     }
@@ -63,14 +81,12 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
   Future<void> _openReview({
     required String? owner,
     required String level,
+    required DateTime date,
     required ReviewSummaryModel summary,
     required String quizType,
     required int due,
   }) async {
-    if (_opening ||
-        due <= 0 ||
-        !_isCurrent(owner) ||
-        widget.jlptLevel != level) {
+    if (_opening || due <= 0 || !_scopeCurrent(owner, level, date)) {
       return;
     }
     final current = ref.read(reviewSummaryProvider(level));
@@ -101,7 +117,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
     } finally {
       if (mounted) {
         setState(() => _opening = false);
-        if (_isCurrent(owner) && widget.jlptLevel == level) {
+        if (_scopeCurrent(owner, level, date)) {
           ref.invalidate(reviewSummaryProvider(level));
         }
       }
@@ -112,10 +128,23 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
   Widget build(BuildContext context) {
     final level = widget.jlptLevel;
     final owner = ref.watch(currentAccountIdProvider);
-    final review = ref.watch(reviewSummaryProvider(widget.jlptLevel));
-    final retained =
-        widget.redesigned && review.isRefreshing && review.hasValue;
-    if (!_isCurrent(owner) || (review.isLoading && !retained)) {
+    final date = ref.watch(studyDateProvider);
+    final review = ref.watch(reviewSummaryProvider(level));
+    final accountCurrent = _isCurrent(owner);
+    final fresh = accountCurrent && !review.isLoading && !review.hasError
+        ? review.asData?.value
+        : null;
+    if (owner != null && fresh != null) {
+      _summarySnapshot = (owner: owner, level: level, date: date, data: fresh);
+    } else if (!accountCurrent ||
+        _summarySnapshot?.owner != owner ||
+        _summarySnapshot?.level != level ||
+        _summarySnapshot?.date != date ||
+        (review.hasError && !isTemporaryReadFailure(review.error))) {
+      _summarySnapshot = null;
+    }
+    final summary = _summarySnapshot?.data;
+    if (summary == null && (!accountCurrent || review.isLoading)) {
       if (widget.redesigned) {
         return Semantics(
           label: '복습 현황 불러오는 중',
@@ -142,7 +171,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
         LinearProgressIndicator(semanticsLabel: '복습 현황 불러오는 중'),
       ]);
     }
-    if (review.hasError) {
+    if (summary == null) {
       final error = review.error;
       final message = error is DioException
           ? ApiException.fromDioException(error).userMessage
@@ -158,7 +187,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           key: const ValueKey('review-summary-retry'),
-          onPressed: () => _retry(owner, level),
+          onPressed: () => _retry(owner, level, date),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 48),
             foregroundColor: _accent(context),
@@ -168,13 +197,19 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
         ),
       ]);
     }
-    final summary = review.requireValue;
+    final retry = review.hasError && !review.isLoading
+        ? () => _retry(owner, level, date)
+        : null;
     if (summary.wordDue <= 0 && summary.grammarDue <= 0) {
-      return _panel(context, [
-        Text('지금 복습할 표현이 없어요', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 6),
-        const Text('새 레슨을 배우거나 다음 복습 시간에 다시 만나요.'),
-      ]);
+      return _panel(
+          context,
+          [
+            Text('지금 복습할 표현이 없어요',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            const Text('새 레슨을 배우거나 다음 복습 시간에 다시 만나요.'),
+          ],
+          onRetryRefresh: retry);
     }
     final breakdown = '단어 ${summary.wordDue}개 · 문법 ${summary.grammarDue}개';
     final hasBoth = summary.wordDue > 0 && summary.grammarDue > 0;
@@ -184,19 +219,21 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
       if (summary.wordDue > 0)
         _categoryButton(context,
             owner: owner,
+            date: date,
             summary: summary,
             label: '단어',
             quizType: 'VOCABULARY',
             due: summary.wordDue,
-            refreshing: review.isLoading),
+            verifiable: fresh != null),
       if (summary.grammarDue > 0)
         _categoryButton(context,
             owner: owner,
+            date: date,
             summary: summary,
             label: '문법',
             quizType: 'GRAMMAR',
             due: summary.grammarDue,
-            refreshing: review.isLoading),
+            verifiable: fresh != null),
     ];
     return _panel(
         context,
@@ -257,7 +294,8 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             if (hasBoth) ...[const SizedBox(height: 10), actions.last],
           ],
         ],
-        breakdown: widget.redesigned ? breakdown : null);
+        breakdown: widget.redesigned ? breakdown : null,
+        onRetryRefresh: retry);
   }
 
   Color _accent(BuildContext context) => widget.mapEnabled
@@ -266,11 +304,12 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
 
   Widget _categoryButton(BuildContext context,
       {required String? owner,
+      required DateTime date,
       required ReviewSummaryModel summary,
       required String label,
       required String quizType,
       required int due,
-      required bool refreshing}) {
+      required bool verifiable}) {
     final batch = math.min(due, 10);
     final level = widget.jlptLevel;
     final brightness = Theme.of(context).brightness;
@@ -283,11 +322,12 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
       width: double.infinity,
       child: FilledButton(
         key: ValueKey('review-category-$quizType'),
-        onPressed: _opening || refreshing
+        onPressed: _opening || !verifiable
             ? null
             : () => unawaited(_openReview(
                 owner: owner,
                 level: level,
+                date: date,
                 summary: summary,
                 quizType: quizType,
                 due: due)),
@@ -311,7 +351,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
   }
 
   Widget _panel(BuildContext context, List<Widget> children,
-      {String? breakdown, bool loading = false}) {
+      {String? breakdown, bool loading = false, VoidCallback? onRetryRefresh}) {
     final theme = Theme.of(context);
     final light = theme.brightness == Brightness.light;
     final header = widget.redesigned
@@ -395,7 +435,7 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
             ),
             child: content,
           );
-    return Semantics(
+    final wrapped = Semantics(
       container: true,
       liveRegion: true,
       child: widget.redesigned
@@ -404,6 +444,22 @@ class _StudyReviewSectionState extends ConsumerState<StudyReviewSection> {
               child: panel,
             )
           : panel,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        wrapped,
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: widget.gapAfter),
+          child: onRetryRefresh == null
+              ? const SizedBox.shrink()
+              : StudyRefreshRetry(
+                  key: const ValueKey('study-review-refresh-retry'),
+                  label: '복습 갱신 실패 · 다시 확인',
+                  onRetry: onRetryRefresh,
+                ),
+        ),
+      ],
     );
   }
 }

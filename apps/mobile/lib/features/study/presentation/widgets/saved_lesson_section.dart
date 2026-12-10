@@ -24,6 +24,7 @@ class SavedLessonSection extends ConsumerStatefulWidget {
       this.recommendedLesson,
       this.recommendationLoading = false,
       this.recommendationError,
+      this.recommendationRetained = false,
       this.onRetryRecommendation,
       this.compact = false,
       this.redesigned = false});
@@ -31,6 +32,7 @@ class SavedLessonSection extends ConsumerStatefulWidget {
   final RecommendedLessonTarget? recommendedLesson;
   final bool recommendationLoading;
   final Object? recommendationError;
+  final bool recommendationRetained;
   final VoidCallback? onRetryRecommendation;
   final bool compact;
   final bool redesigned;
@@ -48,9 +50,9 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
     final owner = ref.watch(currentAccountIdProvider);
     final entries = ref.watch(savedLessonEntriesProvider(jlptLevel));
     ref.watch(userPreferencesProvider);
+    final canVerifyRecommendation = ref.watch(chaptersProvider(jlptLevel)
+        .select((chapters) => !chapters.isLoading && !chapters.hasError));
     if (widget.redesigned) {
-      final recommendationRefreshing = ref.watch(
-          chaptersProvider(jlptLevel).select((chapters) => chapters.isLoading));
       final data = entries.value;
       final currentData = owner != null &&
               _scopeCurrent(owner) &&
@@ -79,7 +81,7 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
       }
 
       return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -87,13 +89,14 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
               LessonContinueBanner(
                 target: target,
                 redesigned: true,
-                enabled: !recommendationRefreshing,
+                enabled: canVerifyRecommendation,
                 onTap: () => _openRecommended(context, owner, target),
               )
             else
               LessonRecommendationPlaceholder(
                 loading: widget.recommendationLoading,
-                failure: widget.recommendationError == null
+                failure: widget.recommendationError == null ||
+                        widget.recommendationRetained
                     ? null
                     : LessonReadStatus(
                         error: widget.recommendationError,
@@ -119,14 +122,24 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
                         ),
               onOpen: (entry) => _open(context, ref, entry),
             ),
+            if (widget.recommendationRetained &&
+                widget.recommendationError != null &&
+                widget.onRetryRecommendation != null)
+              StudyRefreshRetry(
+                key: const ValueKey('study-catalogue-refresh-retry'),
+                label: '레슨 갱신 실패 · 다시 불러오기',
+                onRetry: widget.onRetryRecommendation!,
+              )
+            else
+              const SizedBox(height: 40),
           ],
         ),
       );
     }
 
     if (owner == null || !_scopeCurrent(owner)) return const SizedBox.shrink();
-    Widget unavailable({VoidCallback? retry}) =>
-        _fallback(context, owner, retry: retry);
+    Widget unavailable({VoidCallback? retry}) => _fallback(context, owner,
+        retry: retry, canVerifyRecommendation: canVerifyRecommendation);
 
     final saved = entries.when<Widget?>(
       skipLoadingOnRefresh: false,
@@ -197,7 +210,8 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
     return candidate?.chapter.jlptLevel == jlptLevel ? candidate : null;
   }
 
-  Widget _fallback(BuildContext context, String owner, {VoidCallback? retry}) {
+  Widget _fallback(BuildContext context, String owner,
+      {VoidCallback? retry, required bool canVerifyRecommendation}) {
     final target = _recommendation;
     if (target == null && retry == null) return const SizedBox.shrink();
     return Padding(
@@ -207,6 +221,7 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
           LessonContinueBanner(
               target: target,
               compact: widget.compact,
+              enabled: canVerifyRecommendation,
               onTap: () => _openRecommended(context, owner, target)),
         if (retry != null) ...[
           if (target != null) const SizedBox(height: 8),
@@ -247,13 +262,15 @@ class _SavedLessonSectionState extends ConsumerState<SavedLessonSection> {
         target.chapter.jlptLevel != jlptLevel) {
       return;
     }
-    if (widget.redesigned) {
-      final catalogue = ref.read(chaptersProvider(jlptLevel));
-      if (catalogue.isLoading ||
-          catalogue.hasError ||
-          _recommendation?.lesson.id != target.lesson.id) {
-        return;
-      }
+    final catalogue = ref.read(chaptersProvider(jlptLevel));
+    final currentChapters = catalogue.asData;
+    if (catalogue.isLoading ||
+        catalogue.hasError ||
+        currentChapters == null ||
+        _recommendation?.lesson.id != target.lesson.id ||
+        findRecommendedLesson(currentChapters.value.chapters)?.lesson.id !=
+            target.lesson.id) {
+      return;
     }
     _opening = true;
     try {

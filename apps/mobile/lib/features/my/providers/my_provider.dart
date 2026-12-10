@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/current_account_provider.dart';
+import '../../../core/auth/current_session_scope_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/providers/user_preferences_provider.dart';
@@ -43,7 +44,18 @@ final profileDetailProvider =
 });
 
 final achievementsProvider = FutureProvider.autoDispose<List<AchievementItem>>(
-  (ref) => ref.watch(myRepositoryProvider).fetchAchievements(),
+  (ref) async {
+    final owner = ref.watch(currentAccountIdProvider);
+    final session = ref.watch(currentSessionScopeProvider);
+    if (owner == null ||
+        session.key?.owner != owner ||
+        session.readCurrent() != session.key) {
+      return const [];
+    }
+    final items = await ref.watch(myRepositoryProvider).fetchAchievements();
+    if (!ref.mounted || session.readCurrent() != session.key) return const [];
+    return items;
+  },
   retry: (_, __) => null,
 );
 

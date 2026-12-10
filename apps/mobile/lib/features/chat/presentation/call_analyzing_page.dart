@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/character_assets.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
@@ -43,6 +44,12 @@ class CallAnalyzingPage extends ConsumerStatefulWidget {
 class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   bool _navigated = false;
   CallAnalysisController? _analysisController;
+  String? _ownerAccountId;
+
+  bool _isCurrentOwner() =>
+      _ownerAccountId != null &&
+      ref.read(currentAccountIdProvider) == _ownerAccountId &&
+      ref.read(currentAccountReaderProvider)() == _ownerAccountId;
 
   bool get _isScenarioPractice =>
       widget.isScenarioPractice || widget.request.scenarioId != null;
@@ -69,8 +76,9 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
   @override
   void initState() {
     super.initState();
+    _ownerAccountId = ref.read(currentAccountReaderProvider)();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_isCurrentOwner()) return;
       _analysisController = ref.read(callAnalysisProvider.notifier);
       unawaited(_analysisController!.analyze(widget.request, owner: this));
     });
@@ -84,7 +92,9 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
 
   Future<void> _openFeedback(CallAnalysisState analysis) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!mounted || analysis.conversationId == null) return;
+    if (!mounted || !_isCurrentOwner() || analysis.conversationId == null) {
+      return;
+    }
     final feedback = analysis.feedbackSummary;
     if (feedback != null) widget.onFeedbackReady?.call(feedback);
     final launcher = widget.feedbackLauncher;
@@ -104,6 +114,7 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
           journeyEpisode: episode,
           isScenarioPractice: _isScenarioPractice,
           initialFeedback: feedback,
+          ownerAccountId: _ownerAccountId,
           feedbackUnavailable: analysis.feedbackError == 'generation_failed',
         ),
       )));
@@ -116,6 +127,7 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
       initialFeedbackError: analysis.feedbackError,
       isScenarioPractice: _isScenarioPractice,
       replace: true,
+      ownerAccountId: _ownerAccountId,
     );
   }
 
@@ -173,8 +185,9 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
                 FilledButton(
                   style: scenarioCallResultPrimaryStyle(context),
                   onPressed: () {
-                    if (ref.read(callAnalysisProvider).status !=
-                        CallAnalysisStatus.error) {
+                    if (!_isCurrentOwner() ||
+                        ref.read(callAnalysisProvider).status !=
+                            CallAnalysisStatus.error) {
                       return;
                     }
                     unawaited(ref.read(callAnalysisProvider.notifier).retry());
@@ -217,6 +230,13 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(currentAccountIdProvider);
+    if (!_isCurrentOwner()) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('연습 마무리')),
+        body: const Center(child: Text('계정이 바뀌었어요. 기록을 다시 열어 주세요.')),
+      );
+    }
     final theme = Theme.of(context);
     final currentAnalysis = ref.watch(callAnalysisProvider);
     final analysis = _analysisController == null
@@ -286,9 +306,13 @@ class _CallAnalyzingPageState extends ConsumerState<CallAnalyzingPage> {
                     if (analysis.conversationId != null) ...[
                       const SizedBox(height: AppSizes.md),
                       FilledButton(
-                        onPressed: () => unawaited(
-                          ref.read(callAnalysisProvider.notifier).retry(),
-                        ),
+                        onPressed: () {
+                          if (_isCurrentOwner()) {
+                            unawaited(ref
+                                .read(callAnalysisProvider.notifier)
+                                .retry());
+                          }
+                        },
                         child: Text(
                           analysis.recordSaved ? '피드백 다시 만들기' : '기록 다시 저장하기',
                         ),

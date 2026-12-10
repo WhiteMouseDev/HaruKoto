@@ -3,6 +3,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
 
 void main() {
+  test('retains verified reads only for temporary transport or server errors',
+      () {
+    final request = RequestOptions(path: '/stats/dashboard');
+    for (final status in [408, 429, 500, 503]) {
+      expect(
+          isTemporaryReadFailure(ApiException(message: '', statusCode: status)),
+          isTrue);
+    }
+    for (final status in [400, 401, 403, 404]) {
+      expect(
+        isTemporaryReadFailure(DioException(
+            requestOptions: request,
+            response: Response(requestOptions: request, statusCode: status))),
+        isFalse,
+      );
+    }
+    expect(
+        isTemporaryReadFailure(DioException(
+            requestOptions: request, type: DioExceptionType.connectionError)),
+        isTrue);
+    for (final type in [
+      DioExceptionType.cancel,
+      DioExceptionType.badCertificate,
+      DioExceptionType.unknown,
+    ]) {
+      expect(
+          isTemporaryReadFailure(
+              DioException(requestOptions: request, type: type)),
+          isFalse);
+    }
+    expect(isTemporaryReadFailure(const FormatException()), isFalse);
+  });
+
   group('ApiException', () {
     test('fromResponse parses detail from response data', () {
       final exception = ApiException.fromResponse(

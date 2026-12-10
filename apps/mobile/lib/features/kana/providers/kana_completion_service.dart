@@ -42,6 +42,7 @@ class KanaCompletionService {
     if (_isCurrent(owner)) {
       _ref.read(studyActivityRefreshProvider).refresh();
       _ref.invalidate(profileProvider);
+      _ref.invalidate(kanaBasicCharactersProvider);
     }
     return result;
   }
@@ -51,7 +52,11 @@ class KanaCompletionService {
     final result = await _ref
         .read(kanaRepositoryProvider)
         .completeQuiz(sessionId: sessionId);
-    if (_isCurrent(owner)) _ref.read(studyActivityRefreshProvider).refresh();
+    if (_isCurrent(owner)) {
+      _ref.read(studyActivityRefreshProvider).refresh();
+      _ref.invalidate(kanaBasicCharactersProvider);
+      _ref.invalidate(kanaProgressProvider);
+    }
     return result;
   }
 
@@ -60,6 +65,10 @@ class KanaCompletionService {
     await _ref
         .read(kanaRepositoryProvider)
         .completeStage(stageId: stageId, quizScore: quizScore);
-    if (_isCurrent(owner)) _ref.read(studyActivityRefreshProvider).refresh();
+    if (_isCurrent(owner)) {
+      _ref.read(studyActivityRefreshProvider).refresh();
+      _ref.invalidate(kanaStagesProvider);
+      _ref.invalidate(kanaProgressProvider);
+    }
   }
 }

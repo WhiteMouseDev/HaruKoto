@@ -18,6 +18,7 @@ class WeeklyChart extends StatefulWidget {
     this.studyDate,
     this.isLoading = false,
     this.hasError = false,
+    this.onRetry,
   });
 
   final List<WeeklyStatEntry> weeklyStats;
@@ -25,6 +26,7 @@ class WeeklyChart extends StatefulWidget {
   final DateTime? studyDate;
   final bool isLoading;
   final bool hasError;
+  final VoidCallback? onRetry;
 
   @override
   State<WeeklyChart> createState() => _WeeklyChartState();
@@ -239,27 +241,34 @@ class _WeeklyChartState extends State<WeeklyChart> {
               textStyle:
                   _chartText(theme, 13, weight: FontWeight.w500, height: 1.4),
             ),
-            onPressed: () {
-              HapticService().selection();
-              context.push('/stats');
-            },
+            onPressed: widget.onRetry ??
+                () {
+                  HapticService().selection();
+                  context.push('/stats');
+                },
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Flexible(child: Text('학습 통계 자세히 보기')),
+                Flexible(
+                  child: Text(widget.onRetry == null
+                      ? '학습 통계 자세히 보기'
+                      : '최근 기록 표시 중 · 다시 확인'),
+                ),
                 const SizedBox(width: 6),
                 SizedBox.square(
                   dimension: 16,
                   child: Center(
-                    child: Image.asset(
-                      'assets/icons/figma-home-arrow.png',
-                      width: 6.25,
-                      height: 11,
-                      color: theme.brightness == Brightness.light
-                          ? null
-                          : theme.colorScheme.onSurface,
-                      excludeFromSemantics: true,
-                    ),
+                    child: widget.onRetry != null
+                        ? const Icon(Icons.refresh, size: 14)
+                        : Image.asset(
+                            'assets/icons/figma-home-arrow.png',
+                            width: 6.25,
+                            height: 11,
+                            color: theme.brightness == Brightness.light
+                                ? null
+                                : theme.colorScheme.onSurface,
+                            excludeFromSemantics: true,
+                          ),
                   ),
                 ),
               ],

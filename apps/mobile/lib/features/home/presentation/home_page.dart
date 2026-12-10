@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers/study_clock_provider.dart';
 import '../../study/presentation/widgets/saved_quiz_section.dart';
 import '../../../core/providers/user_preferences_provider.dart';
@@ -31,16 +32,30 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  ({String owner, DateTime date, DashboardModel data})? _activitySnapshot;
   String? _kanaOwner;
   KanaProgressData? _kanaProgress;
 
-  void _refresh() {
+  Future<void> _refresh() async {
     ref.read(quizProgressRefreshProvider).refresh();
     ref.read(studyActivityRefreshProvider).refresh();
     ref.invalidate(profileProvider);
     ref.invalidate(missionsProvider);
     unawaited(ref.read(lessonActivitySyncProvider.notifier).sync());
+    await Future.wait<void>([
+      ref
+          .read(dashboardProvider.future)
+          .then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+      ref
+          .read(profileProvider.future)
+          .then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+      ref
+          .read(missionsProvider.future)
+          .then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+    ]);
   }
+
+  void _retryDashboard() => ref.invalidate(dashboardProvider);
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +76,30 @@ class _HomePageState extends ConsumerState<HomePage> {
         profileAsync.hasValue ||
         missionsAsync.hasValue;
 
-    if (hasAnyError &&
+    // Today's goal needs a fresh dashboard. Read-only activity can keep its
+    // position and last result across a delay or temporary transport error.
+    final dashboard =
+        accountCurrent && !dashboardAsync.isLoading && !dashboardAsync.hasError
+            ? dashboardAsync.value
+            : null;
+    final dashboardLoading = dashboardAsync.isLoading;
+    final dashboardFailed =
+        dashboardAsync.hasError && !dashboardAsync.isLoading;
+    final temporaryFailure = isTemporaryReadFailure(dashboardAsync.error);
+    final snapshot = _activitySnapshot;
+    if (owner != null && dashboard != null) {
+      _activitySnapshot = (owner: owner, date: studyDate, data: dashboard);
+    } else if (!accountCurrent ||
+        snapshot?.owner != owner ||
+        snapshot?.date != studyDate ||
+        (dashboardAsync.hasError && !temporaryFailure)) {
+      _activitySnapshot = null;
+    }
+    final activity = dashboard ??
+        (dashboardLoading || temporaryFailure ? _activitySnapshot?.data : null);
+
+    if (activity == null &&
+        hasAnyError &&
         !hasAnyValue &&
         (!dashboardAsync.isLoading || dashboardAsync.hasError) &&
         (!profileAsync.isLoading || profileAsync.hasError) &&
@@ -75,14 +113,6 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
       );
     }
-
-    // Never present yesterday's completion as today's while a date/resume
-    // refresh is pending or has failed.
-    final dashboard =
-        accountCurrent && !dashboardAsync.isLoading && !dashboardAsync.hasError
-            ? dashboardAsync.value
-            : null;
-    final dashboardLoading = dashboardAsync.isLoading;
     final profile =
         accountCurrent && !profileAsync.isReloading ? profileAsync.value : null;
     final missions = accountCurrent && !missionsAsync.isReloading
@@ -92,7 +122,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     // The Kana total is not tied to the daily goal/date. Keep it while the
     // same account refreshes, but never take position or data from an old user.
     final kanaOwner = accountCurrent ? owner : null;
-    if (_kanaOwner != kanaOwner) {
+    if (_kanaOwner != kanaOwner ||
+        (dashboardAsync.hasError && !temporaryFailure)) {
       _kanaOwner = kanaOwner;
       _kanaProgress = null;
     }
@@ -109,39 +140,25 @@ class _HomePageState extends ConsumerState<HomePage> {
         minimum: EdgeInsets.only(top: minimumTopInset),
         child: RefreshIndicator(
           color: Theme.of(context).colorScheme.primary,
-          onRefresh: () async => _refresh(),
+          onRefresh: _refresh,
           child: ListView(
             padding: const EdgeInsets.only(bottom: 72),
             children: [
               const HomeTitleBar(),
               const LessonActivityPendingBanner(),
               const SizedBox(height: AppSizes.sm),
-              if (dashboard != null)
+              if (activity != null)
                 StreakDailyCard(
-                  streak: dashboard.streak,
-                  today: dashboard.today,
-                  weeklyStats: dashboard.weeklyStats,
+                  streak: activity.streak,
+                  today: activity.today,
+                  weeklyStats: activity.weeklyStats,
                   dailyGoal: preferences.dailyGoalConfirmed
                       ? preferences.dailyGoal
                       : 0,
                 )
-              else if (dashboardLoading)
-                const HomeStreakSkeleton()
               else
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSizes.pageHorizontal, vertical: 16),
-                  child: Column(
-                    children: [
-                      const Text('학습 기록을 확인하지 못했어요'),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48)),
-                        onPressed: _refresh,
-                        child: const Text('다시 확인'),
-                      ),
-                    ],
-                  ),
+                HomeStreakSkeleton(
+                  onRetry: dashboardFailed ? _retryDashboard : null,
                 ),
               const SizedBox(height: AppSizes.lg),
               if (profile == null && profileAsync.isLoading)
@@ -176,11 +193,14 @@ class _HomePageState extends ConsumerState<HomePage> {
               const SizedBox(height: 40),
               WeeklyChart(
                 key: ValueKey(owner),
-                weeklyStats: dashboard?.weeklyStats ?? const [],
-                questionStats: dashboard?.weeklyQuestionStats,
+                weeklyStats: activity?.weeklyStats ?? const [],
+                questionStats: activity?.weeklyQuestionStats,
                 studyDate: studyDate,
-                isLoading: dashboardLoading,
-                hasError: dashboardAsync.hasError,
+                isLoading: dashboardLoading && activity == null,
+                hasError: dashboardFailed,
+                onRetry: activity != null && dashboardFailed
+                    ? _retryDashboard
+                    : null,
               ),
               const SizedBox(height: 33),
               const ShortcutGrid(),
