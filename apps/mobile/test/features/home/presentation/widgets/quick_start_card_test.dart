@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/features/home/data/models/category_goals_model.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
@@ -142,6 +143,91 @@ void main() {
     expect(find.text('복습할 문제'), findsNothing);
     expect(find.text('N5 숙련도'), findsNothing);
     expect(find.text('오늘의 문장배열 학습하기'), findsOneWidget);
+  });
+
+  testWidgets(
+      'review count stays visible during a refresh or temporary failure',
+      (tester) async {
+    var response = Future.value(_preview(reviewCount: 6));
+    await _pumpCard(tester, vocabularyPreview: () => response);
+    expect(find.text('6문제'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QuickStartCard)),
+    );
+    final provider =
+        smartPreviewProvider((category: 'VOCABULARY', jlptLevel: 'N5'));
+    final delayed = Completer<SmartPreviewModel>();
+    response = delayed.future;
+    container.invalidate(provider);
+    await tester.pump();
+    expect(find.text('6문제'), findsOneWidget);
+    expect(_reviewLoading, findsNothing);
+
+    delayed.complete(_preview(reviewCount: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('2문제'), findsOneWidget);
+
+    final unavailable = Completer<SmartPreviewModel>();
+    response = unavailable.future;
+    container.invalidate(provider);
+    await tester.pump();
+    unavailable.completeError(
+        const ApiException(message: 'Unavailable', statusCode: 503));
+    await tester.pumpAndSettle();
+    expect(find.text('2문제'), findsOneWidget);
+    expect(_reviewLoading, findsNothing);
+
+    final unauthorized = Completer<SmartPreviewModel>();
+    response = unauthorized.future;
+    container.invalidate(provider);
+    await tester.pump();
+    unauthorized.completeError(
+        const ApiException(message: 'Unauthorized', statusCode: 401));
+    await tester.pumpAndSettle();
+    expect(find.text('2문제'), findsNothing);
+    expect(find.text('확인 필요'), findsOneWidget);
+  });
+
+  testWidgets('account and Korean study-day changes clear the old review count',
+      (tester) async {
+    var owner = 'account-a';
+    var now = DateTime.utc(2026, 10, 30, 3);
+    var response = Future.value(_preview(reviewCount: 6));
+    await _pumpCard(
+      tester,
+      vocabularyPreview: () => response,
+      readAccount: () => owner,
+      clock: () => now,
+    );
+    expect(find.text('6문제'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QuickStartCard)),
+    );
+    final nextOwner = Completer<SmartPreviewModel>();
+    response = nextOwner.future;
+    owner = 'account-b';
+    container.invalidate(currentAccountIdProvider);
+    await tester.pump();
+    expect(find.text('6문제'), findsNothing);
+    expect(_reviewLoading, findsOneWidget);
+
+    nextOwner.complete(_preview(reviewCount: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('3문제'), findsOneWidget);
+
+    final nextDay = Completer<SmartPreviewModel>();
+    response = nextDay.future;
+    now = DateTime.utc(2026, 10, 30, 15);
+    container.read(studyDateProvider.notifier).refresh();
+    await tester.pump();
+    expect(find.text('3문제'), findsNothing);
+    expect(_reviewLoading, findsOneWidget);
+
+    nextDay.complete(_preview());
+    await tester.pumpAndSettle();
+    expect(find.text('0문제'), findsOneWidget);
   });
 
   testWidgets('grammar still shows its own saved quiz progress',
@@ -354,18 +440,30 @@ Future<void> _pumpCard(
   double textScale = 1,
   _SettingsSpy? settings,
   Future<SmartPreviewModel>? grammarPreview,
+  Future<SmartPreviewModel> Function()? vocabularyPreview,
+  String Function()? readAccount,
+  DateTime Function()? clock,
 }) async {
+  final readOwner = readAccount ?? () => 'account-a';
   await tester.pumpWidget(ProviderScope(
+    retry: (_, __) => null,
     overrides: [
-      currentAccountIdProvider.overrideWithValue('account-a'),
-      currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
-      studyClockProvider.overrideWithValue(() => DateTime.utc(2026, 10, 30, 3)),
+      currentAccountIdProvider.overrideWith((ref) => readOwner()),
+      currentAccountReaderProvider.overrideWithValue(readOwner),
+      studyClockProvider.overrideWithValue(
+        clock ?? () => DateTime.utc(2026, 10, 30, 3),
+      ),
       incompleteQuizProvider
           .overrideWith((ref) => future ?? Future.value(incomplete)),
-      smartPreviewProvider.overrideWith((ref, params) =>
-          params.category == 'GRAMMAR' && grammarPreview != null
-              ? grammarPreview
-              : Future.value(_preview())),
+      smartPreviewProvider.overrideWith((ref, params) {
+        ref.watch(currentAccountIdProvider);
+        ref.watch(studyDateProvider);
+        return switch (params.category) {
+          'GRAMMAR' when grammarPreview != null => grammarPreview,
+          'VOCABULARY' when vocabularyPreview != null => vocabularyPreview(),
+          _ => Future.value(_preview()),
+        };
+      }),
       dashboardProvider
           .overrideWith((ref) async => DashboardModel.fromJson({})),
       if (settings != null)
@@ -408,6 +506,11 @@ Future<void> _pumpCard(
   await tester.pump();
   await tester.pump();
 }
+
+final _reviewLoading = find.byWidgetPredicate(
+  (widget) =>
+      widget is Semantics && widget.properties.label == '복습할 문제를 불러오는 중',
+);
 
 IncompleteSessionModel _session({
   String category = 'VOCABULARY',

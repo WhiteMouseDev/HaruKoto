@@ -9,6 +9,34 @@ import 'package:harukoto_mobile/features/study/providers/saved_quiz_provider.dar
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 
 void main() {
+  test('refresh after a save supersedes an older in-flight refresh', () async {
+    final repository = _Repository();
+    final container = _container(repository);
+    addTearDown(container.dispose);
+    final subscription = container.listen(savedQuizListProvider, (_, __) {});
+    addTearDown(subscription.close);
+    repository.requests.single
+        .complete(SavedQuizPageModel(sessions: [_session('current')]));
+    await container.read(savedQuizListProvider.future);
+    final notifier = container.read(savedQuizListProvider.notifier);
+
+    final olderRefresh = notifier.refresh();
+    final afterSave = notifier.refresh(restartActiveRefresh: true);
+    expect(
+        container.read(savedQuizListProvider).requireValue.sessions.single.id,
+        'current');
+    expect(repository.requests, hasLength(3));
+    repository.requests.last
+        .complete(SavedQuizPageModel(sessions: [_session('after-save')]));
+    await afterSave;
+    repository.requests[1]
+        .complete(SavedQuizPageModel(sessions: [_session('before-save')]));
+    await olderRefresh;
+    expect(
+        container.read(savedQuizListProvider).requireValue.sessions.single.id,
+        'after-save');
+  });
+
   test('failed refresh keeps saved rows and retry targets the first page',
       () async {
     final repository = _Repository();

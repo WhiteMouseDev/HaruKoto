@@ -9,10 +9,13 @@ import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_session_model.dart';
+import 'package:harukoto_mobile/features/study/data/models/saved_quiz_model.dart';
+import 'package:harukoto_mobile/features/study/data/models/smart_preview_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/quiz_page.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_page_content.dart';
 import 'package:harukoto_mobile/features/study/providers/quiz_session_provider.dart';
+import 'package:harukoto_mobile/features/study/providers/saved_quiz_provider.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,11 +54,18 @@ void main() {
             home: Consumer(builder: (context, ref, child) {
               final progress = ref.watch(incompleteQuizProvider).value;
               final daily = ref.watch(dashboardProvider).value;
+              final saved = ref.watch(savedQuizListProvider).value;
+              final preview = ref
+                  .watch(smartPreviewProvider(
+                      (category: 'VOCABULARY', jlptLevel: 'N5')))
+                  .value;
               return Scaffold(
                   body: Column(children: [
                 Text('저장 ${progress?.answeredCount ?? 0}/2'),
                 Text(
                     '오늘 ${daily?.today.vocabularyGoal?.answeredCount ?? 0}/20'),
+                Text('목록 ${saved?.sessions.length ?? 0}개'),
+                Text('복습 ${preview?.sessionDistribution.review ?? 0}문제'),
                 ElevatedButton(
                   onPressed: () => Navigator.of(context).push<void>(
                     quizRoute(const QuizPage(count: 2)),
@@ -79,6 +89,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(repository.sessionReads, 1);
         expect(dashboardReads, 1);
+        expect(repository.savedListReads, 1);
+        expect(repository.previewReads, 1);
+        expect(find.text('복습 2문제'), findsOneWidget);
         await tester.tap(find.text('퀴즈 열기'));
         await tester.pumpAndSettle();
         final confirm = find.widgetWithText(FilledButton, '정답 확인');
@@ -150,6 +163,8 @@ void main() {
           expect(find.text('답안을 저장하고 있어요'), findsNothing);
           expect(repository.sessionReads, 1);
           expect(dashboardReads, 1);
+          expect(repository.savedListReads, 1);
+          expect(repository.previewReads, 1);
           tester
               .widget<QuizPageContent>(find.byType(QuizPageContent))
               .onBackRequested();
@@ -161,8 +176,11 @@ void main() {
         expect(find.text('저장 1/2'), findsOneWidget);
         expect(repository.sessionReads, 2);
         expect(find.text('오늘 1/20'), findsOneWidget);
-        // The answer ACK refreshes the daily state before the exit refresh.
-        expect(dashboardReads, 3);
+        expect(find.text('목록 1개'), findsOneWidget);
+        expect(find.text('복습 1문제'), findsOneWidget);
+        expect(dashboardReads, 2);
+        expect(repository.savedListReads, 2);
+        expect(repository.previewReads, 2);
         final expectedWrites = [
           confirmedAnswer,
           if (failFirstSave) confirmedAnswer,
@@ -186,6 +204,11 @@ void main() {
           await tester.pumpAndSettle();
           expect(repository.writeAttempts, expectedWrites);
           expect(find.text('저장 1/2'), findsOneWidget);
+          expect(find.text('복습 1문제'), findsOneWidget);
+          expect(dashboardReads, 2);
+          expect(repository.sessionReads, 2);
+          expect(repository.savedListReads, 2);
+          expect(repository.previewReads, 2);
 
           await tester.tap(find.text('이어 풀기'));
           await tester.pumpAndSettle();
@@ -237,19 +260,54 @@ class _DelayedAnswerRepository extends Fake implements StudyRepository {
   int get savedAnswers => _savedQuestionIds.length;
 
   int sessionReads = 0;
+  int savedListReads = 0;
+  int previewReads = 0;
   int failedWrites = 0;
+
+  IncompleteSessionModel get _summary => IncompleteSessionModel(
+        id: 'same-session',
+        quizType: 'VOCABULARY',
+        jlptLevel: 'N5',
+        totalQuestions: 2,
+        answeredCount: savedAnswers,
+        correctCount: savedAnswers,
+        startedAt: '2026-10-19T01:00:00Z',
+      );
 
   @override
   Future<IncompleteSessionModel?> fetchIncompleteQuiz() async {
     sessionReads++;
-    return IncompleteSessionModel(
-      id: 'same-session',
-      quizType: 'VOCABULARY',
-      jlptLevel: 'N5',
-      totalQuestions: 2,
-      answeredCount: savedAnswers,
-      correctCount: savedAnswers,
-      startedAt: '2026-10-19T01:00:00Z',
+    return _summary;
+  }
+
+  @override
+  Future<SavedQuizPageModel> fetchIncompleteQuizzes({
+    int limit = 20,
+    String? cursor,
+    String? quizType,
+    String? jlptLevel,
+  }) async {
+    savedListReads++;
+    return SavedQuizPageModel(
+      sessions: [if (savedAnswers > 0) SavedQuizModel.fromLegacy(_summary)],
+    );
+  }
+
+  @override
+  Future<SmartPreviewModel> fetchSmartPreview({
+    String category = 'VOCABULARY',
+    String jlptLevel = 'N5',
+  }) async {
+    previewReads++;
+    final review = 2 - savedAnswers;
+    return SmartPreviewModel(
+      poolSize: PoolSize(newReady: 0, reviewDue: review, retryDue: 0),
+      sessionDistribution: SessionDistribution(
+          newCount: 0, review: review, retry: 0, total: review),
+      dailyGoal: 20,
+      todayCompleted: savedAnswers,
+      overallProgress:
+          OverallProgress(total: 2, studied: 0, mastered: 0, percentage: 0),
     );
   }
 

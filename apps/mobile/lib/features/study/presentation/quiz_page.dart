@@ -56,7 +56,6 @@ class _QuizPageState extends ConsumerState<QuizPage>
   bool _foreground = true;
   bool _requestingExit = false;
   bool _savingOnExit = false;
-  bool _completionAcknowledged = false;
   ProviderContainer? _container;
   late final QuizTimerCoordinator _timerCoordinator;
   late final QuizFeedbackPlayer _feedbackPlayer;
@@ -99,13 +98,7 @@ class _QuizPageState extends ConsumerState<QuizPage>
     WidgetsBinding.instance.removeObserver(this);
     final container = _container;
     _lifecycleCoordinator.dispose(
-      invalidateSession: () {
-        if (container == null) return;
-        container.invalidate(quizSessionProvider);
-        if (!_completionAcknowledged) {
-          container.read(quizProgressRefreshProvider).refresh();
-        }
-      },
+      invalidateSession: () => container?.invalidate(quizSessionProvider),
     );
     super.dispose();
   }
@@ -189,7 +182,6 @@ class _QuizPageState extends ConsumerState<QuizPage>
   }
 
   void _openQuizResult(QuizCompletionDestination destination) {
-    _completionAcknowledged = true;
     final session = ref.read(quizSessionProvider);
     final retryRequest = session.isSpecialMode
         ? QuizLaunchRequest(
@@ -229,6 +221,7 @@ class _QuizPageState extends ConsumerState<QuizPage>
   Future<void> _requestPop({int? tabIndex}) async {
     if (_requestingExit || ref.read(quizSessionProvider).completing) return;
     final route = ModalRoute.of(context);
+    var savedAnswers = false;
     _requestingExit = true;
     try {
       await _exitCoordinator.requestExit(
@@ -236,7 +229,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
           if (!await _confirmExit() || !mounted) return false;
           setState(() => _savingOnExit = true);
           try {
-            await ref.read(quizSessionProvider.notifier).flushPendingAnswers();
+            savedAnswers = await ref
+                .read(quizSessionProvider.notifier)
+                .flushPendingAnswers();
             return true;
           } on ApiException catch (error) {
             if (mounted) {
@@ -249,8 +244,14 @@ class _QuizPageState extends ConsumerState<QuizPage>
             if (mounted) setState(() => _savingOnExit = false);
           }
         },
-        isActive: () => mounted && (route?.isCurrent ?? true),
+        isActive: () =>
+            mounted &&
+            (route?.isCurrent ?? true) &&
+            !ref.read(quizSessionProvider).completing,
         exit: () {
+          if (savedAnswers) {
+            ref.read(quizProgressRefreshProvider).afterSavingAnswers();
+          }
           final selectPracticeTab = widget.onSelectPracticeTab;
           Navigator.of(context).pop();
           if (tabIndex != null) selectPracticeTab?.call(tabIndex);
