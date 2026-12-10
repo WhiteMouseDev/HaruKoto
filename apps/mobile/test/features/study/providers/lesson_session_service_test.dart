@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/lesson_models.dart';
+import 'package:harukoto_mobile/features/study/data/models/smart_preview_model.dart';
+import 'package:harukoto_mobile/features/study/domain/lesson_submission.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/providers/lesson_session_service.dart';
 import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
@@ -65,15 +69,161 @@ void main() {
       expect(_status(n4After), 'NOT_STARTED');
     });
   });
+
+  group('LessonSessionService submission preview refresh', () {
+    const previewQueries = [
+      (category: 'VOCABULARY', jlptLevel: 'N5'),
+      (category: 'GRAMMAR', jlptLevel: 'N4'),
+    ];
+    late _FakeStudyRepository repository;
+    late ProviderContainer container;
+    late LessonSessionService service;
+    late LessonSubmissionDraft submission;
+    late String account;
+
+    Future<void> expectPreviewGenerations(int generation) async {
+      for (final query in previewQueries) {
+        final preview =
+            await container.read(smartPreviewProvider(query).future);
+        expect(preview.poolSize.reviewDue, generation);
+      }
+    }
+
+    setUp(() {
+      account = 'test-account';
+      repository = _FakeStudyRepository();
+      container = ProviderContainer(
+        overrides: [
+          currentAccountIdProvider.overrideWith((_) => account),
+          currentAccountReaderProvider.overrideWithValue(() => account),
+          studyRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      service = container.read(lessonSessionServiceProvider);
+      submission = LessonSubmissionDraft.create(owner: account, answers: []);
+      for (final query in previewQueries) {
+        container.listen(smartPreviewProvider(query), (_, __) {});
+      }
+    });
+
+    tearDown(() => container.dispose());
+
+    for (final recoverReceipt in [false, true]) {
+      final action = recoverReceipt ? 'receipt recovery' : 'lesson submission';
+      test('refreshes mounted previews after $action', () async {
+        await expectPreviewGenerations(1);
+
+        final pending = recoverReceipt
+            ? service.lookupSubmission(
+                lessonId: 'N4-lesson',
+                submission: submission,
+                jlptLevel: 'N4',
+              )
+            : service.submitSubmission(
+                lessonId: 'N4-lesson',
+                submission: submission,
+                jlptLevel: 'N4',
+              );
+        await expectPreviewGenerations(1);
+        repository.submissionResponse.complete(_receiptFor(submission));
+        await pending;
+
+        await expectPreviewGenerations(2);
+      });
+    }
+
+    test('preserves previews if submission fails or no receipt exists',
+        () async {
+      await expectPreviewGenerations(1);
+      final pending = service.submitSubmission(
+        lessonId: 'N4-lesson',
+        submission: submission,
+        jlptLevel: 'N4',
+      );
+      final failure = expectLater(pending, throwsStateError);
+      repository.submissionResponse.completeError(StateError('Network failed'));
+      await failure;
+      await expectPreviewGenerations(1);
+
+      repository.submissionResponse = Completer()..complete(null);
+      final result = await service.lookupSubmission(
+        lessonId: 'N4-lesson',
+        submission: submission,
+        jlptLevel: 'N4',
+      );
+      expect(result, isNull);
+      await expectPreviewGenerations(1);
+    });
+
+    test('ignores a completed receipt for the previous account', () async {
+      await expectPreviewGenerations(1);
+      final pending = service.submitSubmission(
+        lessonId: 'N4-lesson',
+        submission: submission,
+        jlptLevel: 'N4',
+      );
+      account = 'new-account';
+      container.invalidate(currentAccountIdProvider);
+      await expectPreviewGenerations(2);
+      repository.submissionResponse.complete(_receiptFor(submission));
+      await pending;
+      await expectPreviewGenerations(2);
+    });
+  });
 }
+
+LessonSubmissionReceiptModel _receiptFor(LessonSubmissionDraft submission) =>
+    LessonSubmissionReceiptModel(
+      submissionId: submission.submissionId,
+      processedAt: DateTime.utc(2026, 12, 10),
+      result: const LessonSubmitResultModel(
+        scoreCorrect: 1,
+        scoreTotal: 1,
+        results: [],
+        status: 'COMPLETED',
+      ),
+    );
 
 String _status(ChapterListModel chapters) =>
     chapters.chapters.single.lessons.single.status;
 
 class _FakeStudyRepository extends Fake implements StudyRepository {
   final fetchCalls = <String, int>{};
+  final previewCalls = <({String category, String jlptLevel}), int>{};
+  Completer<LessonSubmissionReceiptModel?> submissionResponse = Completer();
   String? startedLessonId;
   Object? startError;
+
+  @override
+  Future<LessonSubmissionReceiptModel> submitLessonIdempotent(
+      String lessonId, LessonSubmissionDraft submission) async {
+    return (await submissionResponse.future)!;
+  }
+
+  @override
+  Future<LessonSubmissionReceiptModel?> fetchLessonSubmission(
+      String lessonId, String submissionId, String expectedUserId) {
+    return submissionResponse.future;
+  }
+
+  @override
+  Future<SmartPreviewModel> fetchSmartPreview(
+      {String category = 'VOCABULARY', String jlptLevel = 'N5'}) async {
+    final calls = previewCalls.update(
+      (category: category, jlptLevel: jlptLevel),
+      (previous) => previous + 1,
+      ifAbsent: () => 1,
+    );
+    return SmartPreviewModel(
+      poolSize: PoolSize(newReady: 0, reviewDue: calls, retryDue: 0),
+      sessionDistribution: SessionDistribution(
+          newCount: 0, review: calls, retry: 0, total: calls),
+      dailyGoal: 10,
+      todayCompleted: 0,
+      overallProgress:
+          OverallProgress(total: 10, studied: 0, mastered: 0, percentage: 0),
+    );
+  }
 
   @override
   Future<ChapterListModel> fetchChapters(String jlptLevel) async {

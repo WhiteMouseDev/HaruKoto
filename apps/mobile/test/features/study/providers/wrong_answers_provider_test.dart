@@ -76,6 +76,61 @@ void main() {
       expect(repository.fetchCalls, 3);
     });
 
+    test('refresh falls back without publishing an invalid filtered page',
+        () async {
+      final repository = _FakeStudyRepository();
+      final container = _buildContainer(repository);
+      final sub = container.listen(wrongAnswersProvider, (_, __) {});
+      addTearDown(sub.close);
+      addTearDown(container.dispose);
+      final notifier = container.read(wrongAnswersProvider.notifier);
+      await notifier.refresh();
+      await notifier.changeSort('recent');
+      await notifier.changeStatus(WrongAnswerStatus.learning);
+      await notifier.nextPage();
+      expect(sub.read().page, 2);
+
+      repository.availablePages = 1;
+      final fallback = repository.fallbackReadGate = Completer<void>();
+      final refresh = notifier.refresh();
+      await Future<void>.value();
+      expect(repository.readPages.reversed.take(2), [1, 2]);
+      expect(sub.read().page, 2);
+      expect(sub.read().loading, isTrue);
+      expect(sub.read().entries, repository.entries);
+      expect(sub.read().hasResult, isTrue);
+      fallback.complete();
+      await refresh;
+
+      expect(repository.lastSort, 'recent');
+      expect(repository.lastStatus, WrongAnswerStatus.learning);
+      expect(sub.read().page, 1);
+      expect(sub.read().totalPages, 1);
+      expect(sub.read().entries, repository.entries);
+      expect(sub.read().loading, isFalse);
+    });
+
+    test('truly empty refresh resets a stale page without another read',
+        () async {
+      final repository = _FakeStudyRepository();
+      final container = _buildContainer(repository);
+      final sub = container.listen(wrongAnswersProvider, (_, __) {});
+      addTearDown(sub.close);
+      addTearDown(container.dispose);
+      final notifier = container.read(wrongAnswersProvider.notifier);
+      await notifier.refresh();
+      await notifier.nextPage();
+      expect(sub.read().page, 2);
+
+      repository.availablePages = 0;
+      await notifier.refresh();
+      expect(repository.readPages, [1, 2, 2]);
+      expect(sub.read().page, 1);
+      expect(sub.read().entries, isEmpty);
+      expect(sub.read().total, 0);
+      expect(sub.read().hasResult, isTrue);
+    });
+
     testWidgets('search debounces and invalidates older reads immediately',
         (tester) async {
       final repository = _FakeStudyRepository();
@@ -271,6 +326,9 @@ class _FakeStudyRepository extends Fake implements StudyRepository {
   );
 
   int fetchCalls = 0;
+  final readPages = <int>[];
+  int? availablePages;
+  Completer<void>? fallbackReadGate;
   int addWordCalls = 0;
   int? lastPage;
   String? lastSort;
@@ -297,6 +355,7 @@ class _FakeStudyRepository extends Fake implements StudyRepository {
     int limit = 20,
   }) async {
     fetchCalls++;
+    readPages.add(page);
     lastPage = page;
     lastSort = sort;
     lastSearch = search;
@@ -304,12 +363,16 @@ class _FakeStudyRepository extends Fake implements StudyRepository {
     final gate = nextReadGate;
     nextReadGate = null;
     if (gate != null) await gate.future;
+    if (page == 1) await fallbackReadGate?.future;
+    final pages = availablePages ?? 3;
     return (
-      entries: entries,
-      total: search.trim().isNotEmpty || status != WrongAnswerStatus.all
-          ? 1
-          : summary.totalWrong,
-      totalPages: 3,
+      entries: page > pages ? const <WrongEntryModel>[] : entries,
+      total: pages == 0
+          ? 0
+          : search.trim().isNotEmpty || status != WrongAnswerStatus.all
+              ? 1
+              : summary.totalWrong,
+      totalPages: pages,
       summary: summary,
       supportsSearchAndStatus: supportsSearchAndStatus,
     );

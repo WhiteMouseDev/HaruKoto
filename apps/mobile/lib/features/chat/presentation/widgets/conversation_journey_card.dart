@@ -52,6 +52,7 @@ class ConversationJourneyCard extends StatelessWidget {
     required this.onPrepare,
     required this.onViewThemes,
     required this.onViewAll,
+    this.onRetryRefresh,
   });
 
   final ConversationJourneyEpisode episode;
@@ -62,6 +63,7 @@ class ConversationJourneyCard extends StatelessWidget {
   final VoidCallback onPrepare;
   final VoidCallback onViewThemes;
   final VoidCallback onViewAll;
+  final VoidCallback? onRetryRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -265,10 +267,33 @@ class ConversationJourneyCard extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 34),
+        ConversationJourneyRefreshStatus(onRetry: onRetryRefresh),
       ],
     );
   }
+}
+
+/// Reserves the same footer for loading, ready and a failed background refresh.
+class ConversationJourneyRefreshStatus extends StatelessWidget {
+  const ConversationJourneyRefreshStatus({super.key, this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Visibility(
+        visible: onRetry != null,
+        maintainSize: true,
+        maintainState: true,
+        maintainAnimation: true,
+        child: TextButton(
+          key: const ValueKey('conversation-journey-refresh-retry'),
+          onPressed: onRetry,
+          child: const Text(
+            '최신 추천 확인 실패 · 다시 시도',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
 }
 
 class ConversationThemeMenuButton extends StatelessWidget {

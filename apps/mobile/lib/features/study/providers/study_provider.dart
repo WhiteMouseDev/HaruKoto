@@ -90,6 +90,7 @@ final stagesProvider = FutureProvider.autoDispose
 final reviewSummaryProvider = FutureProvider.autoDispose
     .family<ReviewSummaryModel, String>((ref, jlptLevel) async {
   final owner = ref.watch(currentAccountIdProvider);
+  final studyDate = ref.watch(studyDateProvider);
   if (owner == null || ref.read(currentAccountReaderProvider)() != owner) {
     throw StateError('Review summary account is no longer current');
   }
@@ -98,8 +99,11 @@ final reviewSummaryProvider = FutureProvider.autoDispose
   if (!ref.mounted || ref.read(currentAccountReaderProvider)() != owner) {
     throw StateError('Review summary account changed while loading');
   }
+  if (ref.read(studyDateProvider) != studyDate) {
+    throw StateError('Review summary study date changed while loading');
+  }
   return summary;
-});
+}, retry: (_, __) => null);
 
 // ── Lesson Providers ──
 

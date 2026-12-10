@@ -141,6 +141,77 @@ void main() {
     expect(_row('first'), findsNothing);
     expect(find.text(_errorMessage), findsOneWidget);
   });
+
+  testWidgets('opening a cached inbox refreshes and can retry with rows intact',
+      (tester) async {
+    final repository = _DeferredNotificationRepository();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        currentAccountIdProvider.overrideWithValue('account-a'),
+        currentAccountReaderProvider.overrideWithValue(() => 'account-a'),
+        notificationRepositoryProvider.overrideWithValue(repository),
+      ],
+      child: MaterialApp(
+        home: Consumer(builder: (context, ref, _) {
+          ref.watch(notificationsProvider);
+          return Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const NotificationPage()),
+              ),
+              child: const Text('Open inbox'),
+            ),
+          );
+        }),
+      ),
+    ));
+    repository.requests.single.complete(_messages());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open inbox'));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(2));
+    expect(_row('first'), findsOneWidget);
+    final firstPosition = tester.getRect(_row('first'));
+    repository.requests.last.completeError(DioException(
+      requestOptions: RequestOptions(path: '/notifications/'),
+      type: DioExceptionType.connectionError,
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_row('first')), firstPosition);
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(3));
+    repository.requests.last.complete(_messages());
+    await tester.pumpAndSettle();
+    expect(find.text('알림을 업데이트하지 못했어요'), findsNothing);
+  });
+
+  testWidgets('a pull response cannot undo a confirmed mark read',
+      (tester) async {
+    final repository = _DeferredNotificationRepository();
+    await _pumpNotifications(tester, repository);
+    repository.requests.single.complete(_messages());
+    await tester.pumpAndSettle();
+
+    final refresh =
+        tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    final pulling = refresh.onRefresh();
+    await tester.pump();
+    expect(repository.requests, hasLength(2));
+    await tester.tap(_row('first'));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(3));
+
+    repository.requests[2].complete(_messages(firstRead: true));
+    await tester.pumpAndSettle();
+    repository.requests[1].complete(_messages());
+    await pulling;
+    await tester.pumpAndSettle();
+    await tester.tap(_row('first'));
+    await tester.pumpAndSettle();
+    expect(repository.markedIds, ['first']);
+    expect(repository.requests, hasLength(3));
+  });
 }
 
 Finder _placeholder(int index) =>

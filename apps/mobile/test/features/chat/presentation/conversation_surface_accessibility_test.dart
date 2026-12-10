@@ -127,6 +127,8 @@ void main() {
       ScenarioModel? selected;
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('learner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'learner'),
           scenariosProvider('TRAVEL').overrideWith((ref) async => [_hotel]),
         ],
         child: _app(

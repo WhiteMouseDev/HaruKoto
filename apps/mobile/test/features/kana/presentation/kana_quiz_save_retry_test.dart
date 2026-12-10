@@ -30,6 +30,65 @@ const _failure = ApiException(
     message: 'do not display raw backend failure', statusCode: 503);
 
 void main() {
+  testWidgets('stage keeps its visible card during a transient read failure',
+      (tester) async {
+    final repository = _Repository();
+    final container =
+        await _pump(tester, repository, stage: true, enterQuiz: false);
+    final intro = find.byType(StageIntro);
+    final position = tester.getTopLeft(intro);
+    final pending = Completer<List<KanaStageModel>>();
+    repository.stageRead = () => pending.future;
+    container.invalidate(kanaStagesProvider('HIRAGANA'));
+    await _flush(tester);
+    expect(tester.getTopLeft(intro), position);
+
+    pending.completeError(_failure);
+    await tester.pumpAndSettle();
+    final retry = find.byTooltip('학습 자료 갱신 실패. 다시 불러오기');
+    expect(tester.getTopLeft(intro), position);
+    expect(retry, findsOneWidget);
+
+    repository.stageRead = null;
+    final charReads = repository.characterReads;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(intro), position);
+    expect(repository.stageReads, 3);
+    expect(repository.characterReads, charReads);
+    expect(retry, findsNothing);
+
+    repository.stageRead = () async =>
+        throw const ApiException(message: 'permission denied', statusCode: 403);
+    container.invalidate(kanaStagesProvider('HIRAGANA'));
+    await tester.pumpAndSettle();
+    expect(intro, findsNothing);
+    expect(find.text('학습 자료를 불러오지 못했어요.'), findsOneWidget);
+
+    repository.stageRead = () async => [];
+    container.invalidate(kanaStagesProvider('HIRAGANA'));
+    await tester.pumpAndSettle();
+    expect(intro, findsNothing);
+    expect(find.text('존재하지 않는 단계입니다.'), findsOneWidget);
+    expect(find.text('다시 시도'), findsNothing);
+  });
+
+  testWidgets('stage distinguishes first read failure from an absent stage',
+      (tester) async {
+    final repository = _Repository()..stageRead = () async => throw _failure;
+    await _pump(tester, repository, stage: true, enterQuiz: false);
+    final retry = find.text('다시 시도');
+    expect(find.text('학습 자료를 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('존재하지 않는 단계입니다.'), findsNothing);
+    expect(repository.stageReads, 1);
+    repository.stageRead = null;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(repository.stageReads, 2);
+    expect(repository.characterReads, 1);
+    expect(find.byType(StageIntro), findsOneWidget);
+  });
+
   for (final stage in [true, false]) {
     final title = stage ? 'stage' : 'standalone';
     testWidgets(
@@ -682,6 +741,9 @@ CompleteQuizResponse _result({int accuracy = 100, int xp = 20}) =>
     );
 
 class _Repository extends Fake implements KanaRepository {
+  int stageReads = 0;
+  int characterReads = 0;
+  Future<List<KanaStageModel>> Function()? stageRead;
   int starts = 0;
   int startFailures = 0;
   int answerFailures = 0;
@@ -773,33 +835,41 @@ class _Repository extends Fake implements KanaRepository {
   }
 
   @override
-  Future<List<KanaStageModel>> fetchStages(String type) async => const [
-        KanaStageModel(
-            id: 'stage-1',
-            kanaType: 'HIRAGANA',
-            stageNumber: 1,
-            title: '첫 단계',
-            description: '첫 문자',
-            characters: ['あ'],
-            isUnlocked: true,
-            isCompleted: false),
-      ];
+  Future<List<KanaStageModel>> fetchStages(String type) async {
+    stageReads++;
+    final read = stageRead;
+    if (read != null) return read();
+    return const [
+      KanaStageModel(
+          id: 'stage-1',
+          kanaType: 'HIRAGANA',
+          stageNumber: 1,
+          title: '첫 단계',
+          description: '첫 문자',
+          characters: ['あ'],
+          isUnlocked: true,
+          isCompleted: false),
+    ];
+  }
+
   @override
   Future<List<KanaCharacterModel>> fetchCharacters(String type,
-          {String? category}) async =>
-      const [
-        KanaCharacterModel(
-            id: '33333333-3333-4333-8333-333333333333',
-            kanaType: 'HIRAGANA',
-            character: 'あ',
-            romaji: 'a',
-            pronunciation: '아',
-            row: 'a',
-            column: 'a',
-            strokeCount: 3,
-            category: 'basic',
-            order: 1),
-      ];
+      {String? category}) async {
+    characterReads++;
+    return const [
+      KanaCharacterModel(
+          id: '33333333-3333-4333-8333-333333333333',
+          kanaType: 'HIRAGANA',
+          character: 'あ',
+          romaji: 'a',
+          pronunciation: '아',
+          row: 'a',
+          column: 'a',
+          strokeCount: 3,
+          category: 'basic',
+          order: 1),
+    ];
+  }
 }
 
 Future<void> _flush(WidgetTester tester) async {

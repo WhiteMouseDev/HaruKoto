@@ -167,6 +167,35 @@ void main() {
     container.dispose();
   });
 
+  testWidgets('annual heatmap keeps horizontal position while records refresh',
+      (tester) async {
+    _usePhoneWidth(tester);
+    final reload = Completer<List<StatsHistoryRecord>>();
+    var calls = 0;
+    final container = await _pump(
+      tester,
+      history: (year) => ++calls == 1 ? Future.value([]) : reload.future,
+    );
+    final grid = find.byKey(const PageStorageKey('heatmap-grid-2026'));
+    await tester.ensureVisible(grid);
+    await tester.drag(grid, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    final scrollable =
+        find.descendant(of: grid, matching: find.byType(Scrollable));
+    double offset() =>
+        tester.state<ScrollableState>(scrollable).position.pixels;
+    final beforeRefresh = offset();
+    expect(beforeRefresh, greaterThan(0));
+    container.invalidate(statsHistoryProvider(2026));
+    await tester.pump();
+    expect(grid, findsNothing);
+    reload.complete([]);
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(beforeRefresh, 0.1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
   testWidgets('period summary uses the KST day and counts all three quiz types',
       (tester) async {
     final container = await _pump(

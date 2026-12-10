@@ -6,6 +6,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../shared/widgets/app_error_retry.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../domain/kana_card_progress.dart';
 import '../providers/kana_card_progress_provider.dart';
 import '../data/models/kana_character_model.dart';
@@ -38,6 +40,12 @@ class KanaStagePage extends ConsumerStatefulWidget {
 class _KanaStagePageState extends ConsumerState<KanaStagePage> {
   _Phase _phase = _Phase.intro;
   late final String? _owner;
+  ({
+    String type,
+    int number,
+    KanaStageModel stage,
+    List<KanaCharacterModel> characters,
+  })? _verifiedStage;
   bool _startingQuiz = false;
   String? _startError;
   bool _savingAnswer = false;
@@ -87,102 +95,81 @@ class _KanaStagePageState extends ConsumerState<KanaStagePage> {
   Widget build(BuildContext context) {
     ref.watch(currentAccountIdProvider);
     if (!_isCurrent) {
-      return Scaffold(
-          body: SafeArea(
-              child: Center(
-                  child: Text(
-        const ApiException(message: '학습 계정이 변경되었어요. 학습 화면에서 다시 시작해 주세요.')
-            .userMessage,
-        textAlign: TextAlign.center,
-      ))));
+      _verifiedStage = null;
+      _activeCardContent = null;
+      return _stageStatus(const Center(
+        child: Text('학습 계정이 변경되었어요. 학습 화면에서 다시 시작해 주세요.',
+            textAlign: TextAlign.center),
+      ));
     }
     final stagesAsync = ref.watch(kanaStagesProvider(kanaType));
     final charsAsync = ref.watch(kanaCharactersProvider(kanaType));
     final theme = Theme.of(context);
 
-    // Multi-provider composition: manual AsyncValue handling is used instead
-    // of .when() because loading state combines two independent providers.
-    final isLoading = stagesAsync.isLoading || charsAsync.isLoading;
-    if (isLoading) {
-      return Scaffold(
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSizes.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 180,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-                  ),
-                ),
-                const SizedBox(height: AppSizes.md),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(AppSizes.cardRadius),
+    final loading = stagesAsync.isLoading || charsAsync.isLoading;
+    final failed = stagesAsync.hasError || charsAsync.hasError;
+    final hardFailure = [stagesAsync.error, charsAsync.error]
+        .whereType<Object>()
+        .any((error) => !isTemporaryReadFailure(error));
+    if (_verifiedStage?.type != kanaType ||
+        _verifiedStage?.number != widget.stageNumber ||
+        hardFailure) {
+      _verifiedStage = null;
+    }
+
+    if (!loading && !failed) {
+      final stage = stagesAsync.requireValue
+          .where((item) => item.stageNumber == widget.stageNumber)
+          .firstOrNull;
+      if (stage == null) {
+        _verifiedStage = null;
+        _activeCardContent = null;
+        return _stageStatus(const Center(child: Text('존재하지 않는 단계입니다.')));
+      }
+      final stageChars = charsAsync.requireValue
+          .where((character) => stage.characters.contains(character.character))
+          .toList();
+      if (stageChars.isEmpty) {
+        _verifiedStage = null;
+        _activeCardContent = null;
+        return _stageStatus(const Center(child: Text('이 단계에 표시할 문자가 없어요.')));
+      }
+      _verifiedStage = (
+        type: kanaType,
+        number: widget.stageNumber,
+        stage: stage,
+        characters: stageChars,
+      );
+    }
+
+    final data = _verifiedStage;
+    if (data == null) {
+      _activeCardContent = null;
+      return _stageStatus(failed && !loading
+          ? AppErrorRetry(
+              message: '학습 자료를 불러오지 못했어요.',
+              onRetry: _retryStageReads,
+            )
+          : Semantics(
+              label: '학습 자료를 불러오는 중',
+              child: const Padding(
+                padding: EdgeInsets.all(AppSizes.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AppSkeletonBlock(width: 180, height: 28),
                     ),
-                  ),
+                    SizedBox(height: AppSizes.md),
+                    Expanded(child: AppSkeletonBlock()),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ),
-      );
+              ),
+            ));
     }
-
-    final stages = stagesAsync.value ?? [];
-    final allChars = charsAsync.value ?? [];
-    final stage =
-        stages.where((s) => s.stageNumber == widget.stageNumber).firstOrNull;
-
-    if (stage == null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('존재하지 않는 단계입니다.', style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: () => context.pop(),
-                  child: const Text('돌아가기'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final stageChars =
-        allChars.where((c) => stage.characters.contains(c.character)).toList();
-
-    if (stageChars.isEmpty) {
-      return Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('이 단계의 문자를 불러올 수 없습니다.', style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: () => context.pop(),
-                  child: const Text('돌아가기'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
+    final stage = data.stage;
+    final stageChars = data.characters;
     final content = KanaCardContent.fromStage(_owner!, stage, stageChars);
     _activeCardContent = content;
     final cards = ref.watch(kanaCardProgressProvider(content));
@@ -226,10 +213,21 @@ class _KanaStagePageState extends ConsumerState<KanaStagePage> {
                     ),
                   ),
                   SizedBox(
-                    width: 16,
-                    child: pendingLabel == null
-                        ? null
-                        : KanaSaveIndicator(label: pendingLabel),
+                    width: 48,
+                    child: pendingLabel != null
+                        ? Center(
+                            heightFactor: 1,
+                            child: KanaSaveIndicator(label: pendingLabel),
+                          )
+                        : failed && !loading
+                            ? IconButton(
+                                tooltip: '학습 자료 갱신 실패. 다시 불러오기',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _retryStageReads,
+                                icon:
+                                    const Icon(LucideIcons.rotateCw, size: 18),
+                              )
+                            : null,
                   ),
                 ],
               ),
@@ -243,6 +241,19 @@ class _KanaStagePageState extends ConsumerState<KanaStagePage> {
         ),
       ),
     );
+  }
+
+  Widget _stageStatus(Widget body) => Scaffold(
+        appBar: AppBar(title: Text('Stage ${widget.stageNumber}')),
+        body: SafeArea(child: body),
+      );
+
+  void _retryStageReads() {
+    if (!_isCurrent) return;
+    final stages = kanaStagesProvider(kanaType);
+    final characters = kanaCharactersProvider(kanaType);
+    if (ref.read(stages).hasError) ref.invalidate(stages);
+    if (ref.read(characters).hasError) ref.invalidate(characters);
   }
 
   Widget _buildPhaseContent(

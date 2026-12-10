@@ -464,8 +464,9 @@ class _DailyCount extends StatelessWidget {
     final answeredCount = progress.answeredCount;
     if (progress.fraction == null || answeredCount == null) {
       return Text(
-        progress.countLabel,
+        '확인 필요',
         key: key,
+        semanticsLabel: progress.countLabel,
         textAlign: TextAlign.end,
         style: _studyText(15, color: color, height: 1.5),
       );

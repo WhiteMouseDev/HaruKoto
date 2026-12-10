@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../../../core/auth/current_account_provider.dart';
+import '../../../core/auth/current_session_scope_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/providers/study_clock_provider.dart';
 import '../../../core/theme/text_theme.dart';
@@ -21,7 +23,13 @@ class AchievementsPage extends ConsumerWidget {
     final background = light ? Colors.white : theme.colorScheme.surface;
     final foreground =
         light ? AppColors.redesignForeground : theme.colorScheme.onSurface;
-    final achievements = ref.watch(achievementsProvider);
+    final owner = ref.watch(currentAccountIdProvider);
+    final session = ref.watch(currentSessionScopeProvider);
+    final achievements = owner != null &&
+            session.key?.owner == owner &&
+            session.readCurrent() == session.key
+        ? ref.watch(achievementsProvider)
+        : const AsyncLoading<List<AchievementItem>>();
 
     return Scaffold(
       backgroundColor: background,
@@ -63,7 +71,7 @@ class AchievementsPage extends ConsumerWidget {
           ),
           data: (items) => items.isEmpty
               ? const Center(child: Text('아직 표시할 도전과제가 없어요.'))
-              : _AchievementsContent(items: items),
+              : _AchievementsContent(key: ValueKey(session.key), items: items),
         ),
       ),
     );
@@ -71,7 +79,7 @@ class AchievementsPage extends ConsumerWidget {
 }
 
 class _AchievementsContent extends StatelessWidget {
-  const _AchievementsContent({this.items});
+  const _AchievementsContent({super.key, this.items});
 
   final List<AchievementItem>? items;
 

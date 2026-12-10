@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers/study_clock_provider.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/theme/haru_typography.dart';
@@ -83,6 +84,17 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       ref.read(currentAccountIdProvider) == owner &&
       ref.read(currentAccountReaderProvider)() == owner;
 
+  void _retryToday(String? owner, DateTime date) {
+    if (!mounted ||
+        !_isCurrent(owner) ||
+        ref.read(studyDateProvider) != date ||
+        studyDateInKorea(ref.read(studyClockProvider)()) != date ||
+        ref.read(dashboardProvider).isLoading) {
+      return;
+    }
+    ref.invalidate(dashboardProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -92,9 +104,11 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     final accountCurrent = owner != null && _isCurrent(owner);
     final dashboard = accountCurrent ? ref.watch(dashboardProvider) : null;
     if (accountCurrent) ref.watch(savedQuizListProvider);
+    final temporaryError = isTemporaryReadFailure(dashboard?.error);
     if (!accountCurrent ||
         _todaySnapshot?.owner != owner ||
-        _todaySnapshot?.date != date) {
+        _todaySnapshot?.date != date ||
+        (dashboard?.hasError == true && !temporaryError)) {
       _todaySnapshot = null;
     }
     final today = dashboard == null || dashboard.isLoading || dashboard.hasError
@@ -104,6 +118,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       _todaySnapshot = (owner: owner, date: date, today: today);
     }
     final loading = dashboard?.isLoading == true;
+    final refreshFailed = !loading && temporaryError;
 
     return Scaffold(
       body: SafeArea(
@@ -157,13 +172,15 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                           ),
                           const SizedBox(height: 40),
                           _TodayRecord(
-                            today: loading ? _todaySnapshot?.today : today,
+                            today: loading || refreshFailed
+                                ? _todaySnapshot?.today
+                                : today,
                             loading: loading,
+                            refreshFailed: refreshFailed,
                             onRetry: accountCurrent
-                                ? () => ref.invalidate(dashboardProvider)
+                                ? () => _retryToday(owner, date)
                                 : null,
                           ),
-                          const SizedBox(height: 40),
                           Semantics(
                             header: true,
                             child: Text(
@@ -397,11 +414,13 @@ class _TodayRecord extends StatelessWidget {
   const _TodayRecord({
     required this.today,
     required this.loading,
+    required this.refreshFailed,
     required this.onRetry,
   });
 
   final TodayStats? today;
   final bool loading;
+  final bool refreshFailed;
   final VoidCallback? onRetry;
 
   @override
@@ -481,6 +500,28 @@ class _TodayRecord extends StatelessWidget {
                   ),
           ),
         ),
+        if (refreshFailed && counts != null && onRetry != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Semantics(
+              liveRegion: true,
+              child: TextButton.icon(
+                key: const ValueKey('practice-today-retry'),
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.standard,
+                ),
+                icon: const Icon(Icons.error_outline, size: 18),
+                label:
+                    const Text('다시 확인', semanticsLabel: '오늘의 기록 갱신 실패. 다시 확인'),
+              ),
+            ),
+          )
+        else
+          const SizedBox(height: 40),
       ],
     );
   }

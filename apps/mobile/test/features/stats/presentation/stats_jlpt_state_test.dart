@@ -85,6 +85,8 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues({'user_jlpt_level': 'N4'});
     final preferences = await SharedPreferences.getInstance();
+    var jlptRequests = 0;
+    var historyRequests = 0;
     final container = ProviderContainer(retry: (_, __) => null, overrides: [
       currentAccountIdProvider.overrideWithValue('test-account'),
       currentAccountReaderProvider.overrideWithValue(() => 'test-account'),
@@ -94,12 +96,18 @@ void main() {
       studyClockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 23)),
       dashboardProvider
           .overrideWith((ref) async => DashboardModel.fromJson({})),
-      statsHistoryProvider.overrideWith((ref, year) async => []),
+      statsHistoryProvider.overrideWith((ref, year) async {
+        historyRequests++;
+        return [];
+      }),
       heatmapProvider
           .overrideWith((ref, year) async => const HeatmapResponse(data: [])),
       timeChartProvider
           .overrideWith((ref, days) async => const TimeChartResponse(data: [])),
-      jlptProgressProvider.overrideWith((ref) async => _sampleProgress),
+      jlptProgressProvider.overrideWith((ref) async {
+        jlptRequests++;
+        return _sampleProgress;
+      }),
     ]);
     final router = container.read(routerProvider);
     router.go('/stats');
@@ -153,6 +161,8 @@ void main() {
       await tester.tap(find.text('JLPT진도'));
       await tester.pumpAndSettle();
       expect(find.text('N4 난이도', findRichText: true), findsOneWidget);
+      expect(jlptRequests, 1);
+      expect(historyRequests, 1);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
 import 'package:harukoto_mobile/core/constants/colors.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/device_settings_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
@@ -16,9 +17,11 @@ import 'package:harukoto_mobile/features/practice/presentation/practice_page.dar
 import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_result_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_session_model.dart';
+import 'package:harukoto_mobile/features/study/data/models/review_summary_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/saved_quiz_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/quiz_page.dart';
+import 'package:harukoto_mobile/features/study/presentation/quiz_result_page.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/free_quiz_sheet.dart';
 import 'package:harukoto_mobile/features/study/providers/quiz_session_service.dart';
 import 'package:harukoto_mobile/features/study/providers/saved_quiz_provider.dart';
@@ -390,6 +393,85 @@ void main() {
       expect(find.bySemanticsLabel('오답 2개'), findsOneWidget);
     });
 
+    for (final (width, scale) in [(375.0, 1.0), (320.0, 2.0)]) {
+      testWidgets('temporary metrics failure keeps history at $width/$scale',
+          (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var fetched = Future.value(_dashboard(total: 10, correct: 8));
+        var reads = 0;
+        await _pumpPracticePage(tester, textScale: scale, loadDashboard: () {
+          reads++;
+          return fetched;
+        });
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(PracticePage)),
+        );
+        final history = find.text('퀴즈 기록');
+        final initial = tester.getTopLeft(history);
+        final failure = Completer<DashboardModel>();
+        fetched = failure.future;
+        container.invalidate(dashboardProvider);
+        await tester.pump();
+        expect(tester.getTopLeft(history), initial);
+
+        failure.completeError(
+            const ApiException(message: 'Unavailable', statusCode: 503));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('푼 문제 10개'), findsOneWidget);
+        expect(find.bySemanticsLabel('정답 8개'), findsOneWidget);
+        expect(find.bySemanticsLabel('오답 2개'), findsOneWidget);
+        expect(find.text('오늘의 기록을 확인하지 못했어요'), findsNothing);
+        expect(tester.getTopLeft(history), initial);
+
+        final retry = Completer<DashboardModel>();
+        fetched = retry.future;
+        final retryButton = find.byKey(const ValueKey('practice-today-retry'));
+        final retryAction = tester.widget<TextButton>(retryButton).onPressed!;
+        retryAction();
+        retryAction();
+        await tester.pump();
+        expect(reads, 3);
+        expect(find.bySemanticsLabel('푼 문제 10개'), findsOneWidget);
+        expect(tester.getTopLeft(history), initial);
+        retry.complete(_dashboard(total: 12, correct: 10));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('푼 문제 12개'), findsOneWidget);
+        expect(retryButton, findsNothing);
+        expect(tester.getTopLeft(history), initial);
+      });
+    }
+
+    testWidgets('hard error drops previous metrics even on a later timeout',
+        (tester) async {
+      var fetched = Future.value(_dashboard(total: 14, correct: 8));
+      await _pumpPracticePage(tester, loadDashboard: () => fetched);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticePage)),
+      );
+      expect(find.bySemanticsLabel('푼 문제 14개'), findsOneWidget);
+
+      final forbidden = Completer<DashboardModel>();
+      fetched = forbidden.future;
+      container.invalidate(dashboardProvider);
+      await tester.pump();
+      forbidden.completeError(
+          const ApiException(message: 'Forbidden', statusCode: 403));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('푼 문제 14개'), findsNothing);
+      expect(find.text('오늘의 기록을 확인하지 못했어요'), findsOneWidget);
+
+      final retry = Completer<DashboardModel>();
+      fetched = retry.future;
+      await tester.tap(find.byKey(const ValueKey('practice-today-retry')));
+      await tester.pump();
+      retry.completeError(
+          const ApiException(message: 'Unavailable', statusCode: 503));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('푼 문제 14개'), findsNothing);
+      expect(find.text('오늘의 기록을 확인하지 못했어요'), findsOneWidget);
+    });
+
     testWidgets('a completed quiz refreshes today records in place',
         (tester) async {
       var completed = false;
@@ -410,6 +492,77 @@ void main() {
       expect(find.bySemanticsLabel('푼 문제 10개'), findsOneWidget);
       expect(find.bySemanticsLabel('정답 7개'), findsOneWidget);
       expect(find.bySemanticsLabel('오답 3개'), findsOneWidget);
+    });
+
+    testWidgets(
+        'saved quiz reads refresh at completion and stay fresh on close',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var dashboardReads = 0;
+      var completed = false;
+      final repository = _QuizStartSpy(
+        questions: _vocabularyQuestions,
+        resumeMode: 'normal',
+        onComplete: () => completed = true,
+      );
+      await _pumpPracticePage(
+        tester,
+        repository: repository,
+        loadDashboard: () async {
+          dashboardReads++;
+          return completed ? _dashboard(total: 2, correct: 2) : _dashboard();
+        },
+        incomplete: const IncompleteSessionModel(
+          id: 'test-session',
+          quizType: 'VOCABULARY',
+          jlptLevel: 'N5',
+          totalQuestions: 2,
+          answeredCount: 1,
+          correctCount: 1,
+          startedAt: '2026-05-11T00:00:00Z',
+          mode: 'normal',
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticePage)),
+      );
+      final dashboard = container.listen(dashboardProvider, (_, __) {});
+      final review = container.listen(reviewSummaryProvider('N5'), (_, __) {});
+      await container
+          .read(deviceSettingsProvider.notifier)
+          .setVocabularyQuizGradingMode(VocabularyQuizGradingMode.immediate);
+      await tester.pumpAndSettle();
+      expect(repository.reviewReads, 1);
+      final resume = find.descendant(
+        of: find.byKey(const ValueKey('saved-quiz-test-session')),
+        matching: find.widgetWithText(FilledButton, '퀴즈 풀기'),
+      );
+      await tester.ensureVisible(resume);
+      await tester.tap(resume);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('보다'));
+      await tester.pumpAndSettle();
+      expect(repository.answers, [('q2', 'o2')]);
+
+      final beforeCompletion = dashboardReads;
+      await tester.tap(find.text('결과 보기'));
+      await tester.pumpAndSettle();
+      final result = find.byType(QuizResultPage);
+      expect(result, findsOneWidget);
+      expect(dashboardReads, beforeCompletion + 1);
+      expect(repository.savedReads, 1);
+      expect(repository.reviewReads, 2);
+
+      Navigator.of(tester.element(result)).pop();
+      await tester.pumpAndSettle();
+      expect(result, findsNothing);
+      expect(find.bySemanticsLabel('푼 문제 2개'), findsOneWidget);
+      expect(dashboardReads, beforeCompletion + 1);
+      expect(repository.savedReads, 1);
+      expect(repository.reviewReads, 2);
+      dashboard.close();
+      review.close();
     });
 
     testWidgets('today records distinguish loading, error and retry',
@@ -588,6 +741,31 @@ class _QuizStartSpy extends Fake implements StudyRepository {
   final String? resumeMode;
   final starts = <(String, String, int, String?)>[];
   final answers = <(String, String)>[];
+  var savedReads = 0;
+  var reviewReads = 0;
+
+  @override
+  Future<SavedQuizPageModel> fetchIncompleteQuizzes({
+    int limit = 20,
+    String? cursor,
+    String? quizType,
+    String? jlptLevel,
+  }) async {
+    savedReads++;
+    return const SavedQuizPageModel(sessions: []);
+  }
+
+  @override
+  Future<ReviewSummaryModel> fetchReviewSummary(String jlptLevel) async {
+    reviewReads++;
+    return const ReviewSummaryModel(
+      wordDue: 0,
+      grammarDue: 0,
+      totalDue: 0,
+      wordNew: 0,
+      grammarNew: 0,
+    );
+  }
 
   @override
   Future<({String sessionId, List<QuizQuestionModel> questions, String? mode})>

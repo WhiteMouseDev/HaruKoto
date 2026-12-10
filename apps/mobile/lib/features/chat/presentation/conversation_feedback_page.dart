@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../../../core/theme/haru_typography.dart';
@@ -11,6 +12,8 @@ import '../../../shared/widgets/app_skeleton.dart';
 import '../data/models/chat_message_model.dart';
 import '../data/models/feedback_model.dart';
 import '../providers/conversation_feedback_provider.dart';
+import '../providers/chat_provider.dart';
+import 'widgets/chat_read_refresh_status.dart';
 import 'widgets/conversation_status_mark.dart';
 import 'widgets/expression_practice_card.dart';
 import 'widgets/feedback_score_card.dart';
@@ -19,7 +22,7 @@ import 'widgets/scenario_call_result.dart';
 
 const Size _feedbackNoDataActionSize = Size(220, 56);
 
-class ConversationFeedbackPage extends ConsumerWidget {
+class ConversationFeedbackPage extends ConsumerStatefulWidget {
   const ConversationFeedbackPage({
     super.key,
     required this.conversationId,
@@ -28,6 +31,7 @@ class ConversationFeedbackPage extends ConsumerWidget {
     this.onRetryVoiceCall,
     this.vocabulary,
     this.isScenarioPractice = false,
+    this.ownerAccountId,
   });
 
   final String conversationId;
@@ -36,17 +40,77 @@ class ConversationFeedbackPage extends ConsumerWidget {
   final VoidCallback? onRetryVoiceCall;
   final List<VocabularyItem>? vocabulary;
   final bool isScenarioPractice;
+  final String? ownerAccountId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ConversationFeedbackPage> createState() =>
+      _ConversationFeedbackPageState();
+}
+
+class _ConversationFeedbackPageState
+    extends ConsumerState<ConversationFeedbackPage> {
+  String? _ownerAccountId;
+  bool _scopeLost = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Supplied snapshots must be stamped before their route builder runs.
+    _ownerAccountId = widget.ownerAccountId ??
+        (widget.initialFeedback == null && widget.initialFeedbackError == null
+            ? ref.read(currentAccountReaderProvider)()
+            : null);
+  }
+
+  bool _isCurrentOwner() =>
+      mounted &&
+      !_scopeLost &&
+      _ownerAccountId != null &&
+      ref.read(currentAccountIdProvider) == _ownerAccountId &&
+      ref.read(currentAccountReaderProvider)() == _ownerAccountId;
+
+  @override
+  Widget build(BuildContext context) {
+    final conversationId = widget.conversationId;
+    final initialFeedback = widget.initialFeedback;
+    final initialFeedbackError = widget.initialFeedbackError;
+    final onRetryVoiceCall = widget.onRetryVoiceCall;
+    final vocabulary = widget.vocabulary;
+    final isScenarioPractice = widget.isScenarioPractice;
+    ref.watch(currentAccountIdProvider);
+    if (!_isCurrentOwner()) {
+      _scopeLost = true;
+      return Scaffold(
+        appBar: AppBar(title: const Text('회화 리포트')),
+        body: const Center(child: Text('계정이 바뀌었어요. 리포트를 다시 열어 주세요.')),
+      );
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final light = theme.brightness == Brightness.light;
     final hasInitialAnalysisResult =
         initialFeedback != null || initialFeedbackError != null;
+    final readKey =
+        (ownerAccountId: _ownerAccountId!, conversationId: conversationId);
+    final read = hasInitialAnalysisResult
+        ? null
+        : ref.watch(conversationFeedbackProvider(readKey));
+    final snapshot = read == null
+        ? null
+        : visibleAccountChatSnapshot(
+            read, _ownerAccountId, ref.read(currentAccountReaderProvider)());
     final feedbackAsync = hasInitialAnalysisResult
         ? AsyncValue.data(initialFeedback)
-        : ref.watch(conversationFeedbackProvider(conversationId));
+        : snapshot != null
+            ? AsyncValue.data(snapshot.value)
+            : read!.isLoading || !read.hasError
+                ? const AsyncLoading<FeedbackSummary?>()
+                : AsyncError<FeedbackSummary?>(read.error!, read.stackTrace!);
+    void retry() {
+      if (_isCurrentOwner()) {
+        ref.invalidate(conversationFeedbackProvider(readKey));
+      }
+    }
 
     return Scaffold(
       backgroundColor:
@@ -84,21 +148,39 @@ class ConversationFeedbackPage extends ConsumerWidget {
         ),
         error: (error, stackTrace) => AppErrorRetry(
           onRetry: () {
-            ref.invalidate(conversationFeedbackProvider(conversationId));
+            retry();
           },
         ),
         data: (feedback) {
           if (feedback == null) {
             return _FeedbackNoData(
               errorCode: initialFeedbackError,
-              onRetryVoiceCall: onRetryVoiceCall,
+              onRetryVoiceCall: onRetryVoiceCall == null
+                  ? null
+                  : () {
+                      if (_isCurrentOwner()) onRetryVoiceCall();
+                    },
               isScenarioPractice: isScenarioPractice,
+              refreshStatus: hasInitialAnalysisResult
+                  ? null
+                  : ChatReadRefreshStatus(
+                      failed: read!.hasError && !read.isLoading,
+                      label: '최신 리포트 확인 실패 · 다시 시도',
+                      onRetry: retry,
+                    ),
             );
           }
           final content = _FeedbackContent(
             feedback: feedback,
             vocabulary: vocabulary,
             isScenarioPractice: isScenarioPractice,
+            refreshStatus: hasInitialAnalysisResult
+                ? null
+                : ChatReadRefreshStatus(
+                    failed: read!.hasError && !read.isLoading,
+                    label: '최신 리포트 확인 실패 · 다시 시도',
+                    onRetry: retry,
+                  ),
           );
           if (!isScenarioPractice) return content;
 
@@ -128,11 +210,13 @@ class _FeedbackNoData extends StatelessWidget {
     this.errorCode,
     this.onRetryVoiceCall,
     required this.isScenarioPractice,
+    this.refreshStatus,
   });
 
   final String? errorCode;
   final VoidCallback? onRetryVoiceCall;
   final bool isScenarioPractice;
+  final Widget? refreshStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +250,7 @@ class _FeedbackNoData extends StatelessWidget {
         child: ListView(
           padding: scenarioCallResultPadding,
           children: [
+            if (refreshStatus != null) refreshStatus!,
             ScenarioCallResultStatus(
               title: title,
               detail: detail,
@@ -201,6 +286,7 @@ class _FeedbackNoData extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (refreshStatus != null) refreshStatus!,
             const ConversationStatusMark(
               icon: LucideIcons.micOff,
               size: 64,
@@ -278,11 +364,13 @@ class _FeedbackContent extends StatelessWidget {
     required this.feedback,
     this.vocabulary,
     required this.isScenarioPractice,
+    this.refreshStatus,
   });
 
   final FeedbackSummary feedback;
   final List<VocabularyItem>? vocabulary;
   final bool isScenarioPractice;
+  final Widget? refreshStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -307,6 +395,7 @@ class _FeedbackContent extends StatelessWidget {
         AppSizes.lg + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
+        if (refreshStatus != null) refreshStatus!,
         Semantics(
           header: true,
           child: Text(

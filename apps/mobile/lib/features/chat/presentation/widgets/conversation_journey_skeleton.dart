@@ -35,37 +35,40 @@ class ConversationJourneyPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final message = this.message;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 34),
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          if (message == null)
-            Semantics(
-              container: true,
-              liveRegion: true,
-              label: '추천 회화 불러오는 중',
-              child: const ExcludeSemantics(child: _JourneySkeleton()),
-            )
-          else
-            _buildUnavailable(context, message),
-          PositionedDirectional(
-            top: 0,
-            start: 0,
-            end: 0,
-            child: Stack(
-              children: [
-                const _LayoutProbe(child: _JourneyHeaderSkeleton()),
-                PositionedDirectional(
-                  end: 0,
-                  bottom: 0,
-                  child: ConversationThemeMenuButton(onPressed: onViewThemes),
-                ),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          fit: StackFit.passthrough,
+          children: [
+            if (message == null)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: '추천 회화 불러오는 중',
+                child: const ExcludeSemantics(child: _JourneySkeleton()),
+              )
+            else
+              _buildUnavailable(context, message),
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              end: 0,
+              child: Stack(
+                children: [
+                  const _LayoutProbe(child: _JourneyHeaderSkeleton()),
+                  PositionedDirectional(
+                    end: 0,
+                    bottom: 0,
+                    child: ConversationThemeMenuButton(onPressed: onViewThemes),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
+        const ConversationJourneyRefreshStatus()
+      ],
     );
   }
 

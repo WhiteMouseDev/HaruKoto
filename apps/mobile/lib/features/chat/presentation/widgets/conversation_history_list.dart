@@ -30,7 +30,7 @@ class ConversationHistoryList extends ConsumerWidget {
     final theme = Theme.of(context);
     final historyAsync = ref.watch(chatHistoryProvider);
     final isFriendMode = mode == ConversationHistoryMode.friend;
-    final previous = historyAsync.value;
+    final previous = retainedChatRead(historyAsync);
     final owner = previous?.ownerAccountId;
     if (owner != null &&
         (ref.watch(currentAccountIdProvider) != owner ||
@@ -78,6 +78,7 @@ class ConversationHistoryList extends ConsumerWidget {
             _HistoryItem(
               key: ValueKey(item.id),
               item: item,
+              ownerAccountId: owner,
               canOpen: () =>
                   owner == null ||
                   ref.read(currentAccountReaderProvider)() == owner,
@@ -90,26 +91,51 @@ class ConversationHistoryList extends ConsumerWidget {
                 style: theme.textTheme.bodySmall,
               ),
             ),
-          if (previous.hasLoadMoreError)
-            Text(
-              '이전 기록을 불러오지 못했어요.',
+          Visibility(
+            visible: previous.hasLoadMoreError || refreshFailed,
+            maintainSize: true,
+            maintainState: true,
+            maintainAnimation: true,
+            child: Text(
+              previous.hasLoadMoreError
+                  ? '이전 기록을 불러오지 못했어요.'
+                  : '최신 기록을 불러오지 못했어요.',
               style: theme.textTheme.bodySmall,
             ),
-          if (refreshFailed) ...[
-            Text(
-              '최신 기록을 불러오지 못했어요.',
-              style: theme.textTheme.bodySmall,
-            ),
-            TextButton(onPressed: retry, child: const Text('다시 시도')),
-          ] else if (hasOlderRecords)
-            TextButton(
+          ),
+          Visibility(
+            visible: refreshFailed || hasOlderRecords,
+            maintainSize: true,
+            maintainState: true,
+            maintainAnimation: true,
+            child: TextButton(
               onPressed: previous.isLoadingMore || historyAsync.isLoading
                   ? null
-                  : () => ref.read(chatHistoryProvider.notifier).loadMore(),
-              child: Text(
-                previous.isLoadingMore ? '이전 기록 불러오는 중…' : '이전 기록 더 보기',
+                  : refreshFailed
+                      ? retry
+                      : () => ref.read(chatHistoryProvider.notifier).loadMore(),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Visibility(
+                    visible: false,
+                    maintainSize: true,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    child: Text('이전 기록 불러오는 중…', textAlign: TextAlign.center),
+                  ),
+                  Text(
+                    refreshFailed
+                        ? '다시 시도'
+                        : previous.isLoadingMore
+                            ? '이전 기록 불러오는 중…'
+                            : '이전 기록 더 보기',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ),
             ),
+          ),
         ],
       ),
     );
@@ -229,11 +255,13 @@ class _HistoryLoading extends StatelessWidget {
 
 class _HistoryItem extends StatelessWidget {
   final ConversationModel item;
+  final String? ownerAccountId;
   final bool Function() canOpen;
 
   const _HistoryItem({
     super.key,
     required this.item,
+    this.ownerAccountId,
     required this.canOpen,
   });
 
@@ -289,7 +317,8 @@ class _HistoryItem extends StatelessWidget {
             HapticService().selection();
             if (isVoice) {
               Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => VoiceCallRecordPage(conversation: item)));
+                  builder: (_) => VoiceCallRecordPage(
+                      conversation: item, ownerAccountId: ownerAccountId)));
             } else {
               context.go('/chat/${item.id}/feedback');
             }
@@ -330,13 +359,15 @@ class _HistoryItem extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
-                      Row(
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Icon(LucideIcons.clock,
                               size: 12,
                               color:
                                   colorScheme.onSurface.withValues(alpha: 0.5)),
-                          const SizedBox(width: 4),
                           Text(
                             _formatDate(item.createdAt),
                             style: theme.textTheme.labelSmall?.copyWith(
@@ -344,12 +375,14 @@ class _HistoryItem extends StatelessWidget {
                                   colorScheme.onSurface.withValues(alpha: 0.5),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${item.messageCount}턴',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color:
-                                  colorScheme.onSurface.withValues(alpha: 0.5),
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 4),
+                            child: Text(
+                              '${item.messageCount}턴',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurface
+                                    .withValues(alpha: 0.5),
+                              ),
                             ),
                           ),
                         ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../../../../core/auth/current_account_provider.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../data/models/conversation_journey_episode.dart';
@@ -30,7 +31,11 @@ class ScenarioListView extends ConsumerWidget {
     required this.onStartConversation,
   });
 
-  Future<void> _prepare(BuildContext context, ScenarioModel scenario) async {
+  Future<void> _prepare(BuildContext context, WidgetRef ref,
+      ScenarioModel scenario, String? owner) async {
+    if (owner == null || ref.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
     final mode = await showModalBottomSheet<ChatEntryMode>(
       context: context,
       useRootNavigator: true,
@@ -41,7 +46,11 @@ class ScenarioListView extends ConsumerWidget {
         journeyEpisode: tokyoFirstDayEpisodeFor(scenario.id),
       ),
     );
-    if (!context.mounted || mode == null) return;
+    if (!context.mounted ||
+        mode == null ||
+        ref.read(currentAccountReaderProvider)() != owner) {
+      return;
+    }
     if (mode == ChatEntryMode.voice) {
       openVoiceCallPage(context, scenarioId: scenario.id, scenario: scenario);
     } else {
@@ -54,7 +63,19 @@ class ScenarioListView extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final categoryMeta = _getCategoryMeta(category);
-    final scenariosAsync = ref.watch(scenariosProvider(category));
+    final catalogAsync = ref.watch(scenarioCatalogProvider(category));
+    final owner = ref.watch(currentAccountIdProvider);
+    final catalog = visibleScenarioCatalog(
+      catalogAsync,
+      owner,
+      ref.read(currentAccountReaderProvider)(),
+    );
+    final scenariosAsync = catalog != null
+        ? AsyncData(catalog.scenarios)
+        : catalogAsync.isLoading || !catalogAsync.hasError
+            ? const AsyncLoading<List<ScenarioModel>>()
+            : AsyncError<List<ScenarioModel>>(
+                catalogAsync.error!, catalogAsync.stackTrace!);
 
     return Scaffold(
       body: SafeArea(
@@ -151,7 +172,8 @@ class ScenarioListView extends ConsumerWidget {
                             padding: const EdgeInsets.only(bottom: AppSizes.sm),
                             child: ScenarioCard(
                               scenario: scenario,
-                              onSelect: () => _prepare(context, scenario),
+                              onSelect: () =>
+                                  _prepare(context, ref, scenario, owner),
                             ),
                           );
                         },
@@ -161,6 +183,23 @@ class ScenarioListView extends ConsumerWidget {
                 ),
               ],
             ),
+            if (catalog != null &&
+                catalogAsync.hasError &&
+                !catalogAsync.isLoading)
+              Positioned(
+                bottom: AppSizes.md,
+                left: AppSizes.md,
+                right: AppSizes.md,
+                child: Material(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+                  child: TextButton(
+                    onPressed: () =>
+                        ref.invalidate(scenariosProvider(category)),
+                    child: const Text('최신 시나리오 확인 실패 · 다시 시도'),
+                  ),
+                ),
+              ),
             if (starting) const ChatLoadingOverlay(),
           ],
         ),

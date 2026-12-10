@@ -1,8 +1,16 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
+import 'package:harukoto_mobile/features/stats/data/stats_repository.dart';
+import 'package:harukoto_mobile/features/stats/providers/stats_provider.dart';
 import 'package:harukoto_mobile/features/study/data/lesson_checkpoint_store.dart';
+import 'package:harukoto_mobile/features/study/data/lesson_study_activity_repository.dart';
 import 'package:harukoto_mobile/features/study/domain/lesson_study_activity.dart';
+import 'package:harukoto_mobile/features/study/providers/lesson_activity_sync_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures/lesson_activity_fixture.dart';
@@ -89,6 +97,67 @@ void main() {
     expect(repository.receipts[request.activityId]!.studyDate, '2026-11-02');
     expect(cold.refreshes, 1);
     expect(await cold.store.pendingActivities(activityOwner), isEmpty);
+  });
+
+  test('receipt recovery across KST New Year reloads only the recorded month',
+      () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final requestedMonths = <int>[];
+    var recordVisible = false;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final month = options.queryParameters['month'] as int;
+      requestedMonths.add(month);
+      handler.resolve(Response(requestOptions: options, data: {
+        'records': [
+          if (month == 12 && recordVisible)
+            {'date': '2026-12-31', 'hasStudied': true}
+        ]
+      }));
+    }));
+    DateTime clock() => DateTime.utc(2026, 12, 31, 15);
+    final stats = StatsRepository(dio, now: clock);
+    final store = PreferencesLessonCheckpointStore(prefs);
+    final repository = ActivityRepositoryFixture();
+    final container = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWithValue(activityOwner),
+      currentAccountReaderProvider.overrideWithValue(() => activityOwner),
+      studyClockProvider.overrideWithValue(clock),
+      statsRepositoryProvider.overrideWithValue(stats),
+      lessonCheckpointStoreProvider.overrideWithValue(store),
+      lessonStudyActivityRepositoryProvider.overrideWithValue(repository),
+    ]);
+    addTearDown(container.dispose);
+    final year = statsHistoryProvider(2026);
+    final december = statsMonthHistoryProvider((year: 2026, month: 12));
+    container.listen(year, (_, __) {});
+    container.listen(december, (_, __) {});
+    expect(await container.read(year.future), isEmpty);
+    expect(await container.read(december.future), isEmpty);
+    expect(requestedMonths, List.generate(12, (index) => index + 1));
+    requestedMonths.clear();
+
+    final request = activityDraft();
+    await store.writeCheckpointAndActivities(activityOwner, activityLesson,
+        '{"version":1}', request.attemptId, [request]);
+    await store.markActivityAttempted(
+        activityOwner, activityLesson, request.activityId);
+    repository.receipts[request.activityId] = LessonStudyActivityReceipt(
+      activityId: request.activityId,
+      processedAt: DateTime.utc(2026, 12, 31, 14, 59),
+      studyDate: '2026-12-31',
+    );
+    recordVisible = true;
+    await container.read(lessonActivitySyncProvider.notifier).sync();
+    final annualRecords = await container.read(year.future);
+    final monthlyRecords = await container.read(december.future);
+
+    expect(repository.gets, [request.activityId]);
+    expect(repository.posts, isEmpty);
+    expect(requestedMonths, [12]);
+    expect(annualRecords.single.hasStudyActivity, isTrue);
+    expect(monthlyRecords.single.date, '2026-12-31');
+    expect(await store.pendingActivities(activityOwner), isEmpty);
   });
 
   test(

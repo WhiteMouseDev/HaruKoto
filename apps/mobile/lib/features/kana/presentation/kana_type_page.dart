@@ -2,38 +2,102 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../shared/widgets/app_error_retry.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../data/models/kana_stage_model.dart';
 import '../providers/kana_provider.dart';
 import 'widgets/kana_stage_card.dart';
 
-class KanaTypePage extends ConsumerWidget {
+class KanaTypePage extends ConsumerStatefulWidget {
   final String type; // 'hiragana' or 'katakana'
 
   const KanaTypePage({super.key, required this.type});
 
+  @override
+  ConsumerState<KanaTypePage> createState() => _KanaTypePageState();
+}
+
+class _KanaTypePageState extends ConsumerState<KanaTypePage> {
+  ({String owner, String type, List<KanaStageModel> stages})? _snapshot;
+
+  String get type => widget.type;
   String get kanaType => type == 'katakana' ? 'KATAKANA' : 'HIRAGANA';
   String get label => kanaType == 'HIRAGANA' ? '히라가나' : '가타카나';
 
+  bool _isCurrent(String? owner, String sourceType) =>
+      mounted &&
+      owner != null &&
+      kanaType == sourceType &&
+      ref.read(currentAccountIdProvider) == owner &&
+      ref.read(currentAccountReaderProvider)() == owner;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stagesAsync = ref.watch(kanaStagesProvider(kanaType));
+  Widget build(BuildContext context) {
+    final owner = ref.watch(currentAccountIdProvider);
+    final sourceType = kanaType;
+    if (!_isCurrent(owner, sourceType)) {
+      _snapshot = null;
+      return const Scaffold(
+          body: SafeArea(
+              child: Center(child: Text('계정을 확인한 뒤 단계 목록을 다시 열어 주세요.'))));
+    }
+    final provider = kanaStagesProvider(sourceType);
+    final stagesAsync = ref.watch(provider);
+    final temporaryError = isTemporaryReadFailure(stagesAsync.error);
+    if (_snapshot?.owner != owner ||
+        _snapshot?.type != sourceType ||
+        (stagesAsync.hasError && !temporaryError)) {
+      _snapshot = null;
+    }
+    final fresh = stagesAsync.isLoading ? null : stagesAsync.asData?.value;
+    if (owner != null && fresh != null) {
+      _snapshot = (owner: owner, type: sourceType, stages: fresh);
+    }
+    final baseline = _snapshot?.stages;
+    final stagesState = baseline == null ? stagesAsync : AsyncData(baseline);
+    final refreshFailed = temporaryError && !stagesAsync.isLoading;
     final theme = Theme.of(context);
+    void retry() {
+      if (_isCurrent(owner, sourceType) && !ref.read(provider).isLoading) {
+        ref.invalidate(provider);
+      }
+    }
+
+    void openPilot() {
+      if (_isCurrent(owner, sourceType)) {
+        context.push('/study/kana/$type/focus');
+      }
+    }
+
+    VoidCallback? openVerified(String path) =>
+        baseline == null || stagesAsync.hasError
+            ? null
+            : () {
+                if (!_isCurrent(owner, sourceType)) return;
+                final current = ref.read(provider);
+                if (!current.hasError && current.asData?.value == baseline) {
+                  context.push(path);
+                }
+              };
 
     return Scaffold(
       body: SafeArea(
-        child: stagesAsync.when(
+        child: stagesState.when(
           loading: () => _withPilotEntry(
             const AppSkeleton(
               itemCount: 5,
               itemHeights: [28, 24, 96, 96, 96],
             ),
+            openPilot,
           ),
           error: (error, _) => _withPilotEntry(
             AppErrorRetry(
-              onRetry: () => ref.invalidate(kanaStagesProvider(kanaType)),
+              onRetry: retry,
             ),
+            openPilot,
           ),
           data: (stages) {
             final completedCount = stages.where((s) => s.isCompleted).length;
@@ -48,7 +112,13 @@ class KanaTypePage extends ConsumerWidget {
             return RefreshIndicator(
               color: theme.colorScheme.primary,
               onRefresh: () async {
-                ref.invalidate(kanaStagesProvider(kanaType));
+                if (!_isCurrent(owner, sourceType)) return;
+                retry();
+                try {
+                  await ref.read(provider.future);
+                } catch (_) {
+                  // The refresh failure is displayed in the header.
+                }
               },
               child: ListView(
                 padding: const EdgeInsets.symmetric(
@@ -64,12 +134,23 @@ class KanaTypePage extends ConsumerWidget {
                         onPressed: () => context.pop(),
                         visualDensity: VisualDensity.compact,
                       ),
-                      Text(
-                        '$label 학습',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          '$label 학습',
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
+                      if (refreshFailed)
+                        IconButton(
+                          tooltip: '단계 목록 갱신 실패. 다시 불러오기',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(LucideIcons.rotateCw, size: 18),
+                          onPressed: retry,
+                        )
+                      else
+                        const SizedBox(width: 40),
                     ],
                   ),
                   const SizedBox(height: AppSizes.md),
@@ -83,7 +164,8 @@ class KanaTypePage extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSizes.md),
 
-                  _KanaPilotEntry(hiragana: kanaType == 'HIRAGANA'),
+                  _KanaPilotEntry(
+                      hiragana: sourceType == 'HIRAGANA', onTap: openPilot),
                   const SizedBox(height: AppSizes.md),
 
                   // Stage cards
@@ -99,7 +181,7 @@ class KanaTypePage extends ConsumerWidget {
                         isCompleted: stage.isCompleted,
                         quizScore: stage.quizScore,
                         onTap: stage.isUnlocked
-                            ? () => context.push(
+                            ? openVerified(
                                 '/study/kana/$type/stage/${stage.stageNumber}')
                             : null,
                       ),
@@ -110,8 +192,8 @@ class KanaTypePage extends ConsumerWidget {
                   if (hasCompleted) ...[
                     const SizedBox(height: AppSizes.sm),
                     OutlinedButton(
-                      onPressed: () => context
-                          .push('/study/kana/$type/quiz?mode=recognition'),
+                      onPressed: openVerified(
+                          '/study/kana/$type/quiz?mode=recognition'),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         shape: RoundedRectangleBorder(
@@ -138,7 +220,7 @@ class KanaTypePage extends ConsumerWidget {
                           child: _quizModeButton(
                             context,
                             '가나 인식',
-                            () => context.push(
+                            openVerified(
                                 '/study/kana/$type/quiz?mode=recognition'),
                           ),
                         ),
@@ -147,7 +229,7 @@ class KanaTypePage extends ConsumerWidget {
                           child: _quizModeButton(
                             context,
                             '발음 매칭',
-                            () => context.push(
+                            openVerified(
                                 '/study/kana/$type/quiz?mode=sound_matching'),
                           ),
                         ),
@@ -157,8 +239,7 @@ class KanaTypePage extends ConsumerWidget {
                     _quizModeButton(
                       context,
                       '히라↔가타 매칭',
-                      () => context
-                          .push('/study/kana/$type/quiz?mode=kana_matching'),
+                      openVerified('/study/kana/$type/quiz?mode=kana_matching'),
                     ),
                   ],
 
@@ -211,7 +292,7 @@ class KanaTypePage extends ConsumerWidget {
                             ),
                             const SizedBox(height: 12),
                             FilledButton(
-                              onPressed: () => context.push(
+                              onPressed: openVerified(
                                   '/study/kana/$type/quiz?mode=recognition&master=true'),
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
@@ -238,11 +319,12 @@ class KanaTypePage extends ConsumerWidget {
     );
   }
 
-  Widget _withPilotEntry(Widget content) => Column(
+  Widget _withPilotEntry(Widget content, VoidCallback onPilotTap) => Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(AppSizes.md),
-            child: _KanaPilotEntry(hiragana: kanaType == 'HIRAGANA'),
+            child: _KanaPilotEntry(
+                hiragana: kanaType == 'HIRAGANA', onTap: onPilotTap),
           ),
           Expanded(child: content),
         ],
@@ -251,7 +333,7 @@ class KanaTypePage extends ConsumerWidget {
   Widget _quizModeButton(
     BuildContext context,
     String label,
-    VoidCallback onTap,
+    VoidCallback? onTap,
   ) {
     return OutlinedButton(
       onPressed: onTap,
@@ -266,9 +348,10 @@ class KanaTypePage extends ConsumerWidget {
 }
 
 class _KanaPilotEntry extends StatelessWidget {
-  const _KanaPilotEntry({required this.hiragana});
+  const _KanaPilotEntry({required this.hiragana, required this.onTap});
 
   final bool hiragana;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -284,11 +367,7 @@ class _KanaPilotEntry extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSizes.cardRadius),
         ),
-        onTap: () => context.push(
-          hiragana
-              ? '/study/kana/hiragana/focus'
-              : '/study/kana/katakana/focus',
-        ),
+        onTap: onTap,
       ),
     );
   }

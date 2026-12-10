@@ -80,6 +80,7 @@ class LessonSessionService {
     final level = jlptLevel ?? _ref.read(userPreferencesProvider).jlptLevel;
     _ref.invalidate(chaptersProvider(level));
     _ref.invalidate(reviewSummaryProvider(level));
+    _ref.invalidate(smartPreviewProvider);
     _ref.read(studyActivityRefreshProvider).refresh();
     if (xpEarned > 0) {
       _ref.invalidate(profileProvider);

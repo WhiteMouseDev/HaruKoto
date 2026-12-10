@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/features/stats/data/stats_repository.dart';
@@ -137,5 +139,124 @@ void main() {
     await expectLater(
         repository.fetchHistory(2026), throwsA(isA<DioException>()));
     expect(months, [1, 2]);
+  });
+
+  test('year retry fetches only a failed month when the whole year is past',
+      () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final requests = <int>[];
+    var offline = true;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final month = options.queryParameters['month'] as int;
+      requests.add(month);
+      if (month == 4 && offline) {
+        handler.reject(DioException(requestOptions: options));
+      } else {
+        handler.resolve(Response(requestOptions: options, data: {
+          'records': [
+            {'date': '2025-${month.toString().padLeft(2, '0')}-01'}
+          ]
+        }));
+      }
+    }));
+    final repository =
+        StatsRepository(dio, now: () => DateTime.utc(2026, 1, 1));
+    await expectLater(
+        repository.fetchHistory(2025), throwsA(isA<DioException>()));
+    expect(requests, List.generate(12, (index) => index + 1));
+    requests.clear();
+    offline = false;
+    final records = await repository.fetchHistory(2025);
+    expect(requests, [4]);
+    expect(records.map((record) => record.date.substring(5, 7)),
+        List.generate(12, (index) => '${index + 1}'.padLeft(2, '0')));
+  });
+
+  test('annual and monthly calendars share one pending past-month request',
+      () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    final requests = <int>[];
+    dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) async {
+      final month = options.queryParameters['month'] as int;
+      requests.add(month);
+      if (month == 1) {
+        started.complete();
+        await finish.future;
+      }
+      handler.resolve(Response(requestOptions: options, data: {'records': []}));
+    }));
+    final repository =
+        StatsRepository(dio, now: () => DateTime.utc(2026, 2, 4));
+    final annual = repository.fetchHistory(2026);
+    await started.future;
+    final monthly = repository.fetchMonthHistory(2026, 1);
+    finish.complete();
+    expect(await annual, isEmpty);
+    expect(await monthly, isEmpty);
+    expect(requests, [1, 2]);
+  });
+
+  test('current month always reloads and closes at KST midnight', () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final requests = <int>[];
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      requests.add(options.queryParameters['month'] as int);
+      handler.resolve(Response(requestOptions: options, data: {'records': []}));
+    }));
+    var now = DateTime.utc(2026, 1, 31, 14, 59, 59);
+    final repository = StatsRepository(dio, now: () => now);
+    await Future.wait([
+      repository.fetchHistory(2026),
+      repository.fetchMonthHistory(2026, 1),
+    ]);
+    expect(requests, [1, 1]);
+    requests.clear();
+    now = now.add(const Duration(seconds: 1));
+    await repository.fetchHistory(2026);
+    await repository.fetchHistory(2026);
+    expect(requests, [1, 2, 2]);
+    requests.clear();
+    now = now.add(const Duration(minutes: 5));
+    await repository.fetchHistory(2026);
+    expect(requests, [1, 2]);
+  });
+
+  test('a late response cannot refill an invalidated past month', () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final firstRequest = Completer<void>();
+    final allowFirstResponse = Completer<void>();
+    var calls = 0;
+    dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) async {
+      final version = ++calls;
+      if (version == 1) {
+        firstRequest.complete();
+        await allowFirstResponse.future;
+      }
+      handler.resolve(Response(requestOptions: options, data: {
+        'records': [
+          {'date': '2026-01-01', 'wordsStudied': version}
+        ]
+      }));
+    }));
+    final repository =
+        StatsRepository(dio, now: () => DateTime.utc(2026, 2, 4));
+    final outdated = repository.fetchMonthHistory(2026, 1);
+    await firstRequest.future;
+    repository.invalidateHistoryMonth(2026, 1);
+    final fresh = await repository.fetchMonthHistory(2026, 1);
+    allowFirstResponse.complete();
+    expect((await outdated).single.wordsStudied, 1);
+    expect(fresh.single.wordsStudied, 2);
+    expect(
+        (await repository.fetchMonthHistory(2026, 1)).single.wordsStudied, 2);
+    expect(calls, 2);
   });
 }

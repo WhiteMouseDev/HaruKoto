@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/providers/study_clock_provider.dart';
 import '../../home/providers/home_provider.dart';
 import '../../home/providers/study_activity_refresh_provider.dart';
+import '../../stats/providers/stats_provider.dart';
 import '../data/lesson_checkpoint_store.dart';
 import '../data/lesson_study_activity_repository.dart';
 
@@ -106,6 +108,8 @@ class LessonActivitySyncController extends Notifier<LessonActivitySyncState> {
             await store.acknowledgeActivity(
                 owner, entry.lessonId, receipt.activityId);
             if (!_current(generation, owner)) return;
+            invalidateStatsHistoryMonth(
+                ref, studyDateInKorea(receipt.processedAt));
             ref.read(studyActivityRefreshProvider).refresh();
             ref.invalidate(profileProvider);
           } catch (error) {

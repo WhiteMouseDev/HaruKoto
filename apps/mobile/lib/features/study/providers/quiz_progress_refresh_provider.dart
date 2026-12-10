@@ -18,14 +18,24 @@ class QuizProgressRefresh {
   final Ref _ref;
 
   void refresh() {
+    _refreshQuizLists();
+    // Saved answers contribute before the quiz is completed. Home remains
+    // mounted under the quiz route, so it must reload on a saved-answer exit.
+    if (_ref.mounted) _ref.invalidate(dashboardProvider);
+  }
+
+  /// The completion service refreshes activity as part of the same receipt.
+  void afterCompletion() {
+    _refreshQuizLists();
+    if (_ref.mounted) _ref.invalidate(reviewSummaryProvider);
+  }
+
+  void _refreshQuizLists() {
     if (!_ref.mounted) return;
     _ref.invalidate(incompleteQuizProvider);
     if (_ref.exists(savedQuizListProvider)) {
       unawaited(_ref.read(savedQuizListProvider.notifier).refresh());
     }
     _ref.invalidate(smartPreviewProvider);
-    // Saved answers contribute before the quiz is completed. Home remains
-    // mounted under the quiz route, so it must reload on a saved-answer exit.
-    _ref.invalidate(dashboardProvider);
   }
 }

@@ -200,6 +200,8 @@ void main() {
       () async {
     final refresh = _RefreshSpy();
     final container = ProviderContainer(overrides: [
+      currentAccountIdProvider.overrideWithValue('A'),
+      currentAccountReaderProvider.overrideWithValue(() => 'A'),
       studyActivityRefreshProvider.overrideWithValue(refresh),
       chatRepositoryProvider
           .overrideWithValue(_ChatRepository(false, success: false)),

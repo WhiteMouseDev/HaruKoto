@@ -6,6 +6,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/auth/current_account_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers/user_preferences_provider.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../core/theme/text_theme.dart';
@@ -50,6 +51,7 @@ class StudyPage extends ConsumerStatefulWidget {
 
 class _StudyPageState extends ConsumerState<StudyPage> {
   final _trackedLessonListViews = <String>{};
+  ({String owner, String level, ChapterListModel data})? _chapterSnapshot;
 
   @override
   Widget build(BuildContext context) {
@@ -64,14 +66,24 @@ class _StudyPageState extends ConsumerState<StudyPage> {
 
     // Watch chapters for inline lesson list
     final chaptersAsync = ref.watch(chaptersProvider(jlptLevel));
-    final retainChapters = mapEnabled && chaptersAsync.isRefreshing;
-    final chapterList = accountCurrent &&
-            !chaptersAsync.hasError &&
-            (!chaptersAsync.isLoading || retainChapters)
-        ? chaptersAsync.value
-        : null;
+    final fresh =
+        accountCurrent && !chaptersAsync.isLoading && !chaptersAsync.hasError
+            ? chaptersAsync.asData?.value
+            : null;
+    if (fresh != null && owner != null) {
+      _chapterSnapshot = (owner: owner, level: jlptLevel, data: fresh);
+    } else if (!accountCurrent ||
+        _chapterSnapshot?.owner != owner ||
+        _chapterSnapshot?.level != jlptLevel ||
+        (chaptersAsync.hasError &&
+            !isTemporaryReadFailure(chaptersAsync.error))) {
+      _chapterSnapshot = null;
+    }
+    final chapterList = _chapterSnapshot?.data;
     final chaptersLoading =
         chapterList == null && (!accountCurrent || chaptersAsync.isLoading);
+    final chaptersError =
+        accountCurrent && !chaptersAsync.isLoading ? chaptersAsync.error : null;
     final recommendedLesson = chapterList == null
         ? null
         : findRecommendedLesson(chapterList.chapters);
@@ -82,18 +94,19 @@ class _StudyPageState extends ConsumerState<StudyPage> {
               jlptLevel: jlptLevel,
               recommendedLesson: recommendedLesson,
               recommendationLoading: chaptersLoading,
-              recommendationError: accountCurrent ? chaptersAsync.error : null,
+              recommendationError: chaptersError,
+              recommendationRetained: fresh == null && chapterList != null,
               onRetryRecommendation: () => _retryLessons(owner, jlptLevel),
               compact: true,
               redesigned: mapEnabled,
             ),
           );
-    if (chapterList != null) {
+    if (fresh != null) {
       _trackLessonListViewedOnce(
         jlptLevel: jlptLevel,
         source: 'study_home',
-        chapterCount: chapterList.chapters.length,
-        lessonCount: chapterList.chapters.fold<int>(
+        chapterCount: fresh.chapters.length,
+        lessonCount: fresh.chapters.fold<int>(
           0,
           (total, chapter) => total + chapter.lessons.length,
         ),
@@ -108,6 +121,7 @@ class _StudyPageState extends ConsumerState<StudyPage> {
               ? StudyMapColors.marker(theme.brightness)
               : theme.colorScheme.primary,
           onRefresh: () async {
+            if (!_scopeCurrent(owner, jlptLevel)) return;
             ref.invalidate(dashboardProvider);
             ref.invalidate(reviewSummaryProvider(jlptLevel));
             ref.invalidate(chaptersProvider(jlptLevel));
@@ -188,13 +202,13 @@ class _StudyPageState extends ConsumerState<StudyPage> {
                   child: StudyReviewSection(
                     key: ValueKey((owner, jlptLevel)),
                     jlptLevel: jlptLevel,
+                    isLevelCurrent: () => _scopeCurrent(owner, jlptLevel),
                     mapEnabled: mapEnabled,
                     redesigned: mapEnabled,
+                    gapAfter: mapEnabled ? 40 : 24,
                   ),
                 ),
               ),
-
-              SliverToBoxAdapter(child: SizedBox(height: mapEnabled ? 40 : 24)),
 
               if (mapEnabled && savedLessons != null) savedLessons,
 
@@ -238,47 +252,16 @@ class _StudyPageState extends ConsumerState<StudyPage> {
 
               // Inline chapter cards
               SliverToBoxAdapter(
-                child: chaptersLoading
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: mapEnabled
-                            ? const LessonStationListSkeleton()
-                            : const LessonReadStatus(loading: true),
-                      )
-                    : chaptersAsync.hasError
-                        ? (mapEnabled
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 20),
-                                child: LessonReadStatus(
-                                  error: chaptersAsync.error,
-                                  onRetry: () =>
-                                      _retryLessons(owner, jlptLevel),
-                                ),
-                              ))
-                        : chapterList!.chapters.isEmpty
-                            ? Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                                child: LessonLevelEmptyState(
-                                  jlptLevel: jlptLevel,
-                                  compact: true,
-                                  onSwitchToN5: jlptLevel == 'N5'
-                                      ? null
-                                      : () => ref
-                                          .read(settingsSyncServiceProvider)
-                                          .updateJlptLevel('N5'),
-                                ),
-                              )
-                            : LessonChapterList(
-                                chapters: chapterList.chapters,
-                                redesigned: mapEnabled,
-                                recommendedLessonId:
-                                    recommendedLesson?.lesson.id,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 20),
-                              ),
+                child: _buildChapterList(
+                  owner: owner,
+                  level: jlptLevel,
+                  mapEnabled: mapEnabled,
+                  catalogue: chapterList,
+                  recommendedLessonId: recommendedLesson?.lesson.id,
+                  loading: chaptersLoading,
+                  error: chaptersError,
+                  authoritative: fresh != null,
+                ),
               ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 16)),
@@ -309,13 +292,88 @@ class _StudyPageState extends ConsumerState<StudyPage> {
       ref.read(currentAccountIdProvider) == owner &&
       ref.read(currentAccountReaderProvider)() == owner;
 
+  bool _scopeCurrent(String? owner, String level) =>
+      _isCurrent(owner) && ref.read(userPreferencesProvider).jlptLevel == level;
+
   void _retryLessons(String? owner, String level) {
-    if (!_isCurrent(owner) ||
-        ref.read(userPreferencesProvider).jlptLevel != level ||
+    if (!_scopeCurrent(owner, level) ||
         ref.read(chaptersProvider(level)).isLoading) {
       return;
     }
     ref.invalidate(chaptersProvider(level));
+  }
+
+  Widget _buildChapterList({
+    required String? owner,
+    required String level,
+    required bool mapEnabled,
+    required ChapterListModel? catalogue,
+    required String? recommendedLessonId,
+    required bool loading,
+    required Object? error,
+    required bool authoritative,
+  }) {
+    const inlinePadding = EdgeInsets.symmetric(horizontal: 20);
+    if (loading) {
+      return Padding(
+        padding: inlinePadding,
+        child: mapEnabled
+            ? const LessonStationListSkeleton()
+            : const LessonReadStatus(loading: true),
+      );
+    }
+    if (catalogue == null) {
+      // The redesign displays the cold error in the recommendation card.
+      return mapEnabled
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: inlinePadding,
+              child: LessonReadStatus(
+                error: error,
+                onRetry: () => _retryLessons(owner, level),
+              ),
+            );
+    }
+    final path = catalogue.chapters.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: LessonLevelEmptyState(
+              jlptLevel: level,
+              compact: true,
+              onSwitchToN5: level == 'N5'
+                  ? null
+                  : () async {
+                      if (_scopeCurrent(owner, level)) {
+                        await ref
+                            .read(settingsSyncServiceProvider)
+                            .updateJlptLevel('N5');
+                      }
+                    },
+            ),
+          )
+        : LessonChapterList(
+            key: ValueKey((owner, level)),
+            chapters: catalogue.chapters,
+            redesigned: mapEnabled,
+            recommendedLessonId: recommendedLessonId,
+            padding: inlinePadding,
+          );
+    return Column(
+      children: [
+        ExcludeFocus(
+          excluding: !authoritative,
+          child: IgnorePointer(ignoring: !authoritative, child: path),
+        ),
+        if (!mapEnabled && !authoritative && error != null)
+          Padding(
+            padding: inlinePadding,
+            child: StudyRefreshRetry(
+              label: '레슨 갱신 실패 · 다시 불러오기',
+              onRetry: () => _retryLessons(owner, level),
+            ),
+          ),
+      ],
+    );
   }
 
   void _trackLessonListViewedOnce({

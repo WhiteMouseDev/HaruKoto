@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/auth/current_account_provider.dart';
+import 'package:harukoto_mobile/core/network/api_exception.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/core/providers/study_clock_provider.dart';
 import 'package:harukoto_mobile/features/home/data/models/dashboard_model.dart';
@@ -15,6 +16,7 @@ import 'package:harukoto_mobile/features/home/presentation/widgets/home_header.d
 import 'package:harukoto_mobile/features/home/presentation/widgets/home_skeleton.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/quick_start_card.dart';
 import 'package:harukoto_mobile/features/home/presentation/widgets/streak_daily_card.dart';
+import 'package:harukoto_mobile/features/home/presentation/widgets/weekly_chart.dart';
 import 'package:harukoto_mobile/features/home/providers/home_provider.dart';
 import 'package:harukoto_mobile/features/notifications/data/models/notification_model.dart';
 import 'package:harukoto_mobile/features/notifications/providers/notification_provider.dart';
@@ -67,9 +69,13 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('midnight never shows yesterday completion while reloading',
+    testWidgets(
+        'retains activity during same-day refresh but discards it at midnight',
         (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(375, 1500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues(
+          {'user_daily_goal_v2:test-account': 10});
       final prefs = await SharedPreferences.getInstance();
       var now = DateTime.utc(2026, 9, 27, 14);
       final nextDashboard = Completer<DashboardModel>();
@@ -85,7 +91,20 @@ void main() {
             requests++;
             return requests == 1
                 ? Future.value(DashboardModel.fromJson({
-                    'streak': {'current': 2, 'longest': 2, 'studiedToday': true}
+                    'streak': {
+                      'current': 2,
+                      'longest': 2,
+                      'studiedToday': true
+                    },
+                    'weeklyStats': [
+                      {'date': '2026-09-27', 'hasStudied': true},
+                    ],
+                    'today': {
+                      'vocabularyGoal': {
+                        'date': '2026-09-27',
+                        'answeredCount': 3,
+                      },
+                    },
                   }))
                 : nextDashboard.future;
           }),
@@ -100,14 +119,25 @@ void main() {
       ));
       await tester.pumpAndSettle();
       final studiedToday = find.bySemanticsLabel(RegExp('오늘도 학습했어요'));
+      final chart = find.byType(WeeklyChart);
+      final chartTop = tester.getTopLeft(chart).dy;
       expect(studiedToday, findsOneWidget);
       final container =
           ProviderScope.containerOf(tester.element(find.byType(HomePage)));
+      container.invalidate(dashboardProvider);
+      await tester.pump();
+      expect(studiedToday, findsOneWidget);
+      expect(find.byType(HomeStreakSkeleton), findsNothing);
+      expect(tester.widget<WeeklyChart>(chart).weeklyStats.single.date,
+          '2026-09-27');
+      expect(tester.getTopLeft(chart).dy, chartTop);
+
       now = DateTime.utc(2026, 9, 27, 15);
       container.read(studyDateProvider.notifier).refresh();
       await tester.pump();
       expect(find.byType(StreakDailyCard), findsNothing);
       expect(studiedToday, findsNothing);
+      expect(tester.widget<WeeklyChart>(chart).weeklyStats, isEmpty);
       nextDashboard.complete(DashboardModel.fromJson({
         'streak': {'current': 2, 'longest': 2, 'studiedToday': false}
       }));
@@ -116,6 +146,100 @@ void main() {
         find.bySemanticsLabel(RegExp('어제까지의 기록 · 오늘 학습하면 3일')),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+        'holds weekly history and its position through an outage with an unknown goal',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 1500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      DashboardModel result(int streak) => DashboardModel.fromJson({
+            'streak': {'current': streak, 'studiedToday': true},
+            'weeklyStats': [
+              {'date': '2026-09-27', 'hasStudied': true},
+            ],
+          });
+      var response = Future.value(result(3));
+      var profileReads = 0;
+      var requests = 0;
+      final container = ProviderContainer(overrides: [
+        currentAccountIdProvider.overrideWithValue('test-account'),
+        currentAccountReaderProvider.overrideWithValue(() => 'test-account'),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        studyClockProvider.overrideWithValue(() => DateTime.utc(2026, 9, 27)),
+        dashboardProvider.overrideWith((ref) {
+          requests++;
+          return response;
+        }),
+        profileProvider.overrideWith((ref) async {
+          profileReads++;
+          return const UserProfileModel(
+              nickname: 'Test',
+              dailyGoal: 10,
+              showKana: false,
+              jlptLevel: 'N5');
+        }),
+        missionsProvider.overrideWith((ref) async => []),
+      ]);
+      try {
+        await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: HomePage()),
+        ));
+        await tester.pumpAndSettle();
+        final chart = find.byType(WeeklyChart);
+        final streak = find.byType(StreakDailyCard);
+        final chartTop = tester.getTopLeft(chart).dy;
+        final retry = find.text('최근 기록 표시 중 · 다시 확인');
+        expect(
+            find.byWidgetPredicate((widget) =>
+                widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+            findsOneWidget);
+
+        final offline = Completer<DashboardModel>();
+        response = offline.future;
+        container.invalidate(dashboardProvider);
+        await tester.pump();
+        expect(tester.getTopLeft(chart).dy, chartTop);
+        expect(tester.widget<StreakDailyCard>(streak).streak.current, 3);
+        offline.completeError(
+            const ApiException(message: 'offline', statusCode: 503));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(chart).dy, chartTop);
+        expect(tester.widget<WeeklyChart>(chart).weeklyStats, hasLength(1));
+        expect(tester.widget<StreakDailyCard>(streak).streak.current, 3);
+        expect(retry, findsOneWidget);
+
+        response = Future.value(result(4));
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(tester.widget<StreakDailyCard>(streak).streak.current, 4);
+        expect(retry, findsNothing);
+        expect(requests, 3);
+        expect(profileReads, 1);
+
+        final denied = Completer<DashboardModel>();
+        response = denied.future;
+        container.invalidate(dashboardProvider);
+        await tester.pump();
+        denied.completeError(
+            const ApiException(message: 'denied', statusCode: 403));
+        await tester.pumpAndSettle();
+        expect(streak, findsNothing);
+        expect(tester.widget<WeeklyChart>(chart).weeklyStats, isEmpty);
+        expect(retry, findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        container.dispose();
+      }
     });
 
     testWidgets('keeps the redesigned home layout through partial loading',
@@ -180,7 +304,10 @@ void main() {
       expect(find.byType(HomeGreetingSkeleton), findsNothing);
       expect(find.byType(HomeStreakSkeleton), findsOneWidget);
       expect(find.text('0%'), findsNothing);
-      expect(find.text('오늘 학습량 확인 필요'), findsNothing);
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Text && widget.semanticsLabel == '오늘 학습량 확인 필요'),
+          findsNothing);
 
       dashboardCompleter.complete(DashboardModel.fromJson({}));
       missionsCompleter.complete([]);

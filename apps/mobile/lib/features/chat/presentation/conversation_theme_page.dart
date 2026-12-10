@@ -31,8 +31,12 @@ class ConversationThemePage extends StatelessWidget {
   const ConversationThemePage.loading({Key? key})
       : this._(key: key, status: _ThemeStatus.loading);
 
-  const ConversationThemePage.empty({Key? key})
-      : this._(key: key, status: _ThemeStatus.empty);
+  const ConversationThemePage.empty({Key? key, VoidCallback? onRetryRefresh})
+      : this._(
+          key: key,
+          status: _ThemeStatus.empty,
+          onRetry: onRetryRefresh,
+        );
 
   const ConversationThemePage.error({Key? key, required VoidCallback onRetry})
       : this._(key: key, status: _ThemeStatus.error, onRetry: onRetry);
@@ -131,10 +135,13 @@ class ConversationThemePage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSizes.sm),
-                      const _ThemeStatusCard(
-                        key: ValueKey('conversation-theme-empty'),
+                      _ThemeStatusCard(
+                        key: const ValueKey('conversation-theme-empty'),
                         icon: LucideIcons.messagesSquare,
-                        message: '지금 연습할 회화 테마가 없어요',
+                        message: retry == null
+                            ? '지금 연습할 회화 테마가 없어요'
+                            : '최근 확인한 테마가 없어요. 최신 확인에 실패했어요.',
+                        onRetry: retry,
                       ),
                     ],
                     if (_status == _ThemeStatus.error)

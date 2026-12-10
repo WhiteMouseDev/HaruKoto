@@ -29,6 +29,8 @@ void main() {
       );
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWithValue(repository),
         ],
         child: const MaterialApp(
@@ -88,6 +90,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            currentAccountIdProvider.overrideWithValue('read-owner'),
+            currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
             chatRepositoryProvider.overrideWith((ref) => repository),
           ],
           child: MaterialApp(
@@ -106,6 +110,7 @@ void main() {
                     pageBuilder: (_, __, ___) => ConversationFeedbackPage(
                       conversationId: analysis.conversationId!,
                       initialFeedback: analysis.feedbackSummary,
+                      ownerAccountId: 'read-owner',
                     ),
                     transitionDuration: Duration.zero,
                     reverseTransitionDuration: Duration.zero,
@@ -152,7 +157,11 @@ void main() {
       );
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(ProviderScope(
-        overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
+          chatRepositoryProvider.overrideWithValue(repository)
+        ],
         child: MaterialApp(
           navigatorKey: navigator,
           builder: (context, child) => MediaQuery(
@@ -219,6 +228,8 @@ void main() {
       ));
       await tester.pumpWidget(ProviderScope(
           overrides: [
+            currentAccountIdProvider.overrideWithValue('read-owner'),
+            currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
             chatRepositoryProvider.overrideWith((ref) => repository),
           ],
           child: const MaterialApp(
@@ -266,6 +277,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            currentAccountIdProvider.overrideWithValue('read-owner'),
+            currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
             chatRepositoryProvider.overrideWith((ref) => repository),
           ],
           child: const MaterialApp(
@@ -308,8 +321,9 @@ void main() {
       );
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWithValue(repository),
-          currentAccountReaderProvider.overrideWithValue(() => null),
         ],
         child: MaterialApp(
           home: Builder(
@@ -377,8 +391,9 @@ void main() {
       );
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWithValue(repository),
-          currentAccountReaderProvider.overrideWithValue(() => null),
         ],
         child: MaterialApp(
           home: CallAnalyzingPage(
@@ -429,8 +444,9 @@ void main() {
       );
       await tester.pumpWidget(ProviderScope(
         overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner'),
           chatRepositoryProvider.overrideWithValue(repository),
-          currentAccountReaderProvider.overrideWithValue(() => null),
         ],
         child: MaterialApp(
           home: CallAnalyzingPage(
@@ -476,6 +492,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          currentAccountIdProvider.overrideWithValue('read-owner'),
+          currentAccountReaderProvider.overrideWithValue(() => 'read-owner')
+        ],
         child: MaterialApp(
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
@@ -484,6 +504,7 @@ void main() {
           ),
           home: const ConversationFeedbackPage(
             conversationId: 'feedback-report',
+            ownerAccountId: 'read-owner',
             initialFeedback: FeedbackSummary(
               overallScore: 75,
               fluency: 70,

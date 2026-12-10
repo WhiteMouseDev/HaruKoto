@@ -45,7 +45,9 @@ class LessonContinueBanner extends ConsumerWidget {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap ?? () => context.push('/study/lessons/${lesson.id}'),
+        onTap: enabled
+            ? onTap ?? () => context.push('/study/lessons/${lesson.id}')
+            : null,
         child: Container(
           padding: EdgeInsets.all(compact ? 14 : 16),
           decoration: BoxDecoration(
@@ -437,7 +439,8 @@ class LessonContinueBanner extends ConsumerWidget {
     return Semantics(
       key: const ValueKey('lesson-continue-semantics'),
       button: true,
-      onTap: openLesson,
+      enabled: enabled,
+      onTap: enabled ? openLesson : null,
       label: '$label, ${lesson.title}, $location, '
           '${lesson.estimatedMinutes}분, ${lesson.topic}, $action',
       child: Material(
@@ -448,7 +451,7 @@ class LessonContinueBanner extends ConsumerWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: openLesson,
+          onTap: enabled ? openLesson : null,
           excludeFromSemantics: true,
           child: ExcludeSemantics(
             child: Padding(
