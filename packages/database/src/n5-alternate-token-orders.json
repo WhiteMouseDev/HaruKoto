@@ -1,0 +1,9 @@
+[
+  {
+    "order": 28,
+    "koreanSentence": "수영을 하러 바다에 갑니다",
+    "japaneseSentence": "およぎにうみにいきます",
+    "tokens": ["およぎ", "に", "うみ", "に", "いきます"],
+    "alternateTokenOrders": [["うみ", "に", "およぎ", "に", "いきます"]]
+  }
+]

@@ -1,5 +1,6 @@
 export { prisma } from './client';
 export { default as n4AlternateTokenOrders } from './n4-alternate-token-orders.json';
+export { default as n5AlternateTokenOrders } from './n5-alternate-token-orders.json';
 export type {
   User,
   Vocabulary,

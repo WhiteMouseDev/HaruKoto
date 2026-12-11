@@ -1,4 +1,4 @@
-"""Resolve approved alternate orders for exact N4 content revisions."""
+"""Resolve approved alternate orders for exact catalog content revisions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from pydantic import TypeAdapter
 
 from app.schemas.common import CamelModel
 
-_MANIFEST = Path(__file__).resolve().parents[1] / "data" / "sentence_arrange_alternatives" / "n4.json"
+_MANIFEST_DIR = Path(__file__).resolve().parents[1] / "data" / "sentence_arrange_alternatives"
+_MANIFEST_BY_LEVEL = {"N4": _MANIFEST_DIR / "n4.json", "N5": _MANIFEST_DIR / "n5.json"}
 
 
 class _AlternateTokenOrdersRule(CamelModel):
@@ -37,18 +38,23 @@ def valid_alternate_token_orders(tokens: list[str], alternatives: object) -> boo
 
 
 @cache
-def _load_rules() -> dict[int, _AlternateTokenOrdersRule]:
-    rules = TypeAdapter(list[_AlternateTokenOrdersRule]).validate_json(_MANIFEST.read_bytes(), strict=True)
+def _load_rules(jlpt_level: str) -> dict[int, _AlternateTokenOrdersRule]:
+    rules = TypeAdapter(list[_AlternateTokenOrdersRule]).validate_json(_MANIFEST_BY_LEVEL[jlpt_level].read_bytes(), strict=True)
     by_order: dict[int, _AlternateTokenOrdersRule] = {}
     for rule in rules:
         if rule.order in by_order or not valid_alternate_token_orders(rule.tokens, rule.alternate_token_orders):
-            raise ValueError(f"Invalid N4 alternate token orders for item {rule.order}")
+            raise ValueError(f"Invalid {jlpt_level} alternate token orders for item {rule.order}")
         by_order[rule.order] = rule
     return by_order
 
 
-def n4_alternate_token_orders(*, order: int, korean_sentence: str, japanese_sentence: str, tokens: list[str]) -> list[list[str]] | None:
-    rule = _load_rules().get(order)
+def resolve_alternate_token_orders(
+    *, jlpt_level: str, order: int, korean_sentence: str, japanese_sentence: str, tokens: list[str]
+) -> list[list[str]] | None:
+    if jlpt_level not in _MANIFEST_BY_LEVEL:
+        return None
+
+    rule = _load_rules(jlpt_level).get(order)
     if rule is None or (rule.korean_sentence, rule.japanese_sentence, rule.tokens) != (korean_sentence, japanese_sentence, tokens):
         return None
     return [order.copy() for order in rule.alternate_token_orders]

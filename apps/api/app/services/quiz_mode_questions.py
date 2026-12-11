@@ -16,7 +16,7 @@ from app.models import (
     Vocabulary,
 )
 from app.models.enums import PartOfSpeech, ReviewStatus
-from app.services.quiz_alternate_token_orders import n4_alternate_token_orders
+from app.services.quiz_alternate_token_orders import resolve_alternate_token_orders
 from app.services.quiz_question_builder import (
     QuestionPayload,
     build_cloze_question,
@@ -76,9 +76,10 @@ async def load_sentence_arrange_questions(
     )
     distractor_candidates = [(candidate_word, readings) for candidate_word, readings in pool.all()]
     questions = [build_sentence_arrange_question(item, distractor_candidates) for item in items]
-    if supports_alternate_token_orders and jlpt_level == "N4":
+    if supports_alternate_token_orders:
         for item, question in zip(items, questions, strict=True):
-            alternate_orders = n4_alternate_token_orders(
+            alternate_orders = resolve_alternate_token_orders(
+                jlpt_level=jlpt_level,
                 order=item.order,
                 korean_sentence=item.korean_sentence,
                 japanese_sentence=item.japanese_sentence,

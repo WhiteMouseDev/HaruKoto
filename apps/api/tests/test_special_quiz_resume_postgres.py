@@ -385,9 +385,10 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "order,prompt,original,reviewed_orders",
+    "jlpt_level,order,prompt,original,reviewed_orders",
     [
         pytest.param(
+            JlptLevel.N4,
             21,
             "친구에게 길을 가르쳐 주었습니다",
             "ともだち に みち を おしえて あげました",
@@ -395,6 +396,7 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
             id="recipient",
         ),
         pytest.param(
+            JlptLevel.N4,
             3,
             "내일을 위해 자료를 읽어 두었습니다",
             "あした の ために しりょう を よんで おきました",
@@ -402,6 +404,7 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
             id="purpose",
         ),
         pytest.param(
+            JlptLevel.N4,
             32,
             "선생님이 교실에 들어오자 모두 조용해졌습니다",
             "せんせい が きょうしつ に はいると みんな しずかに なりました",
@@ -409,6 +412,7 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
             id="destination",
         ),
         pytest.param(
+            JlptLevel.N4,
             45,
             "지금 막 밥을 먹은 참입니다",
             "いま ちょうど ごはん を たべた ところです",
@@ -419,9 +423,19 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
             ],
             id="just-finished",
         ),
+        pytest.param(
+            JlptLevel.N5,
+            28,
+            "수영을 하러 바다에 갑니다",
+            "およぎ に うみ に いきます",
+            ["うみ に およぎ に いきます"],
+            id="n5-28-purpose-and-destination",
+        ),
     ],
 )
-async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong_review_sessions, order, prompt, original, reviewed_orders):
+async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
+    wrong_review_sessions, jlpt_level, order, prompt, original, reviewed_orders
+):
     sessions = wrong_review_sessions
     user_id = uuid.uuid4()
     item_id = uuid.uuid4()
@@ -433,7 +447,7 @@ async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong
         db.add(
             SentenceArrangeQuestion(
                 id=item_id,
-                jlpt_level=JlptLevel.N4,
+                jlpt_level=jlpt_level,
                 order=order,
                 korean_sentence=prompt,
                 japanese_sentence="".join(canonical),
@@ -445,7 +459,7 @@ async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong
             Vocabulary(
                 word=word,
                 reading=reading,
-                jlpt_level=JlptLevel.N4,
+                jlpt_level=jlpt_level,
                 part_of_speech=PartOfSpeech.NOUN,
                 review_status=ReviewStatus.APPROVED,
                 meaning_ko="뜻",
@@ -454,7 +468,7 @@ async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong
         )
         await db.commit()
 
-    params = {"quizType": "SENTENCE_ARRANGE", "jlptLevel": "N4", "mode": "arrange", "count": 1}
+    params = {"quizType": "SENTENCE_ARRANGE", "jlptLevel": jlpt_level.value, "mode": "arrange", "count": 1}
     capability = {"supportsAlternateTokenOrders": True}
     async with api(sessions, user_id) as client:
         legacy = await client.post("/api/v1/quiz/start", json=params)
@@ -462,7 +476,7 @@ async def test_n4_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(wrong
         assert legacy.status_code == started.status_code == 200
         legacy_data, initial = legacy.json(), started.json()
         assert "alternateTokenOrders" not in legacy_data["questions"][0]
-        assert initial["questions"][0]["tokens"] == canonical
+        assert legacy_data["questions"][0]["tokens"] == initial["questions"][0]["tokens"] == canonical
         assert initial["questions"][0]["alternateTokenOrders"] == alternatives
         assert set(initial["questions"][0]["distractors"]) == set(distractor_words.values())
 

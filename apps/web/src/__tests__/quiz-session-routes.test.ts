@@ -40,6 +40,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@harukoto/database', () => ({
   prisma: mocks.prisma,
   n4AlternateTokenOrders: [reviewedOrder],
+  n5AlternateTokenOrders: [n5ReviewedOrder],
 }));
 vi.mock('@/lib/gamification', () => ({
   calculateLevel: () => ({ level: 1, currentXp: 10, xpForNext: 100 }),
@@ -62,14 +63,21 @@ const reviewedOrder = vi.hoisted(() => ({
     ['みち', 'を', 'ともだち', 'に', 'おしえて', 'あげました'],
   ],
 }));
-const arrangeRecord = () => ({
+const n5ReviewedOrder = vi.hoisted(() => ({
+  order: 28,
+  koreanSentence: '수영을 하러 바다에 갑니다',
+  japaneseSentence: 'およぎにうみにいきます',
+  tokens: ['およぎ', 'に', 'うみ', 'に', 'いきます'],
+  alternateTokenOrders: [['うみ', 'に', 'およぎ', 'に', 'いきます']],
+}));
+const arrangeRecord = (jlptLevel = 'N4', reviewed = reviewedOrder) => ({
   id: questionId,
-  jlptLevel: 'N4',
-  order: reviewedOrder.order,
-  koreanSentence: reviewedOrder.koreanSentence,
-  japaneseSentence: reviewedOrder.japaneseSentence,
+  jlptLevel,
+  order: reviewed.order,
+  koreanSentence: reviewed.koreanSentence,
+  japaneseSentence: reviewed.japaneseSentence,
   explanation: '설명',
-  tokens: reviewedOrder.tokens.map((text, order) => ({
+  tokens: reviewed.tokens.map((text, order) => ({
     text,
     order,
     type: 'noun',
@@ -350,7 +358,7 @@ describe('native web resume', () => {
   });
 });
 
-describe('reviewed N4 sentence order snapshot', () => {
+describe('reviewed sentence order snapshot', () => {
   const startRequest = (params: Record<string, unknown> = {}) =>
     request({
       quizType: 'SENTENCE_ARRANGE',
@@ -359,58 +367,65 @@ describe('reviewed N4 sentence order snapshot', () => {
       ...params,
     });
 
-  it('stores reviewed orders and the token bank, and requires capability to resume without changing saved answers', async () => {
-    mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([
-      arrangeRecord(),
-    ]);
-    mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
-    const started = await start(
-      startRequest({ supportsAlternateTokenOrders: true })
-    );
-    expect(started.status).toBe(200);
-    const { questions } = await started.json();
-    expect(questions[0].alternateTokenOrders).toEqual(
-      reviewedOrder.alternateTokenOrders
-    );
-    expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ questionsData: questions }),
-    });
+  it.each([
+    ['N4', reviewedOrder],
+    ['N5', n5ReviewedOrder],
+  ])(
+    'stores %s reviewed orders and the token bank, and requires capability to resume without changing saved answers',
+    async (jlptLevel, reviewed) => {
+      mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([
+        arrangeRecord(jlptLevel, reviewed),
+      ]);
+      mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
+      const started = await start(
+        startRequest({ jlptLevel, supportsAlternateTokenOrders: true })
+      );
+      expect(started.status).toBe(200);
+      const { questions } = await started.json();
+      expect(questions[0].alternateTokenOrders).toEqual(
+        reviewed.alternateTokenOrders
+      );
+      expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ questionsData: questions }),
+      });
 
-    const stored = {
-      ...nativeSession(),
-      quizType: 'SENTENCE_ARRANGE',
-      totalQuestions: 2,
-      questionsData: [
-        questions[0],
-        { ...questions[0], questionId: otherId, correctOptionId: otherId },
-      ],
-      answers: [{ questionId: otherId, isCorrect: true }],
-    };
-    const before = JSON.stringify(stored);
-    mocks.prisma.quizSession.findUnique.mockResolvedValue(stored);
-    writes().forEach((write) => write.mockClear());
-    const incompatible = await resume(
-      request({ sessionId, supportsAlternateTokenOrders: 'true' })
-    );
-    expect(incompatible.status).toBe(409);
-    expect(await incompatible.json()).toEqual({
-      error: QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
-    });
-    const resumed = await resume(
-      request({ sessionId, supportsAlternateTokenOrders: true })
-    );
-    expect(resumed.status).toBe(200);
-    expect(await resumed.json()).toMatchObject({
-      questions: stored.questionsData,
-      answeredQuestionIds: [otherId],
-      correctCount: 1,
-    });
-    expect(JSON.stringify(stored)).toBe(before);
-    noWrites();
-  });
+      const stored = {
+        ...nativeSession(),
+        quizType: 'SENTENCE_ARRANGE',
+        totalQuestions: 2,
+        questionsData: [
+          questions[0],
+          { ...questions[0], questionId: otherId, correctOptionId: otherId },
+        ],
+        answers: [{ questionId: otherId, isCorrect: true }],
+      };
+      const before = JSON.stringify(stored);
+      mocks.prisma.quizSession.findUnique.mockResolvedValue(stored);
+      writes().forEach((write) => write.mockClear());
+      const incompatible = await resume(
+        request({ sessionId, supportsAlternateTokenOrders: 'true' })
+      );
+      expect(incompatible.status).toBe(409);
+      expect(await incompatible.json()).toEqual({
+        error: QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE,
+      });
+      const resumed = await resume(
+        request({ sessionId, supportsAlternateTokenOrders: true })
+      );
+      expect(resumed.status).toBe(200);
+      expect(await resumed.json()).toMatchObject({
+        questions: stored.questionsData,
+        answeredQuestionIds: [otherId],
+        correctCount: 1,
+      });
+      expect(JSON.stringify(stored)).toBe(before);
+      noWrites();
+    }
+  );
 
   it.each([
     ['old client', { quizType: 'VOCABULARY' }, arrangeRecord()],
+    ['N5 old client', { jlptLevel: 'N5' }, arrangeRecord('N5', n5ReviewedOrder)],
     [
       'inconsistent quiz type',
       { supportsAlternateTokenOrders: true, quizType: 'GRAMMAR' },
