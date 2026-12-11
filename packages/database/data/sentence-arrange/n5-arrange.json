@@ -819,7 +819,7 @@
     "order": 51
   },
   {
-    "koreanSentence": "과일 중에서 사과가 가장 좋아합니다",
+    "koreanSentence": "과일 중에서 사과를 가장 좋아합니다",
     "japaneseSentence": "くだもののなかでりんごがいちばんすきです",
     "tokens": [
       { "text": "くだもの", "type": "noun", "meaning": "과일", "order": 0 },

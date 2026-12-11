@@ -20,6 +20,7 @@ class _AlternateTokenOrdersRule(CamelModel):
     japanese_sentence: str
     tokens: list[str]
     alternate_token_orders: list[list[str]]
+    previous_korean_sentence: str | None = None
     explanation: str | None = None
 
 
@@ -56,6 +57,10 @@ def resolve_sentence_arrange_review(
         return None
 
     rule = _load_rules(jlpt_level).get(order)
-    if rule is None or (rule.korean_sentence, rule.japanese_sentence, rule.tokens) != (korean_sentence, japanese_sentence, tokens):
+    if (
+        rule is None
+        or korean_sentence not in (rule.korean_sentence, rule.previous_korean_sentence)
+        or (rule.japanese_sentence, rule.tokens) != (japanese_sentence, tokens)
+    ):
         return None
     return rule.model_copy(deep=True)

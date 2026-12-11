@@ -31,6 +31,7 @@ from app.schemas.quiz import QuizAnswerRequest, QuizCompleteRequest, QuizResumeR
 from app.services.quiz_answer import QuizAnswerServiceError, submit_quiz_answer
 from app.services.quiz_complete import complete_quiz_session
 from app.services.quiz_errors import QuizQueryServiceError
+from app.services.quiz_question_builder import build_sentence_arrange_question
 from app.services.quiz_session_query import get_incomplete_quiz_session, resume_quiz_session
 from app.services.quiz_start import start_quiz_session
 from app.services.quiz_wrong_review import start_wrong_answer_review
@@ -563,6 +564,51 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
         assert legacy_resume.status_code == 200
         assert legacy_resume.json()["questions"] == legacy_data["questions"]
         assert await snapshot(sessions) == before_resume
+
+
+@pytest.mark.asyncio
+async def test_n5_item_52_preserves_the_earlier_question_and_answers_on_resume(wrong_review_sessions):
+    sessions = wrong_review_sessions
+    user_id, session_id, question_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    previous_prompt = "과일 중에서 사과가 가장 좋아합니다"
+    tokens = ["くだもの", "の", "なか", "で", "りんご", "が", "いちばん", "すきです"]
+    item = SentenceArrangeQuestion(
+        id=question_id,
+        jlpt_level=JlptLevel.N5,
+        order=52,
+        korean_sentence=previous_prompt,
+        japanese_sentence="".join(tokens),
+        tokens=tokens,
+        explanation="어순",
+    )
+    old_question = build_sentence_arrange_question(item)
+    async with sessions() as db:
+        db.add(User(id=user_id, email=f"{user_id}@example.test", nickname="대체 어순"))
+        db.add(item)
+        db.add(
+            QuizSession(
+                id=session_id,
+                user_id=user_id,
+                quiz_type=QuizType.SENTENCE_ARRANGE,
+                jlpt_level=JlptLevel.N5,
+                total_questions=1,
+                questions_data={"mode": "arrange", "questions": [old_question]},
+            )
+        )
+        await db.commit()
+
+    await answer(sessions, user_id, session_id, old_question, correct=True)
+    before_resume = await snapshot(sessions)
+    async with api(sessions, user_id) as client:
+        resumed = await client.post("/api/v1/quiz/resume", json={"sessionId": str(session_id), "supportsAlternateTokenOrders": True})
+    assert resumed.status_code == 200
+    saved = resumed.json()
+    assert saved["questions"][0]["questionText"] == previous_prompt
+    assert saved["questions"][0]["tokens"] == tokens
+    assert "alternateTokenOrders" not in saved["questions"][0]
+    assert saved["answeredQuestionIds"] == [str(question_id)]
+    assert saved["correctCount"] == 1
+    assert await snapshot(sessions) == before_resume
 
 
 @pytest.mark.asyncio

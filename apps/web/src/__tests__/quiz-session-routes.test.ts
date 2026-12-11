@@ -40,7 +40,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@harukoto/database', () => ({
   prisma: mocks.prisma,
   n4AlternateTokenOrders: [reviewedOrder],
-  n5AlternateTokenOrders: [n5FrequencyOrder, n5ReviewedOrder],
+  n5AlternateTokenOrders: [n5FrequencyOrder, n5ReviewedOrder, n5FruitOrder],
 }));
 vi.mock('@/lib/gamification', () => ({
   calculateLevel: () => ({ level: 1, currentXp: 10, xpForNext: 100 }),
@@ -77,6 +77,26 @@ const n5FrequencyOrder = vi.hoisted(() => ({
   tokens: ['まいにち', 'にほんご', 'を', 'べんきょう', 'します'],
   alternateTokenOrders: [['にほんご', 'を', 'まいにち', 'べんきょう', 'します']],
   explanation: '빈도 표현을 문장 앞이나 목적어 뒤에 둘 수 있어요.',
+}));
+const n5FruitOrder = vi.hoisted(() => ({
+  order: 52,
+  koreanSentence: '과일 중에서 사과를 가장 좋아합니다',
+  previousKoreanSentence: '과일 중에서 사과가 가장 좋아합니다',
+  japaneseSentence: 'くだもののなかでりんごがいちばんすきです',
+  tokens: [
+    'くだもの',
+    'の',
+    'なか',
+    'で',
+    'りんご',
+    'が',
+    'いちばん',
+    'すきです',
+  ],
+  alternateTokenOrders: [
+    ['りんご', 'が', 'くだもの', 'の', 'なか', 'で', 'いちばん', 'すきです'],
+    ['くだもの', 'の', 'なか', 'で', 'いちばん', 'りんご', 'が', 'すきです'],
+  ],
 }));
 const arrangeRecord = (jlptLevel = 'N4', reviewed = reviewedOrder) => ({
   id: questionId,
@@ -379,6 +399,7 @@ describe('reviewed sentence order snapshot', () => {
     ['N4', reviewedOrder],
     ['N5', n5ReviewedOrder],
     ['N5', n5FrequencyOrder],
+    ['N5', n5FruitOrder],
   ])(
     'stores %s reviewed orders and the token bank, and requires capability to resume without changing saved answers',
     async (jlptLevel, reviewed) => {
@@ -391,9 +412,11 @@ describe('reviewed sentence order snapshot', () => {
       );
       expect(started.status).toBe(200);
       const { questions } = await started.json();
-      expect(questions[0].alternateTokenOrders).toEqual(
-        reviewed.alternateTokenOrders
-      );
+      expect(questions[0]).toMatchObject({
+        questionText: reviewed.koreanSentence,
+        koreanSentence: reviewed.koreanSentence,
+        alternateTokenOrders: reviewed.alternateTokenOrders,
+      });
       expect(questions[0].explanation).toBe(
         'explanation' in reviewed ? reviewed.explanation : '설명'
       );
@@ -470,6 +493,41 @@ describe('reviewed sentence order snapshot', () => {
     }
   );
 
+  const previousFruitRecord = {
+    ...arrangeRecord('N5', n5FruitOrder),
+    koreanSentence: n5FruitOrder.previousKoreanSentence,
+  };
+
+  it.each([false, true])(
+    'corrects the former N5 #52 Korean prompt with alternate capability %s',
+    async (supportsAlternateTokenOrders) => {
+      mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([
+        previousFruitRecord,
+      ]);
+      mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
+      const response = await start(
+        startRequest({ jlptLevel: 'N5', supportsAlternateTokenOrders })
+      );
+
+      expect(response.status).toBe(200);
+      const { questions } = await response.json();
+      expect(questions[0]).toMatchObject({
+        questionText: n5FruitOrder.koreanSentence,
+        koreanSentence: n5FruitOrder.koreanSentence,
+      });
+      if (supportsAlternateTokenOrders) {
+        expect(questions[0].alternateTokenOrders).toEqual(
+          n5FruitOrder.alternateTokenOrders
+        );
+      } else {
+        expect(questions[0]).not.toHaveProperty('alternateTokenOrders');
+      }
+      expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ questionsData: questions }),
+      });
+    }
+  );
+
   it.each([
     ['old client', { quizType: 'VOCABULARY' }, arrangeRecord()],
     ['N5 old client', { jlptLevel: 'N5' }, arrangeRecord('N5', n5ReviewedOrder)],
@@ -493,6 +551,27 @@ describe('reviewed sentence order snapshot', () => {
       { supportsAlternateTokenOrders: true },
       { ...arrangeRecord(), tokens: [...arrangeRecord().tokens].reverse() },
     ],
+    [
+      'former fruit prompt with a different Japanese sentence',
+      { supportsAlternateTokenOrders: true, jlptLevel: 'N5' },
+      { ...previousFruitRecord, japaneseSentence: 'くだものがすきです' },
+    ],
+    [
+      'former fruit prompt with a different tile order',
+      { supportsAlternateTokenOrders: true, jlptLevel: 'N5' },
+      {
+        ...previousFruitRecord,
+        tokens: [...previousFruitRecord.tokens].reverse(),
+      },
+    ],
+    [
+      'a different Korean fruit prompt',
+      { supportsAlternateTokenOrders: true, jlptLevel: 'N5' },
+      {
+        ...previousFruitRecord,
+        koreanSentence: '과일 중에서 사과가 가장 좋습니다',
+      },
+    ],
   ])(
     'keeps the legacy question representation for %s',
     async (_, params, record) => {
@@ -501,6 +580,10 @@ describe('reviewed sentence order snapshot', () => {
       const response = await start(startRequest(params));
       expect(response.status).toBe(200);
       const { questions } = await response.json();
+      expect(questions[0]).toMatchObject({
+        questionText: record.koreanSentence,
+        koreanSentence: record.koreanSentence,
+      });
       expect(questions[0]).not.toHaveProperty('alternateTokenOrders');
       expect(questions[0].tokens).toEqual(record.tokens);
     }

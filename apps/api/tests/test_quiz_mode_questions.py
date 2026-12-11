@@ -140,6 +140,61 @@ async def test_n5_item_3_reviewed_explanation_matches_production_tiles(supports_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("supports_alternates", [False, True])
+@pytest.mark.parametrize("catalog_prompt", ["과일 중에서 사과가 가장 좋아합니다", "과일 중에서 사과를 가장 좋아합니다"])
+async def test_n5_item_52_corrects_either_catalog_prompt(supports_alternates, catalog_prompt):
+    tokens = ["くだもの", "の", "なか", "で", "りんご", "が", "いちばん", "すきです"]
+    item = SimpleNamespace(
+        id=uuid.uuid4(),
+        order=52,
+        korean_sentence=catalog_prompt,
+        japanese_sentence="".join(tokens),
+        tokens=tokens,
+        explanation="카탈로그 해설",
+    )
+    pool = MagicMock()
+    pool.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[_scalars_result([item]), pool])
+
+    [question] = await load_sentence_arrange_questions(
+        db, jlpt_level="N5", count=1, stage_content_ids=[], supports_alternate_token_orders=supports_alternates
+    )
+
+    assert question["question"] == "과일 중에서 사과를 가장 좋아합니다"
+    assert question["tokens"] == tokens
+    assert question["explanation"] == item.explanation
+    if supports_alternates:
+        assert question["alternateTokenOrders"] == [
+            ["りんご", "が", "くだもの", "の", "なか", "で", "いちばん", "すきです"],
+            ["くだもの", "の", "なか", "で", "いちばん", "りんご", "が", "すきです"],
+        ]
+    else:
+        assert "alternateTokenOrders" not in question
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("korean_sentence", "과일 중에서 사과를 가장 좋아합니다."),
+        ("japanese_sentence", "くだもののなかでりんごがいちばんすきです。"),
+        ("tokens", ["くだもの", "の", "なかで", "りんご", "が", "いちばん", "すきです"]),
+    ],
+)
+def test_n5_item_52_previous_prompt_still_requires_the_reviewed_content(field, value):
+    catalog_row = {
+        "jlpt_level": "N5",
+        "order": 52,
+        "korean_sentence": "과일 중에서 사과가 가장 좋아합니다",
+        "japanese_sentence": "くだもののなかでりんごがいちばんすきです",
+        "tokens": ["くだもの", "の", "なか", "で", "りんご", "が", "いちばん", "すきです"],
+    }
+    catalog_row[field] = value
+
+    assert resolve_sentence_arrange_review(**catalog_row) is None
+
+
+@pytest.mark.asyncio
 async def test_load_normal_questions_builds_vocab_payloads():
     item = SimpleNamespace(
         id=uuid.uuid4(),
