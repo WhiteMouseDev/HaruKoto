@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.services.quiz_alternate_token_orders import resolve_alternate_token_orders
 from app.services.quiz_mode_questions import (
     load_cloze_questions,
     load_normal_questions,
@@ -87,6 +88,20 @@ async def test_load_sentence_arrange_questions_builds_payloads():
             "options": [],
         }
     ]
+
+
+@pytest.mark.parametrize(("level", "order"), [("N5", 27), ("N4", 28), ("N3", 28)])
+def test_n5_item_28_alternate_does_not_apply_to_another_level_or_order(level, order):
+    assert (
+        resolve_alternate_token_orders(
+            jlpt_level=level,
+            order=order,
+            korean_sentence="수영을 하러 바다에 갑니다",
+            japanese_sentence="およぎにうみにいきます",
+            tokens=["およぎ", "に", "うみ", "に", "いきます"],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio

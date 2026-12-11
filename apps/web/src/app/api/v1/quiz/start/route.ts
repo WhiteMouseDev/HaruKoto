@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { n4AlternateTokenOrders, prisma } from '@harukoto/database';
+import {
+  n4AlternateTokenOrders,
+  n5AlternateTokenOrders,
+  prisma,
+} from '@harukoto/database';
 import { QUIZ_CONFIG } from '@/lib/constants';
 import { sameTokenOrder } from '@/lib/sentence-arrange-orders';
 import { shuffleArray } from '@/lib/shuffle';
@@ -73,14 +77,19 @@ export async function POST(request: Request) {
         });
       }
 
+      const reviewedOrders =
+        supportsAlternateTokenOrders === true && quizType === 'SENTENCE_ARRANGE'
+          ? jlptLevel === 'N4'
+            ? n4AlternateTokenOrders
+            : jlptLevel === 'N5'
+              ? n5AlternateTokenOrders
+              : undefined
+          : undefined;
       const arrangeQuestionsData = selected.map((aq) => {
         const tokens = aq.tokens;
         const reviewed =
-          supportsAlternateTokenOrders === true &&
-          quizType === 'SENTENCE_ARRANGE' &&
-          jlptLevel === 'N4' &&
-          aq.jlptLevel === 'N4'
-            ? n4AlternateTokenOrders.find(
+          aq.jlptLevel === jlptLevel
+            ? reviewedOrders?.find(
                 (row) =>
                   row.order === aq.order &&
                   row.koreanSentence === aq.koreanSentence &&
