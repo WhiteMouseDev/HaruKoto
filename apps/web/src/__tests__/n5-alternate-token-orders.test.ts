@@ -9,14 +9,14 @@ describe('approved N5 sentence orders', () => {
   it('ships the same reviewed N5 orders in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
     expect(webOrders.map(({ order }) => order)).toEqual([
-      3, 5, 6, 7, 12, 14, 19, 23, 24, 25, 28, 30, 42, 43, 44, 47, 48, 49, 50,
-      51, 52, 57, 58,
+      3, 5, 6, 7, 12, 14, 15, 16, 19, 23, 24, 25, 28, 30, 40, 41, 42, 43, 44,
+      47, 48, 49, 50, 51, 52, 57, 58,
     ]);
     expect(
       webOrders
         .filter(({ explanation }) => explanation)
         .map(({ order }) => order)
-    ).toEqual([3, 7, 14, 19, 42, 43]);
+    ).toEqual([3, 7, 14, 19, 41, 42, 43]);
   });
 
   it.each(webOrders)(

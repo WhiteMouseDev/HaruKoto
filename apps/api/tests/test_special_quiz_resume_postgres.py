@@ -450,6 +450,14 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
         ),
         pytest.param(
             JlptLevel.N5,
+            41,
+            "교실에 학생이 세 명 있습니다",
+            "きょうしつ に がくせい が さんにん います",
+            ["がくせい が きょうしつ に さんにん います", "がくせい が さんにん きょうしつ に います"],
+            id="n5-41-existence-and-count",
+        ),
+        pytest.param(
+            JlptLevel.N5,
             42,
             "항상 아침에 우유를 마십니다",
             "いつも あさ ぎゅうにゅう を のみます",
