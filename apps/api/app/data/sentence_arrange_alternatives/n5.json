@@ -304,6 +304,25 @@
     ]
   },
   {
+    "order": 36,
+    "koreanSentence": "노트를 세 권 샀습니다",
+    "japaneseSentence": "ノートをさんさつかいました",
+    "tokens": [
+      "ノート",
+      "を",
+      "さんさつ",
+      "かいました"
+    ],
+    "alternateTokenOrders": [
+      [
+        "ノート",
+        "さんさつ",
+        "を",
+        "かいました"
+      ]
+    ]
+  },
+  {
     "order": 40,
     "koreanSentence": "공원에 꽃이 있습니다",
     "japaneseSentence": "こうえんにはながあります",
