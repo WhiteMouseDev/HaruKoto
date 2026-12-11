@@ -77,14 +77,18 @@ export async function POST(request: Request) {
         });
       }
 
-      const reviewedOrders =
-        supportsAlternateTokenOrders === true && quizType === 'SENTENCE_ARRANGE'
-          ? jlptLevel === 'N4'
-            ? n4AlternateTokenOrders
-            : jlptLevel === 'N5'
-              ? n5AlternateTokenOrders
-              : undefined
-          : undefined;
+      type ReviewedSentenceOrder = (typeof n4AlternateTokenOrders)[number] & {
+        explanation?: string;
+      };
+      const reviewedOrders: ReviewedSentenceOrder[] | undefined =
+        jlptLevel === 'N4'
+          ? n4AlternateTokenOrders
+          : jlptLevel === 'N5'
+            ? n5AlternateTokenOrders
+            : undefined;
+      const includeAlternates =
+        supportsAlternateTokenOrders === true &&
+        quizType === 'SENTENCE_ARRANGE';
       const arrangeQuestionsData = selected.map((aq) => {
         const tokens = aq.tokens;
         const reviewed =
@@ -108,10 +112,13 @@ export async function POST(request: Request) {
                   : ''
               )
             : [];
-        const alternateTokenOrders =
+        const matchedReview =
           reviewed && sameTokenOrder(canonical, reviewed.tokens)
-            ? reviewed.alternateTokenOrders
+            ? reviewed
             : undefined;
+        const alternateTokenOrders = includeAlternates
+          ? matchedReview?.alternateTokenOrders
+          : undefined;
 
         return {
           questionId: aq.id,
@@ -123,7 +130,7 @@ export async function POST(request: Request) {
               ? shuffleArray(tokens)
               : tokens,
           alternateTokenOrders,
-          explanation: aq.explanation,
+          explanation: matchedReview?.explanation ?? aq.explanation,
           grammarPoint: aq.grammarPoint ?? undefined,
           // Compatibility fields for session tracking
           questionText: aq.koreanSentence,

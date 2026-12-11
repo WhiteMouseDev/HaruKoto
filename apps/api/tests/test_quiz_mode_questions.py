@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.services.quiz_alternate_token_orders import resolve_alternate_token_orders
+from app.services.quiz_alternate_token_orders import resolve_sentence_arrange_review
 from app.services.quiz_mode_questions import (
     load_cloze_questions,
     load_normal_questions,
@@ -47,6 +47,7 @@ async def test_load_cloze_questions_builds_payloads():
 async def test_load_sentence_arrange_questions_builds_payloads():
     item = SimpleNamespace(
         id=uuid.uuid4(),
+        order=1,
         korean_sentence="저는 학생입니다.",
         japanese_sentence="私は学生です。",
         tokens=[{"text": "私"}, "は", {"text": "学生"}, "です"],
@@ -93,7 +94,7 @@ async def test_load_sentence_arrange_questions_builds_payloads():
 @pytest.mark.parametrize(("level", "order"), [("N5", 27), ("N4", 28), ("N3", 28)])
 def test_n5_item_28_alternate_does_not_apply_to_another_level_or_order(level, order):
     assert (
-        resolve_alternate_token_orders(
+        resolve_sentence_arrange_review(
             jlpt_level=level,
             order=order,
             korean_sentence="수영을 하러 바다에 갑니다",
@@ -102,6 +103,40 @@ def test_n5_item_28_alternate_does_not_apply_to_another_level_or_order(level, or
         )
         is None
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supports_alternates", [False, True])
+@pytest.mark.parametrize("split_tiles", [False, True])
+async def test_n5_item_3_reviewed_explanation_matches_production_tiles(supports_alternates, split_tiles):
+    tokens = ["まいにち", "にほんご", "を"] + (["べんきょう", "します"] if split_tiles else ["べんきょうします"])
+    item = SimpleNamespace(
+        id=uuid.uuid4(),
+        order=3,
+        korean_sentence="매일 일본어를 공부합니다",
+        japanese_sentence="まいにちにほんごをべんきょうします",
+        tokens=tokens,
+        explanation="카탈로그 해설",
+    )
+    pool = MagicMock()
+    pool.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[_scalars_result([item]), pool])
+
+    [question] = await load_sentence_arrange_questions(
+        db, jlpt_level="N5", count=1, stage_content_ids=[], supports_alternate_token_orders=supports_alternates
+    )
+
+    reviewed_explanation = (
+        "‘まいにち(매일)’는 빈도를 나타내며 문장 앞이나 목적어 ‘にほんごを(일본어를)’ 뒤에 둘 수 있어요. "
+        "‘べんきょう’와 ‘します’를 이어 쓰면 ‘べんきょうします(공부합니다)’가 됩니다."
+    )
+    assert question["tokens"] == tokens
+    assert question["explanation"] == (reviewed_explanation if split_tiles else item.explanation)
+    if supports_alternates and split_tiles:
+        assert question["alternateTokenOrders"] == [["にほんご", "を", "まいにち", "べんきょう", "します"]]
+    else:
+        assert "alternateTokenOrders" not in question
 
 
 @pytest.mark.asyncio

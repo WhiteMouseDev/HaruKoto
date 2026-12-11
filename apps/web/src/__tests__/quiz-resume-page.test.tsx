@@ -8,7 +8,8 @@ import {
 } from '@testing-library/react';
 import QuizPage from '@/app/(app)/study/quiz/page';
 import { QUIZ_ALTERNATE_ORDERS_REFRESH_MESSAGE, QUIZ_WEB_UNSUPPORTED_MESSAGE } from '@/lib/quiz-session-snapshot';
-import webOrders from '../../../../packages/database/src/n4-alternate-token-orders.json';
+import n4Orders from '../../../../packages/database/src/n4-alternate-token-orders.json';
+import n5Orders from '../../../../packages/database/src/n5-alternate-token-orders.json';
 
 const mocks = vi.hoisted(() => ({
   resume: vi.fn(),
@@ -101,31 +102,42 @@ describe('web resume UI', () => {
   );
 
   it.each([
-    ...webOrders
-      .filter(({ order }) => [3, 21, 32, 45].includes(order))
-      .flatMap((reviewed) => [
-        {
-          label: 'canonical order',
-          reviewed,
-          picked: reviewed.tokens,
-          isCorrect: true,
-        },
-        ...reviewed.alternateTokenOrders.map((picked, index) => ({
-          label: `reviewed alternate ${index + 1}`,
-          reviewed,
-          picked,
-          isCorrect: true,
-        })),
-      ]),
+    ...[
+      ...n4Orders
+        .filter(({ order }) => [3, 21, 32, 45].includes(order))
+        .map((reviewed) => ({ level: 'N4', reviewed })),
+      ...n5Orders
+        .filter(({ order }) =>
+          [3, 5, 6, 12, 23, 25, 43, 44, 50, 51].includes(order)
+        )
+        .map((reviewed) => ({ level: 'N5', reviewed })),
+    ].flatMap(({ level, reviewed }) => [
+      {
+        level,
+        label: 'canonical order',
+        reviewed,
+        picked: reviewed.tokens,
+        isCorrect: true,
+      },
+      ...reviewed.alternateTokenOrders.map((picked, index) => ({
+        level,
+        label: `reviewed alternate ${index + 1}`,
+        reviewed,
+        picked,
+        isCorrect: true,
+      })),
+    ]),
     {
+      level: 'N4',
       label: 'swapped roles',
-      reviewed: webOrders.find(({ order }) => order === 21)!,
+      reviewed: n4Orders.find(({ order }) => order === 21)!,
       picked: ['ともだち', 'を', 'みち', 'に', 'おしえて', 'あげました'],
       isCorrect: false,
     },
     {
+      level: 'N4',
       label: 'swapped teacher and classroom',
-      reviewed: webOrders.find(({ order }) => order === 32)!,
+      reviewed: n4Orders.find(({ order }) => order === 32)!,
       picked: [
         'せんせい',
         'に',
@@ -139,13 +151,14 @@ describe('web resume UI', () => {
       isCorrect: false,
     },
     {
+      level: 'N4',
       label: 'adverb between an object and its particle',
-      reviewed: webOrders.find(({ order }) => order === 45)!,
+      reviewed: n4Orders.find(({ order }) => order === 45)!,
       picked: ['いま', 'ごはん', 'ちょうど', 'を', 'たべた', 'ところです'],
       isCorrect: false,
     },
   ])(
-    'submits N4 $reviewed.order $label using the existing arrange receipt',
+    'submits $level $reviewed.order $label using the existing arrange receipt',
     async ({ reviewed, picked, isCorrect }) => {
       const canonical = reviewed.tokens;
       const tokens = canonical
@@ -181,8 +194,15 @@ describe('web resume UI', () => {
           )
           .map((button) => button.textContent)
       ).toEqual(tokens.map((token) => token.text));
-      for (const token of picked)
-        fireEvent.click(screen.getByRole('button', { name: token }));
+      for (const [index, token] of picked.entries()) {
+        // Choose the first available copy even when the bank has repeated tiles.
+        const placedCopies = picked
+          .slice(0, index)
+          .filter((word) => word === token).length;
+        fireEvent.click(
+          screen.getAllByRole('button', { name: token })[placedCopies]
+        );
+      }
       fireEvent.click(screen.getByRole('button', { name: '확인하기' }));
       await waitFor(() =>
         expect(mocks.answer).toHaveBeenCalledWith(

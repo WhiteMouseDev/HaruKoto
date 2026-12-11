@@ -101,12 +101,16 @@ export function SentenceArrangeQuiz({
     if (placed.length !== question.tokens.length) return;
 
     const selectedOrder = placed.map((token) => token.text);
-    const isCorrect =
-      placed.every((token, i) => token.order === i) ||
-      (new Set(placed.map((token) => token.order)).size === placed.length &&
-        question.alternateTokenOrders?.some((order) =>
-          sameTokenOrder(selectedOrder, order)
-        ) === true);
+    const canonicalOrder = [...question.tokens]
+      .sort((a, b) => a.order - b.order)
+      .map((token) => token.text);
+    const isCorrect = question.alternateTokenOrders
+      ? new Set(placed.map((token) => token.order)).size === placed.length &&
+        (sameTokenOrder(selectedOrder, canonicalOrder) ||
+          question.alternateTokenOrders.some((order) =>
+            sameTokenOrder(selectedOrder, order)
+          ))
+      : placed.every((token, index) => token.order === index);
     playSound(isCorrect ? 'correct' : 'incorrect');
     setAnswerState(isCorrect ? 'correct' : 'incorrect');
     setStreak((prev) => (isCorrect ? prev + 1 : 0));

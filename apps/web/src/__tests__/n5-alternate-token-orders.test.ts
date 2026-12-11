@@ -6,9 +6,11 @@ import webOrders from '../../../../packages/database/src/n5-alternate-token-orde
 import { validAlternateTokenOrders } from '@/lib/sentence-arrange-orders';
 
 describe('approved N5 sentence orders', () => {
-  it('ships the same reviewed orders for questions 28, 57, and 58 in Web and FastAPI', () => {
+  it('ships the same reviewed N5 orders in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
-    expect(webOrders.map(({ order }) => order)).toEqual([28, 57, 58]);
+    expect(webOrders.map(({ order }) => order)).toEqual([
+      3, 5, 6, 12, 23, 25, 28, 43, 44, 50, 51, 57, 58,
+    ]);
   });
 
   it.each(webOrders)(
@@ -22,6 +24,9 @@ describe('approved N5 sentence orders', () => {
         japaneseSentence: reviewed.japaneseSentence,
         jlptLevel: 'N5',
         tokens: reviewed.tokens.map((text, order) => ({ text, order })),
+        ...(reviewed.explanation !== undefined && {
+          explanation: reviewed.explanation,
+        }),
       });
       expect(
         validAlternateTokenOrders(

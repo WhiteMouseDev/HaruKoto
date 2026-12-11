@@ -425,6 +425,14 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
         ),
         pytest.param(
             JlptLevel.N5,
+            3,
+            "매일 일본어를 공부합니다",
+            "まいにち にほんご を べんきょう します",
+            ["にほんご を まいにち べんきょう します"],
+            id="n5-3-frequency",
+        ),
+        pytest.param(
+            JlptLevel.N5,
             28,
             "수영을 하러 바다에 갑니다",
             "およぎ に うみ に いきます",
@@ -503,7 +511,9 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
             assert original_question["alternateTokenOrders"] == alternatives
             assert original_question["distractors"] == initial["questions"][0]["distractors"]
             await db.execute(
-                update(SentenceArrangeQuestion).where(SentenceArrangeQuestion.id == item_id).values(korean_sentence=f"{prompt}.")
+                update(SentenceArrangeQuestion)
+                .where(SentenceArrangeQuestion.id == item_id)
+                .values(korean_sentence=f"{prompt}.", explanation="변경된 카탈로그 해설")
             )
             await db.execute(update(Vocabulary).values(review_status=ReviewStatus.REJECTED))
             await db.commit()
@@ -511,6 +521,7 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
         changed = await client.post("/api/v1/quiz/start", json=params | capability)
         assert changed.status_code == 200
         assert "alternateTokenOrders" not in changed.json()["questions"][0]
+        assert changed.json()["questions"][0]["explanation"] == "변경된 카탈로그 해설"
         assert not changed.json()["questions"][0].get("distractors")
 
         await answer(sessions, user_id, session_id, original_question, correct=True)
