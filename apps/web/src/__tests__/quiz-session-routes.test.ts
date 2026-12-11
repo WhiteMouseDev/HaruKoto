@@ -40,7 +40,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@harukoto/database', () => ({
   prisma: mocks.prisma,
   n4AlternateTokenOrders: [reviewedOrder],
-  n5AlternateTokenOrders: [n5ReviewedOrder],
+  n5AlternateTokenOrders: [n5FrequencyOrder, n5ReviewedOrder],
 }));
 vi.mock('@/lib/gamification', () => ({
   calculateLevel: () => ({ level: 1, currentXp: 10, xpForNext: 100 }),
@@ -69,6 +69,14 @@ const n5ReviewedOrder = vi.hoisted(() => ({
   japaneseSentence: 'およぎにうみにいきます',
   tokens: ['およぎ', 'に', 'うみ', 'に', 'いきます'],
   alternateTokenOrders: [['うみ', 'に', 'およぎ', 'に', 'いきます']],
+}));
+const n5FrequencyOrder = vi.hoisted(() => ({
+  order: 3,
+  koreanSentence: '매일 일본어를 공부합니다',
+  japaneseSentence: 'まいにちにほんごをべんきょうします',
+  tokens: ['まいにち', 'にほんご', 'を', 'べんきょう', 'します'],
+  alternateTokenOrders: [['にほんご', 'を', 'まいにち', 'べんきょう', 'します']],
+  explanation: '빈도 표현을 문장 앞이나 목적어 뒤에 둘 수 있어요.',
 }));
 const arrangeRecord = (jlptLevel = 'N4', reviewed = reviewedOrder) => ({
   id: questionId,
@@ -370,6 +378,7 @@ describe('reviewed sentence order snapshot', () => {
   it.each([
     ['N4', reviewedOrder],
     ['N5', n5ReviewedOrder],
+    ['N5', n5FrequencyOrder],
   ])(
     'stores %s reviewed orders and the token bank, and requires capability to resume without changing saved answers',
     async (jlptLevel, reviewed) => {
@@ -384,6 +393,9 @@ describe('reviewed sentence order snapshot', () => {
       const { questions } = await started.json();
       expect(questions[0].alternateTokenOrders).toEqual(
         reviewed.alternateTokenOrders
+      );
+      expect(questions[0].explanation).toBe(
+        'explanation' in reviewed ? reviewed.explanation : '설명'
       );
       expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ questionsData: questions }),
@@ -420,6 +432,41 @@ describe('reviewed sentence order snapshot', () => {
       });
       expect(JSON.stringify(stored)).toBe(before);
       noWrites();
+    }
+  );
+
+  it.each([
+    {
+      name: 'without alternate-order capability',
+      supportsAlternateTokenOrders: false,
+      tokens: n5FrequencyOrder.tokens,
+      explanation: n5FrequencyOrder.explanation,
+    },
+    {
+      name: 'with a different token split',
+      supportsAlternateTokenOrders: true,
+      tokens: ['まいにち', 'にほんご', 'を', 'べんきょうします'],
+      explanation: '설명',
+    },
+  ])(
+    'returns the appropriate N5 explanation $name',
+    async ({ supportsAlternateTokenOrders, tokens, explanation }) => {
+      const record = arrangeRecord('N5', { ...n5FrequencyOrder, tokens });
+      mocks.prisma.sentenceArrangeQuestion.findMany.mockResolvedValue([record]);
+      mocks.prisma.quizSession.create.mockResolvedValue({ id: sessionId });
+
+      const response = await start(
+        startRequest({ jlptLevel: 'N5', supportsAlternateTokenOrders })
+      );
+
+      expect(response.status).toBe(200);
+      const { questions } = await response.json();
+      expect(questions[0].explanation).toBe(explanation);
+      expect(questions[0].tokens).toEqual(record.tokens);
+      expect(questions[0]).not.toHaveProperty('alternateTokenOrders');
+      expect(mocks.prisma.quizSession.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ questionsData: questions }),
+      });
     }
   );
 

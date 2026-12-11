@@ -1,4 +1,4 @@
-"""Resolve approved alternate orders for exact catalog content revisions."""
+"""Resolve reviewed content for exact sentence-arrangement revisions."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class _AlternateTokenOrdersRule(CamelModel):
     japanese_sentence: str
     tokens: list[str]
     alternate_token_orders: list[list[str]]
+    explanation: str | None = None
 
 
 def valid_alternate_token_orders(tokens: list[str], alternatives: object) -> bool:
@@ -48,13 +49,13 @@ def _load_rules(jlpt_level: str) -> dict[int, _AlternateTokenOrdersRule]:
     return by_order
 
 
-def resolve_alternate_token_orders(
+def resolve_sentence_arrange_review(
     *, jlpt_level: str, order: int, korean_sentence: str, japanese_sentence: str, tokens: list[str]
-) -> list[list[str]] | None:
+) -> _AlternateTokenOrdersRule | None:
     if jlpt_level not in _MANIFEST_BY_LEVEL:
         return None
 
     rule = _load_rules(jlpt_level).get(order)
     if rule is None or (rule.korean_sentence, rule.japanese_sentence, rule.tokens) != (korean_sentence, japanese_sentence, tokens):
         return None
-    return [order.copy() for order in rule.alternate_token_orders]
+    return rule.model_copy(deep=True)

@@ -36,9 +36,10 @@
       { "text": "まいにち", "type": "adverb", "meaning": "매일", "order": 0 },
       { "text": "にほんご", "type": "noun", "meaning": "일본어", "order": 1 },
       { "text": "を", "type": "particle", "meaning": "을/를", "order": 2 },
-      { "text": "べんきょうします", "type": "verb", "meaning": "공부합니다", "order": 3 }
+      { "text": "べんきょう", "type": "noun", "meaning": "공부", "order": 3 },
+      { "text": "します", "type": "verb", "meaning": "합니다", "order": 4 }
     ],
-    "explanation": "시간 부사는 문장 앞에, 동사는 문장 끝에 옵니다. 목적어 + を + 동사 패턴입니다.",
+    "explanation": "‘まいにち(매일)’는 빈도를 나타내며 문장 앞이나 목적어 ‘にほんごを(일본어를)’ 뒤에 둘 수 있어요. ‘べんきょう’와 ‘します’를 이어 쓰면 ‘べんきょうします(공부합니다)’가 됩니다.",
     "grammarPoint": "~を~します (목적어 + 동사)",
     "jlptLevel": "N5",
     "difficulty": 2,
