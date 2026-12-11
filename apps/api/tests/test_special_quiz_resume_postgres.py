@@ -431,6 +431,22 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
             ["うみ に およぎ に いきます"],
             id="n5-28-purpose-and-destination",
         ),
+        pytest.param(
+            JlptLevel.N5,
+            57,
+            "여기서 사진을 찍어도 됩니까",
+            "ここ で しゃしん を とっても いいですか",
+            ["しゃしん を ここ で とっても いいですか"],
+            id="n5-57-permission",
+        ),
+        pytest.param(
+            JlptLevel.N5,
+            58,
+            "여기서 담배를 피워서는 안 됩니다",
+            "ここ で たばこ を すっては いけません",
+            ["たばこ を ここ で すっては いけません"],
+            id="n5-58-prohibition",
+        ),
     ],
 )
 async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
