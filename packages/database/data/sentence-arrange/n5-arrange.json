@@ -100,7 +100,7 @@
       { "text": "を", "type": "particle", "meaning": "을/를", "order": 2 },
       { "text": "たべました", "type": "verb", "meaning": "먹었습니다", "order": 3 }
     ],
-    "explanation": "시간 표현은 문장 앞에 위치합니다. 과거형은 ます→ました로 변환합니다.",
+    "explanation": "‘きのう(어제)’는 행동이 일어난 때를 나타내요. 문장 앞이나 목적어 ‘すしを(스시를)’ 뒤에 둘 수 있어요. ‘たべました’는 ‘たべます’의 과거형이에요.",
     "grammarPoint": "~ました (과거 정중형)",
     "jlptLevel": "N5",
     "difficulty": 2,
@@ -208,7 +208,7 @@
       { "text": "を", "type": "particle", "meaning": "을/를", "order": 2 },
       { "text": "たべます", "type": "verb", "meaning": "먹습니다", "order": 3 }
     ],
-    "explanation": "시간+목적어+를+동사 순서입니다. あさ는 に 없이도 사용 가능해요.",
+    "explanation": "‘あさ(아침에)’는 조사 に 없이도 시간을 나타낼 수 있어요. 문장 앞이나 목적어 ‘パンを(빵을)’ 뒤에 둘 수 있어요.",
     "grammarPoint": "시간 + を~ます",
     "jlptLevel": "N5",
     "difficulty": 1,
@@ -292,7 +292,7 @@
       { "text": "を", "type": "particle", "meaning": "을/를", "order": 4 },
       { "text": "かきます", "type": "verb", "meaning": "씁니다", "order": 5 }
     ],
-    "explanation": "に는 동작의 상대(~에게)도 나타냅니다. 시간+상대+に+목적어+を+동사 어순입니다.",
+    "explanation": "‘ともだちに’는 편지를 받는 사람, ‘てがみを’는 쓰는 대상을 나타내요. ‘あした(내일)’를 문장 앞에 두고 두 표현의 순서를 바꾸거나, ‘ともだちに’ 뒤에 ‘あした’를 둘 수 있어요.",
     "grammarPoint": "~に~を~ます (상대의 に)",
     "jlptLevel": "N5",
     "difficulty": 3,
@@ -659,7 +659,7 @@
       { "text": "を", "type": "particle", "meaning": "을/를", "order": 3 },
       { "text": "のみます", "type": "verb", "meaning": "마십니다", "order": 4 }
     ],
-    "explanation": "いつも는 '항상'이라는 빈도 부사입니다. 빈도부사+시간+목적어+を+동사 순서예요.",
+    "explanation": "‘いつも(항상)’는 마시는 빈도, ‘あさ(아침에)’는 시간대를 나타내요. ‘いつも’는 문장 앞이나 ‘あさ’ 뒤, 또는 목적어 ‘ぎゅうにゅうを(우유를)’ 뒤에 둘 수 있어요.",
     "grammarPoint": "いつも (빈도 부사 - 항상)",
     "jlptLevel": "N5",
     "difficulty": 2,
@@ -674,7 +674,7 @@
       { "text": "で", "type": "particle", "meaning": "에서", "order": 2 },
       { "text": "さんぽします", "type": "verb", "meaning": "산책합니다", "order": 3 }
     ],
-    "explanation": "ときどき는 '가끔'이라는 빈도 부사입니다. 빈도부사는 문장 앞에 위치합니다.",
+    "explanation": "‘ときどき(가끔)’는 빈도를 나타내요. 문장 앞이나 장소를 나타내는 ‘こうえんで(공원에서)’ 뒤에 둘 수 있어요.",
     "grammarPoint": "ときどき (빈도 부사 - 가끔)",
     "jlptLevel": "N5",
     "difficulty": 1,
