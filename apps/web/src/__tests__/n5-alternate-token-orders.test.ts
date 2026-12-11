@@ -10,7 +10,7 @@ describe('approved N5 sentence orders', () => {
     expect(webOrders).toEqual(apiOrders);
     expect(webOrders.map(({ order }) => order)).toEqual([
       3, 5, 6, 7, 12, 14, 19, 23, 24, 25, 28, 30, 42, 43, 44, 47, 48, 49, 50,
-      51, 57, 58,
+      51, 52, 57, 58,
     ]);
     expect(
       webOrders

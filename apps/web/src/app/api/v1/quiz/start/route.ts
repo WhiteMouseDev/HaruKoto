@@ -79,6 +79,7 @@ export async function POST(request: Request) {
 
       type ReviewedSentenceOrder = (typeof n4AlternateTokenOrders)[number] & {
         explanation?: string;
+        previousKoreanSentence?: string;
       };
       const reviewedOrders: ReviewedSentenceOrder[] | undefined =
         jlptLevel === 'N4'
@@ -96,7 +97,8 @@ export async function POST(request: Request) {
             ? reviewedOrders?.find(
                 (row) =>
                   row.order === aq.order &&
-                  row.koreanSentence === aq.koreanSentence &&
+                  (row.koreanSentence === aq.koreanSentence ||
+                    row.previousKoreanSentence === aq.koreanSentence) &&
                   row.japaneseSentence === aq.japaneseSentence
               )
             : undefined;
@@ -119,10 +121,12 @@ export async function POST(request: Request) {
         const alternateTokenOrders = includeAlternates
           ? matchedReview?.alternateTokenOrders
           : undefined;
+        const koreanSentence =
+          matchedReview?.koreanSentence ?? aq.koreanSentence;
 
         return {
           questionId: aq.id,
-          koreanSentence: aq.koreanSentence,
+          koreanSentence,
           japaneseSentence: aq.japaneseSentence,
           // Keep the initial bank order stable when a new session is resumed.
           tokens:
@@ -133,7 +137,7 @@ export async function POST(request: Request) {
           explanation: matchedReview?.explanation ?? aq.explanation,
           grammarPoint: aq.grammarPoint ?? undefined,
           // Compatibility fields for session tracking
-          questionText: aq.koreanSentence,
+          questionText: koreanSentence,
           questionSubText: null,
           hint: null,
           options: [],

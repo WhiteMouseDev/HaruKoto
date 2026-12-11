@@ -86,6 +86,7 @@ async def load_sentence_arrange_questions(
         )
         if review is None:
             continue
+        question["question"] = review.korean_sentence
         if supports_alternate_token_orders:
             question["alternateTokenOrders"] = review.alternate_token_orders
         if review.explanation is not None:
