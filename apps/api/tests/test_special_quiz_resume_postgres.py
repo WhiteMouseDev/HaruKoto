@@ -433,11 +433,27 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
         ),
         pytest.param(
             JlptLevel.N5,
+            19,
+            "내일 친구에게 편지를 씁니다",
+            "あした ともだち に てがみ を かきます",
+            ["あした てがみ を ともだち に かきます", "ともだち に あした てがみ を かきます"],
+            id="n5-19-recipient-and-time",
+        ),
+        pytest.param(
+            JlptLevel.N5,
             28,
             "수영을 하러 바다에 갑니다",
             "およぎ に うみ に いきます",
             ["うみ に およぎ に いきます"],
             id="n5-28-purpose-and-destination",
+        ),
+        pytest.param(
+            JlptLevel.N5,
+            42,
+            "항상 아침에 우유를 마십니다",
+            "いつも あさ ぎゅうにゅう を のみます",
+            ["あさ いつも ぎゅうにゅう を のみます", "あさ ぎゅうにゅう を いつも のみます"],
+            id="n5-42-frequency-and-time",
         ),
         pytest.param(
             JlptLevel.N5,

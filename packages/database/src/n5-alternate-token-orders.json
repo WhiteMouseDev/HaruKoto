@@ -24,6 +24,14 @@
     "alternateTokenOrders": [["えいが", "を", "ともだち", "と", "みます"]]
   },
   {
+    "order": 7,
+    "koreanSentence": "어제 스시를 먹었습니다",
+    "japaneseSentence": "きのうすしをたべました",
+    "tokens": ["きのう", "すし", "を", "たべました"],
+    "alternateTokenOrders": [["すし", "を", "きのう", "たべました"]],
+    "explanation": "‘きのう(어제)’는 행동이 일어난 때를 나타내요. 문장 앞이나 목적어 ‘すしを(스시를)’ 뒤에 둘 수 있어요. ‘たべました’는 ‘たべます’의 과거형이에요."
+  },
+  {
     "order": 12,
     "koreanSentence": "버스로 회사에 갑니다",
     "japaneseSentence": "バスでかいしゃにいきます",
@@ -31,11 +39,37 @@
     "alternateTokenOrders": [["かいしゃ", "に", "バス", "で", "いきます"]]
   },
   {
+    "order": 14,
+    "koreanSentence": "아침에 빵을 먹습니다",
+    "japaneseSentence": "あさパンをたべます",
+    "tokens": ["あさ", "パン", "を", "たべます"],
+    "alternateTokenOrders": [["パン", "を", "あさ", "たべます"]],
+    "explanation": "‘あさ(아침에)’는 조사 に 없이도 시간을 나타낼 수 있어요. 문장 앞이나 목적어 ‘パンを(빵을)’ 뒤에 둘 수 있어요."
+  },
+  {
+    "order": 19,
+    "koreanSentence": "내일 친구에게 편지를 씁니다",
+    "japaneseSentence": "あしたともだちにてがみをかきます",
+    "tokens": ["あした", "ともだち", "に", "てがみ", "を", "かきます"],
+    "alternateTokenOrders": [
+      ["あした", "てがみ", "を", "ともだち", "に", "かきます"],
+      ["ともだち", "に", "あした", "てがみ", "を", "かきます"]
+    ],
+    "explanation": "‘ともだちに’는 편지를 받는 사람, ‘てがみを’는 쓰는 대상을 나타내요. ‘あした(내일)’를 문장 앞에 두고 두 표현의 순서를 바꾸거나, ‘ともだちに’ 뒤에 ‘あした’를 둘 수 있어요."
+  },
+  {
     "order": 23,
     "koreanSentence": "같이 점심을 먹을까요",
     "japaneseSentence": "いっしょにひるごはんをたべましょう",
     "tokens": ["いっしょに", "ひるごはん", "を", "たべましょう"],
     "alternateTokenOrders": [["ひるごはん", "を", "いっしょに", "たべましょう"]]
+  },
+  {
+    "order": 24,
+    "koreanSentence": "어제 비가 왔습니다",
+    "japaneseSentence": "きのうあめがふりました",
+    "tokens": ["きのう", "あめ", "が", "ふりました"],
+    "alternateTokenOrders": [["あめ", "が", "きのう", "ふりました"]]
   },
   {
     "order": 25,
@@ -52,11 +86,30 @@
     "alternateTokenOrders": [["うみ", "に", "およぎ", "に", "いきます"]]
   },
   {
+    "order": 30,
+    "koreanSentence": "지금 밥을 먹고 있습니다",
+    "japaneseSentence": "いまごはんをたべています",
+    "tokens": ["いま", "ごはん", "を", "たべて", "います"],
+    "alternateTokenOrders": [["ごはん", "を", "いま", "たべて", "います"]]
+  },
+  {
+    "order": 42,
+    "koreanSentence": "항상 아침에 우유를 마십니다",
+    "japaneseSentence": "いつもあさぎゅうにゅうをのみます",
+    "tokens": ["いつも", "あさ", "ぎゅうにゅう", "を", "のみます"],
+    "alternateTokenOrders": [
+      ["あさ", "いつも", "ぎゅうにゅう", "を", "のみます"],
+      ["あさ", "ぎゅうにゅう", "を", "いつも", "のみます"]
+    ],
+    "explanation": "‘いつも(항상)’는 마시는 빈도, ‘あさ(아침에)’는 시간대를 나타내요. ‘いつも’는 문장 앞이나 ‘あさ’ 뒤, 또는 목적어 ‘ぎゅうにゅうを(우유를)’ 뒤에 둘 수 있어요."
+  },
+  {
     "order": 43,
     "koreanSentence": "가끔 공원에서 산책합니다",
     "japaneseSentence": "ときどきこうえんでさんぽします",
     "tokens": ["ときどき", "こうえん", "で", "さんぽします"],
-    "alternateTokenOrders": [["こうえん", "で", "ときどき", "さんぽします"]]
+    "alternateTokenOrders": [["こうえん", "で", "ときどき", "さんぽします"]],
+    "explanation": "‘ときどき(가끔)’는 빈도를 나타내요. 문장 앞이나 장소를 나타내는 ‘こうえんで(공원에서)’ 뒤에 둘 수 있어요."
   },
   {
     "order": 44,
@@ -64,6 +117,31 @@
     "japaneseSentence": "にくはあまりたべません",
     "tokens": ["にく", "は", "あまり", "たべません"],
     "alternateTokenOrders": [["あまり", "にく", "は", "たべません"]]
+  },
+  {
+    "order": 47,
+    "koreanSentence": "어머니에게 꽃을 드립니다",
+    "japaneseSentence": "ははにはなをあげます",
+    "tokens": ["はは", "に", "はな", "を", "あげます"],
+    "alternateTokenOrders": [["はな", "を", "はは", "に", "あげます"]]
+  },
+  {
+    "order": 48,
+    "koreanSentence": "친구에게 선물을 받았습니다",
+    "japaneseSentence": "ともだちにプレゼントをもらいました",
+    "tokens": ["ともだち", "に", "プレゼント", "を", "もらいました"],
+    "alternateTokenOrders": [
+      ["プレゼント", "を", "ともだち", "に", "もらいました"]
+    ]
+  },
+  {
+    "order": 49,
+    "koreanSentence": "선생님이 저에게 책을 주셨습니다",
+    "japaneseSentence": "せんせいがわたしにほんをくれました",
+    "tokens": ["せんせい", "が", "わたし", "に", "ほん", "を", "くれました"],
+    "alternateTokenOrders": [
+      ["せんせい", "が", "ほん", "を", "わたし", "に", "くれました"]
+    ]
   },
   {
     "order": 50,
