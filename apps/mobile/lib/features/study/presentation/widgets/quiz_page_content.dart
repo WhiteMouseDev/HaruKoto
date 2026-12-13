@@ -111,12 +111,17 @@ class QuizPageContent extends ConsumerWidget {
     }
 
     final showFurigana = ref.watch(quizSettingsProvider).showFurigana;
+    final isArrangement = session.resolvedMode == 'arrange';
+    final scaledBodySize = MediaQuery.textScalerOf(context).scale(16);
+    final useScrollableArrangement = isArrangement && scaledBodySize >= 32;
+    final shortenArrangementTitle = isArrangement && scaledBodySize > 40;
     final specialModeChild = _specialModeBuilder.build(
       resolvedMode: session.resolvedMode ?? '',
       questions: session.unansweredQuestions,
       sessionId: session.sessionId,
       initialAnsweredCount: session.currentIndex,
       totalQuestions: session.questions.length,
+      scrollArrangeControls: useScrollableArrangement,
       quizType: session.effectiveQuizType(quizType),
       showFurigana: showFurigana,
       onComplete: onComplete,
@@ -126,9 +131,10 @@ class QuizPageContent extends ConsumerWidget {
       return _withSaveStatus(
         context,
         QuizSpecialModeContent(
-          title: _headerTitle,
+          title: shortenArrangementTitle ? '$jlptLevel 문장배열' : _headerTitle,
           count: session.headerCount,
-          redesignedHeader: session.resolvedMode == 'arrange',
+          redesignedHeader: isArrangement,
+          reserveBottomNavigationGap: !useScrollableArrangement,
           onBack: onBackRequested,
           bottomNavigationBar: bottomNavigationBar,
           child: specialModeChild,

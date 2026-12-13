@@ -12,6 +12,7 @@ class QuizSpecialModeContent extends StatelessWidget {
     required this.child,
     this.bottomNavigationBar,
     this.redesignedHeader = false,
+    this.reserveBottomNavigationGap = true,
   });
 
   final String title;
@@ -20,6 +21,7 @@ class QuizSpecialModeContent extends StatelessWidget {
   final Widget child;
   final Widget? bottomNavigationBar;
   final bool redesignedHeader;
+  final bool reserveBottomNavigationGap;
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +46,11 @@ class QuizSpecialModeContent extends StatelessWidget {
             Expanded(
               child: redesignedHeader
                   ? Padding(
-                      // The standalone arrangement design leaves space between
-                      // the action's own footer padding and the tab bar.
                       padding: EdgeInsets.only(
-                        bottom: bottomNavigationBar == null ? 0 : 32,
+                        bottom: bottomNavigationBar != null &&
+                                reserveBottomNavigationGap
+                            ? 32
+                            : 0,
                       ),
                       child: child,
                     )

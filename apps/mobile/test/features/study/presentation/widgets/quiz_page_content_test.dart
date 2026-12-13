@@ -11,6 +11,7 @@ import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_page_co
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_special_mode_content.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_standard_mode_content.dart';
 import 'package:harukoto_mobile/features/study/providers/quiz_session_provider.dart';
+import 'package:harukoto_mobile/shared/widgets/bottom_nav.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -195,6 +196,58 @@ void main() {
       expect(capturedOptionId, 'o2');
     });
 
+    testWidgets('large arrangement text leaves room to read the first choices',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(402, 874));
+      tester.platformDispatcher.textScaleFactorTestValue = 53 / 17;
+      tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+      addTearDown(() async {
+        await tester.binding.setSurfaceSize(null);
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.view.resetPadding();
+      });
+      await _pumpQuizPageContent(
+        tester,
+        quizType: 'SENTENCE_ARRANGE',
+        session: const QuizSessionState(
+          loading: false,
+          resolvedMode: 'arrange',
+          questions: [
+            QuizQuestionModel(
+              questionId: 'a1',
+              questionText: '과일 중에서 사과를 가장 좋아합니다',
+              options: [],
+              correctOptionId: '',
+              tokens: ['くだもの', 'の', 'なか', 'で', 'りんご', 'が', 'いちばん', 'すきです'],
+            ),
+          ],
+        ),
+        bottomNavigationBar: BottomNav(currentIndex: 2, onTap: (_) {}),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('N5 문장배열'), findsOneWidget);
+      final scroll = find.byType(SingleChildScrollView);
+      final viewport = tester.getRect(scroll);
+      final choices = [
+        for (var index = 0; index < 8; index++)
+          tester.getRect(find.descendant(
+            of: find.byKey(ValueKey('sentence-arrange-bank-$index')),
+            matching: find.byType(Text),
+          )),
+      ];
+      final top =
+          choices.map((choice) => choice.top).reduce((a, b) => a < b ? a : b);
+      expect(
+        choices.where((choice) => choice.top == top),
+        everyElement(
+            predicate<Rect>((choice) => choice.bottom <= viewport.bottom)),
+      );
+      expect(find.descendant(of: scroll, matching: find.text('정답 확인')),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'saving blocks duplicate result actions while preserving the quiz',
         (tester) async {
@@ -268,6 +321,7 @@ Future<void> _pumpQuizPageContent(
   VoidCallback? onComplete,
   QuizSpecialAnswerHandler? onSubmitSpecialAnswer,
   VoidCallback? onRetryLoad,
+  Widget? bottomNavigationBar,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -284,6 +338,7 @@ Future<void> _pumpQuizPageContent(
           session: session,
           quizType: quizType,
           jlptLevel: jlptLevel,
+          bottomNavigationBar: bottomNavigationBar,
           onBackRequested: onBackRequested ?? () {},
           onExit: onExit ?? () {},
           onRetryLoad: onRetryLoad,

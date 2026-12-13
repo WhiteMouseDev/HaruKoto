@@ -22,6 +22,7 @@ class QuizSpecialModeBuilder {
     String? sessionId,
     int initialAnsweredCount = 0,
     int? totalQuestions,
+    bool scrollArrangeControls = false,
     required String quizType,
     required bool showFurigana,
     required VoidCallback onComplete,
@@ -58,6 +59,7 @@ class QuizSpecialModeBuilder {
           sessionId: sessionId,
           initialAnsweredCount: initialAnsweredCount,
           totalQuestions: totalQuestions,
+          scrollControls: scrollArrangeControls,
           onAnswer: (questionId, isCorrect) {
             onSubmitSpecialAnswer(
               questionId,
