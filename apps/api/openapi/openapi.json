@@ -13321,6 +13321,17 @@
             ],
             "title": "Correctoptionid"
           },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
+          },
           "tokens": {
             "anyOf": [
               {
