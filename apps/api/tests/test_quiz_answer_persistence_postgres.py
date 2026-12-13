@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.db.base import Base
 from app.db.session import get_db
 from app.dependencies import get_current_user
-from app.models import QuizAnswer, QuizSession, Vocabulary
+from app.models import ClozeQuestion, QuizAnswer, QuizSession, Vocabulary
 from app.models.enums import JlptLevel, PartOfSpeech, QuizType
 from app.models.user import User
 from app.routers.quiz import router as quiz_router
@@ -62,6 +62,83 @@ def isolated_postgres_url() -> Iterator[str]:
             yield f"postgresql+asyncpg://postgres@/postgres?host={sockets}&port=55439"
         finally:
             subprocess.run([pg_ctl, "-D", str(data), "-m", "fast", "-w", "stop"], check=True, capture_output=True)
+
+
+@pytest.mark.asyncio
+async def test_cloze_start_returns_translation_and_saves_correct_option(isolated_postgres_url: str) -> None:
+    engine = create_async_engine(isolated_postgres_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid.uuid4()
+    question_id = uuid.uuid4()
+    translation = "과일 중에서 사과를 가장 좋아합니다."
+    correct_answer = "いちばん"
+    app = FastAPI()
+    app.include_router(quiz_router)
+
+    async def get_test_db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as db:
+            yield db
+
+    async def get_test_user(db: Annotated[AsyncSession, Depends(get_db)]) -> User:
+        user = await db.get(User, user_id)
+        assert user is not None
+        return user
+
+    app.dependency_overrides[get_db] = get_test_db
+    app.dependency_overrides[get_current_user] = get_test_user
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with sessions() as db:
+            db.add(User(id=user_id, email=f"{user_id}@example.test", nickname="빈칸 퀴즈 테스트"))
+            db.add(
+                ClozeQuestion(
+                    id=question_id,
+                    order=52,
+                    jlpt_level=JlptLevel.N5,
+                    sentence="くだもののなかでりんごが{blank}すきです。",
+                    translation=translation,
+                    correct_answer=correct_answer,
+                    options=[correct_answer, "もっと", "とても", "すこし"],
+                    explanation="いちばん은 가장 또는 제일이라는 뜻이에요.",
+                )
+            )
+            await db.commit()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            started = await client.post(
+                "/api/v1/quiz/start",
+                json={"mode": "cloze", "quizType": "CLOZE", "jlptLevel": "N5", "count": 1},
+            )
+            assert started.status_code == 200, started.text
+            payload = started.json()
+            [question] = payload["questions"]
+            assert question["translation"] == translation
+            [option] = [option for option in question["options"] if option["text"] == correct_answer]
+            assert option["id"] == question["correctOptionId"]
+
+            answered = await client.post(
+                "/api/v1/quiz/answer",
+                json={
+                    "sessionId": payload["sessionId"],
+                    "questionId": question["questionId"],
+                    "questionType": "CLOZE",
+                    "selectedOptionId": option["id"],
+                },
+            )
+            assert answered.status_code == 200, answered.text
+            assert answered.json() == {"success": True}
+
+        session_id = uuid.UUID(payload["sessionId"])
+        async with sessions() as db:
+            saved_quiz = await db.get(QuizSession, session_id)
+            assert saved_quiz is not None and saved_quiz.correct_count == 1
+            saved_answer = (await db.scalars(select(QuizAnswer).where(QuizAnswer.session_id == session_id))).one()
+            assert saved_answer.question_id == question_id
+            assert saved_answer.selected_option_id == option["id"]
+            assert saved_answer.is_correct
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

@@ -43,6 +43,7 @@ def build_response_questions(questions: list[dict[str, Any]]) -> list[QuizQuesti
                 hint=question.get("hint"),
                 options=[QuizOption(**option) for option in question["options"]],
                 correct_option_id=question.get("correctOptionId"),
+                translation=question.get("translation"),
                 tokens=question.get("tokens"),
                 alternate_token_orders=question.get("alternateTokenOrders"),
                 distractors=question.get("distractors"),

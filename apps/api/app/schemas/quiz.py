@@ -64,6 +64,7 @@ class QuizQuestion(CamelModel):
     hint: str | None = None
     options: list[QuizOption]
     correct_option_id: str | None = None
+    translation: str | None = Field(default=None, exclude_if=lambda value: value is None, json_schema_extra=omit_schema_default)
     # Sentence arrange fields
     tokens: list[str] | None = None
     alternate_token_orders: list[list[str]] | None = Field(
