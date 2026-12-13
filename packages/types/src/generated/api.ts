@@ -4214,6 +4214,8 @@ export interface components {
             options: components["schemas"]["QuizOption"][];
             /** Correctoptionid */
             correctOptionId?: string | null;
+            /** Translation */
+            translation?: string | null;
             /** Tokens */
             tokens?: string[] | null;
             /** Alternatetokenorders */

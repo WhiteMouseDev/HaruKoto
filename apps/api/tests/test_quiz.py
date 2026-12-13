@@ -109,6 +109,7 @@ async def test_start_quiz_success(client, mock_user, test_user_id):
     assert "sessionId" in data
     assert "questions" in data
     assert data["totalQuestions"] == 1
+    assert "translation" not in data["questions"][0]
 
 
 @pytest.mark.asyncio
