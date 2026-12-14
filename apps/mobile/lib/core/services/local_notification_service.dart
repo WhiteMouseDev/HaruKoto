@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -79,72 +80,93 @@ class LocalNotificationService {
     return true;
   }
 
-  /// Schedule daily study reminder at user-selected time
+  /// Schedule daily study reminder at user-selected time.
   static Future<void> scheduleDailyReminder({
     required int hour,
     required int minute,
+  }) =>
+      _scheduleRecurring(
+        id: _reminderNotificationId,
+        messages: _reminderMessages,
+        hour: hour,
+        minute: minute,
+        details: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'study_reminder',
+            '학습 리마인더',
+            channelDescription: '매일 설정한 시간에 학습 리마인더를 보냅니다',
+            importance: Importance.high,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+      );
+
+  /// Schedule streak defense notification at 22:00 daily.
+  static Future<void> scheduleStreakDefense() => _scheduleRecurring(
+        id: _streakNotificationId,
+        messages: _streakMessages,
+        hour: 22,
+        minute: 0,
+        details: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'streak_defense',
+            '스트릭 방어',
+            channelDescription: '스트릭이 끊기기 전에 알림을 보냅니다',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+      );
+
+  static Future<void> _scheduleRecurring({
+    required int id,
+    required List<String> messages,
+    required int hour,
+    required int minute,
+    required NotificationDetails details,
   }) async {
-    await _plugin.cancel(_reminderNotificationId);
+    final ios = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (ios != null) {
+      // Read OS permission without prompting during startup or settings sync.
+      final permissions = await ios.checkPermissions();
+      if (permissions?.isEnabled != true &&
+          permissions?.isProvisionalEnabled != true) {
+        return;
+      }
+    }
 
-    final message =
-        _reminderMessages[_random.nextInt(_reminderMessages.length)];
-
-    await _plugin.zonedSchedule(
-      _reminderNotificationId,
-      '하루코토',
-      message,
-      _nextInstanceOfTime(hour, minute),
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'study_reminder',
-          '학습 리마인더',
-          channelDescription: '매일 설정한 시간에 학습 리마인더를 보냅니다',
-          importance: Importance.high,
-          priority: Priority.defaultPriority,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-          presentSound: true,
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
-  }
-
-  /// Schedule streak defense notification at 22:00 daily
-  static Future<void> scheduleStreakDefense() async {
-    await _plugin.cancel(_streakNotificationId);
-
-    final message = _streakMessages[_random.nextInt(_streakMessages.length)];
-
-    await _plugin.zonedSchedule(
-      _streakNotificationId,
-      '하루코토',
-      message,
-      _nextInstanceOfTime(22, 0),
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'streak_defense',
-          '스트릭 방어',
-          channelDescription: '스트릭이 끊기기 전에 알림을 보냅니다',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-          presentSound: true,
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
+    await _plugin.cancel(id);
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        '하루코토',
+        messages[_random.nextInt(messages.length)],
+        _nextInstanceOfTime(hour, minute),
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } on PlatformException catch (error) {
+      // iOS permission can change between the check and the scheduling call.
+      if (ios == null ||
+          error.code != 'Error 2003' ||
+          error.details != 'UNErrorDomain') {
+        rethrow;
+      }
+    }
   }
 
   /// Cancel streak defense for today (called when user completes study)
