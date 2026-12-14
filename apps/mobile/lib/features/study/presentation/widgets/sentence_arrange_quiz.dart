@@ -22,6 +22,7 @@ class SentenceArrangeQuiz extends StatefulWidget {
     this.sessionId,
     this.initialAnsweredCount = 0,
     this.totalQuestions,
+    this.scrollControls = false,
   });
 
   final List<QuizQuestionModel> questions;
@@ -30,6 +31,7 @@ class SentenceArrangeQuiz extends StatefulWidget {
   final String? sessionId;
   final int initialAnsweredCount;
   final int? totalQuestions;
+  final bool scrollControls;
 
   @override
   State<SentenceArrangeQuiz> createState() => _SentenceArrangeQuizState();
@@ -150,24 +152,76 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
             ? AppColors.quizWrongText
             : AppColors.quizWrongTextDark;
 
+    // Keep enough of the scroll viewport for the choices at accessibility
+    // text sizes without reducing the system's text scale.
+    final scrollControls = widget.scrollControls;
+    final progress = QuizProgressBar(
+      progress: total == 0 ? 0 : position / total,
+      currentQuestion: position,
+      totalQuestions: total,
+    );
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (answered) ...[
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isCorrect ? LucideIcons.checkCircle2 : LucideIcons.xCircle,
+                  size: 14,
+                  color: statusColor,
+                ),
+                const SizedBox(width: AppSizes.xs),
+                Flexible(
+                  child: Text(
+                    isCorrect ? '정답이에요!' : '아쉬워요!',
+                    style: HaruTypography.krBody3.copyWith(color: statusColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSizes.sm),
+        ],
+        FilledButton(
+          key: const ValueKey('sentence-arrange-action'),
+          onPressed: answered
+              ? _next
+              : _selectedSlots.isEmpty
+                  ? null
+                  : _checkAnswer,
+          style: HaruButtonStyles.primary(
+            context,
+            size: HaruButtonSize.regular,
+          ),
+          child: Text(
+            answered
+                ? _flow.isLastQuestion(widget.questions.length)
+                    ? '결과 보기'
+                    : '다음 문제'
+                : '정답 확인',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: AppSizes.pageHorizontalEdge,
-          child: QuizProgressBar(
-            progress: total == 0 ? 0 : position / total,
-            currentQuestion: position,
-            totalQuestions: total,
-          ),
-        ),
+        if (!scrollControls)
+          Padding(padding: AppSizes.pageHorizontalEdge, child: progress),
         Expanded(
           child: SingleChildScrollView(
             key: ValueKey(_question.questionId),
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+            padding: EdgeInsets.fromLTRB(20, scrollControls ? 0 : 24, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (scrollControls) ...[progress, const SizedBox(height: 16)],
                 Container(
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
                   decoration: BoxDecoration(
@@ -265,65 +319,16 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
                       _bankToken(slot, tokenTextStyle),
                   ],
                 ),
+                if (scrollControls) ...[const SizedBox(height: 16), actions],
               ],
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (answered) ...[
-                Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        isCorrect
-                            ? LucideIcons.checkCircle2
-                            : LucideIcons.xCircle,
-                        size: 14,
-                        color: statusColor,
-                      ),
-                      const SizedBox(width: AppSizes.xs),
-                      Flexible(
-                        child: Text(
-                          isCorrect ? '정답이에요!' : '아쉬워요!',
-                          style: HaruTypography.krBody3.copyWith(
-                            color: statusColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSizes.sm),
-              ],
-              FilledButton(
-                key: const ValueKey('sentence-arrange-action'),
-                onPressed: answered
-                    ? _next
-                    : _selectedSlots.isEmpty
-                        ? null
-                        : _checkAnswer,
-                style: HaruButtonStyles.primary(
-                  context,
-                  size: HaruButtonSize.regular,
-                ),
-                child: Text(
-                  answered
-                      ? _flow.isLastQuestion(widget.questions.length)
-                          ? '결과 보기'
-                          : '다음 문제'
-                      : '정답 확인',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+        if (!scrollControls)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: actions,
           ),
-        ),
       ],
     );
   }
