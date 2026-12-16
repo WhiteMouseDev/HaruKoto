@@ -8,6 +8,7 @@ import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.d
 import 'package:harukoto_mobile/features/study/presentation/widgets/cloze_quiz.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/four_choice_quiz.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_page_content.dart';
+import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_saving_overlay.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_special_mode_content.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_standard_mode_content.dart';
 import 'package:harukoto_mobile/features/study/providers/quiz_session_provider.dart';
@@ -262,10 +263,56 @@ void main() {
             completing: true),
         onNext: () => nextCalls++,
       );
-      expect(find.text('답안을 저장하고 있어요...'), findsOneWidget);
+      expect(find.text('답안 저장 중'), findsOneWidget);
+      final barrier = find.descendant(
+        of: find.byType(QuizSavingOverlay),
+        matching: find.byType(ModalBarrier),
+      );
+      expect(tester.widget<ModalBarrier>(barrier).dismissible, isFalse);
       expect(find.byType(FourChoiceQuiz), findsOneWidget);
       await tester.tap(find.text('결과 보기'), warnIfMissed: false);
       expect(nextCalls, 0);
+    });
+
+    testWidgets('maximum text keeps saving centered and retry reachable',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 320));
+      tester.platformDispatcher.textScaleFactorTestValue = 53 / 17;
+      tester.view.padding = const FakeViewPadding(top: 16, bottom: 20);
+      addTearDown(() async {
+        await tester.binding.setSurfaceSize(null);
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.view.resetPadding();
+      });
+      final session = QuizSessionState(
+        loading: false,
+        questions: [_multipleChoiceQuestion()],
+        currentIndex: 1,
+      );
+      await _pumpQuizPageContent(tester,
+          session: session.copyWith(completing: true));
+
+      final saving = find.text('답안 저장 중');
+      expect(tester.getCenter(saving).dx, 160);
+      expect(tester.getRect(saving).left, greaterThanOrEqualTo(24));
+      expect(tester.widget<Text>(saving).textAlign, TextAlign.center);
+      expect(tester.takeException(), isNull);
+
+      const message = '답안을 저장하지 못했어요. 인터넷에 다시 연결하고 다시 시도해주세요.';
+      var retries = 0;
+      await _pumpQuizPageContent(tester,
+          session: session.copyWith(
+            completionError: const ApiException(message: message),
+          ),
+          onComplete: () => retries++);
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      final retry = find.widgetWithText(FilledButton, '다시 시도');
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(tester.getRect(retry).bottom, lessThanOrEqualTo(300));
+      await tester.tap(retry);
+      expect(retries, 1);
+      expect(tester.takeException(), isNull);
     });
 
     for (final mode in [null, 'matching']) {

@@ -20,6 +20,48 @@ import 'package:harukoto_mobile/features/study/providers/study_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('exit dialog fits both actions at maximum text on a narrow phone',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    tester.platformDispatcher.textScaleFactorTestValue = 53 / 17;
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      currentAccountIdProvider.overrideWithValue('quiz-answer-fixture'),
+      currentAccountReaderProvider
+          .overrideWithValue(() => 'quiz-answer-fixture'),
+      studyRepositoryProvider.overrideWithValue(_DelayedAnswerRepository()),
+    ]);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: QuizPage(count: 2)),
+    ));
+    try {
+      await tester.pumpAndSettle();
+      tester
+          .widget<QuizPageContent>(find.byType(QuizPageContent))
+          .onBackRequested();
+      await tester.pumpAndSettle();
+      final exit = find.widgetWithText(OutlinedButton, '종료');
+      final cancel = find.widgetWithText(FilledButton, '취소');
+      expect(tester.getRect(exit).bottom, lessThan(tester.getRect(cancel).top));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(Duration.zero);
+      container.dispose();
+    }
+  });
+
   for (final failFirstSave in [false, true]) {
     testWidgets(
         'partial exit drains POST, blocks failed writes and retries (failFirst=$failFirstSave)',
@@ -144,7 +186,7 @@ void main() {
           expect(find.byType(Dialog), findsNothing);
           expect(find.byType(QuizPage), findsOneWidget);
           expect(container.read(quizSessionProvider).sessionId, 'same-session');
-          expect(find.text('답안을 저장하고 있어요'), findsNothing);
+          expect(find.text('답안 저장 중'), findsNothing);
           requestExit();
         }
         await tester.pumpAndSettle();
@@ -152,7 +194,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(find.byType(QuizPage), findsOneWidget);
-        expect(find.text('답안을 저장하고 있어요'), findsOneWidget);
+        expect(find.text('답안 저장 중'), findsOneWidget);
         expect(repository.sessionReads, 1);
 
         repository.answerWrite.complete();
@@ -160,7 +202,7 @@ void main() {
         if (failFirstSave) {
           expect(find.byType(QuizPage), findsOneWidget);
           expect(find.text('답안을 저장하지 못했어요. 다시 시도해주세요.'), findsOneWidget);
-          expect(find.text('답안을 저장하고 있어요'), findsNothing);
+          expect(find.text('답안 저장 중'), findsNothing);
           expect(repository.sessionReads, 1);
           expect(dashboardReads, 1);
           expect(repository.savedListReads, 1);
