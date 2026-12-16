@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/quiz_settings_provider.dart';
 import '../../providers/quiz_session_provider.dart';
+import 'quiz_saving_overlay.dart';
 import 'quiz_special_mode_builder.dart';
 import 'quiz_special_mode_content.dart';
 import 'quiz_standard_mode_content.dart';
@@ -87,19 +88,24 @@ class QuizPageContent extends ConsumerWidget {
           Scaffold(
             body: SafeArea(
               child: Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(Icons.check_circle_outline, size: 48),
                       const SizedBox(height: 16),
-                      const Text('모든 답안이 저장됐어요'),
+                      const Text(
+                        '모든 답안이 저장됐어요',
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 16),
                       FilledButton(
                         onPressed: session.completing ? null : onComplete,
-                        child: Text(
-                            session.completing ? '결과를 확인하고 있어요' : '결과 확인하기'),
+                        child: const Text(
+                          '결과 확인하기',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                       TextButton(onPressed: onExit, child: Text(exitLabel)),
                     ],
@@ -171,54 +177,58 @@ class QuizPageContent extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        AbsorbPointer(absorbing: session.completing, child: content),
-        if (session.completing) ...[
-          ModalBarrier(color: theme.colorScheme.surface.withValues(alpha: 0.9)),
-          Center(
-            child: Material(
-              color: Colors.transparent,
-              child: Semantics(
-                liveRegion: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 16),
-                    Text('답안을 저장하고 있어요...', style: theme.textTheme.bodyLarge),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-        if (session.completionError case final error?)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Material(
-              color: theme.colorScheme.surfaceContainer,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(error.userMessage,
-                            style: theme.textTheme.bodyMedium),
+        ExcludeSemantics(
+          excluding: session.completing,
+          child: AbsorbPointer(absorbing: session.completing, child: content),
+        ),
+        if (session.completing)
+          QuizSavingOverlay(
+            barrierColor: theme.colorScheme.surface.withValues(alpha: 0.9),
+          )
+        else if (session.completionError case final error?)
+          Positioned.fill(
+            child: SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Material(
+                    color: theme.colorScheme.surfaceContainer,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Flexible(
+                              child: SingleChildScrollView(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    error.userMessage,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: onComplete,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                              ),
+                              child: const Text(
+                                '다시 시도',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: onComplete,
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48)),
-                        child: const Text('다시 시도'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

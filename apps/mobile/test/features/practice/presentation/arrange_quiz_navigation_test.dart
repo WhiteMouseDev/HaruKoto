@@ -64,7 +64,7 @@ void main() {
     await tester.tap(find.text('종료'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('답안을 저장하고 있어요'), findsOneWidget);
+    expect(find.text('답안 저장 중'), findsOneWidget);
     expect(find.byType(QuizPage), findsOneWidget);
 
     repository.firstWrite.completeError(TimeoutException('offline'));

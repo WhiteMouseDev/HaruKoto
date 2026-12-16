@@ -15,6 +15,7 @@ import '../providers/quiz_session_provider.dart';
 import 'quiz_launch.dart';
 import 'quiz_result_page.dart';
 import 'widgets/quiz_page_content.dart';
+import 'widgets/quiz_saving_overlay.dart';
 
 /// No-transition route for quiz pages (avoids distracting slide animation).
 Route<T> quizRoute<T>(Widget child) => PageRouteBuilder<T>(
@@ -320,25 +321,11 @@ class _QuizPageState extends ConsumerState<QuizPage>
     return _buildPopScope(
       child: Stack(
         children: [
-          content,
-          if (_savingOnExit) ...[
-            const ModalBarrier(dismissible: false, color: Colors.black26),
-            const Center(
-              child: Card(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 16),
-                      Text('답안을 저장하고 있어요'),
-                    ],
-                  ),
-                ),
-              ),
+          ExcludeSemantics(excluding: _savingOnExit, child: content),
+          if (_savingOnExit)
+            const Positioned.fill(
+              child: QuizSavingOverlay(barrierColor: Colors.black26),
             ),
-          ],
         ],
       ),
     );
@@ -422,38 +409,49 @@ class _QuizExitDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ink,
-                      side: BorderSide(
-                        color:
-                            light ? AppColors.redesignOutline : colors.outline,
-                      ),
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 11),
-                      shape: const StadiumBorder(),
-                      textStyle: HaruTypography.krRegularButton,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final exit = OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: ink,
+                    side: BorderSide(
+                      color: light ? AppColors.redesignOutline : colors.outline,
                     ),
-                    child: const Text('종료', textAlign: TextAlign.center),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.fromLTRB(12, 9, 12, 11),
+                    shape: const StadiumBorder(),
+                    textStyle: HaruTypography.krRegularButton,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    style: HaruButtonStyles.primary(
-                      context,
-                      size: HaruButtonSize.regular,
-                    ),
-                    child: const Text('취소', textAlign: TextAlign.center),
+                  child: const Text('종료', textAlign: TextAlign.center),
+                );
+                final cancel = FilledButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  style: HaruButtonStyles.primary(
+                    context,
+                    size: HaruButtonSize.regular,
                   ),
-                ),
-              ],
+                  child: const Text('취소', textAlign: TextAlign.center),
+                );
+                final buttonFontSize = MediaQuery.textScalerOf(context)
+                    .scale(HaruTypography.krRegularButton.fontSize!);
+                const gap = 8.0;
+                final halfWidth = (constraints.maxWidth - gap) / 2;
+                // Leave room for two Hangul glyphs and the button's padding.
+                if (halfWidth < buttonFontSize * 2 + 40) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [exit, const SizedBox(height: gap), cancel],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: exit),
+                    const SizedBox(width: gap),
+                    Expanded(child: cancel),
+                  ],
+                );
+              },
             ),
           ],
         ),
