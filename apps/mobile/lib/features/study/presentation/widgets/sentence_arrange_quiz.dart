@@ -9,6 +9,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 import 'quiz_progress_bar.dart';
 import 'special_quiz_flow_controller.dart';
@@ -234,7 +235,7 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
+                      LearningText(
                         _question.koreanSentence ?? _question.questionText,
                         textAlign: TextAlign.center,
                         style: HaruTypography.krTitle3.copyWith(
@@ -284,7 +285,7 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
                                       child: Center(
                                         widthFactor: 1,
                                         heightFactor: 1,
-                                        child: Text(
+                                        child: LearningText(
                                           _choices[slot],
                                           style: answered &&
                                                   !_isCorrectPlacement(
@@ -425,7 +426,7 @@ class _SentenceBankToken extends StatelessWidget {
           ),
           textStyle: textStyle,
         ),
-        child: Text(token, textAlign: TextAlign.center),
+        child: LearningText(token, textAlign: TextAlign.center),
       ),
     );
   }

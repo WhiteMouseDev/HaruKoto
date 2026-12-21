@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 import 'matching_quiz_controller.dart';
 
@@ -212,7 +213,7 @@ class _MatchTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (subText != null && subText != text) ...[
-                  Text(
+                  LearningText(
                     subText!,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -221,7 +222,7 @@ class _MatchTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                 ],
-                Text(
+                LearningText(
                   text,
                   style: isBold
                       ? theme.textTheme.bodyLarge

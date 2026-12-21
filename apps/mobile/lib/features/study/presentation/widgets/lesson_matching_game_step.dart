@@ -6,6 +6,7 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_semantic_colors.dart';
 import '../../../../core/theme/haru_typography.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_stage_actions.dart';
 
@@ -396,11 +397,11 @@ class _MatchCard extends StatelessWidget {
             children: [
               Transform.translate(
                 offset: const Offset(0, -2),
-                child: Text(label, textAlign: TextAlign.center),
+                child: LearningText(label, textAlign: TextAlign.center),
               ),
               if (reading case final value?) ...[
                 const SizedBox(height: AppSizes.xs / 2),
-                Text(
+                LearningText(
                   value,
                   textAlign: TextAlign.center,
                   style: HaruTypography.jpBody3.copyWith(

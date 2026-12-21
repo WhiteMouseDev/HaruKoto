@@ -8,6 +8,7 @@ import '../../../../core/services/tts_service.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 
 final _kanaTtsTextPattern =
@@ -130,7 +131,7 @@ class LessonDialogueBubble extends StatelessWidget {
         ) ??
         const TextStyle();
     final originalText = RichText(
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: LearningTextSizeScope.scalerOf(context),
       text: TextSpan(
         children:
             _buildHighlightedSpans(line.text, baseTextStyle, highlightColor),
@@ -174,7 +175,7 @@ class LessonDialogueBubble extends StatelessWidget {
             )
           else
             const SizedBox(height: AppSizes.xs),
-          Text(
+          LearningText(
             audioBelow ? translation : line.translation!,
             style: audioBelow
                 ? HaruTypography.jpBody3.copyWith(

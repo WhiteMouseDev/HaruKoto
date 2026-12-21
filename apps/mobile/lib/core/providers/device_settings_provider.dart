@@ -42,6 +42,14 @@ class DeviceSettingsNotifier extends Notifier<DeviceSettings> {
         state = state.copyWith(vocabularyQuizGradingMode: mode);
       });
 
+  Future<void> setLearningTextSize(LearningTextSize size) =>
+      _enqueuePreferenceWrite(() async {
+        if (state.learningTextSize == size) return;
+        await _repository.persistLearningTextSize(size);
+        if (!ref.mounted) return;
+        state = state.copyWith(learningTextSize: size);
+      });
+
   Future<void> _enqueuePreferenceWrite(Future<void> Function() persist) {
     final write = _pendingPreferenceWrite.then((_) async {
       if (!ref.mounted) return;

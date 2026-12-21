@@ -4,6 +4,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/word_entry_model.dart';
 import 'wrong_answers_mini_stat.dart';
 
@@ -115,7 +116,7 @@ class _WrongAnswerCardHeader extends StatelessWidget {
                       spacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
+                        LearningText(
                           entry.word,
                           style: TextStyle(
                             fontFamily: redesignJapaneseFontFamily,
@@ -126,7 +127,7 @@ class _WrongAnswerCardHeader extends StatelessWidget {
                           ),
                         ),
                         if (entry.reading.isNotEmpty)
-                          Text(
+                          LearningText(
                             entry.reading,
                             style: TextStyle(
                               fontFamily: redesignJapaneseFontFamily,
@@ -138,7 +139,7 @@ class _WrongAnswerCardHeader extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 3.5),
-                    Text(
+                    LearningText(
                       entry.meaningKo,
                       maxLines: expanded ? null : 1,
                       overflow: expanded
@@ -275,9 +276,10 @@ class _WrongAnswerCardDetail extends StatelessWidget {
               height: 1.5,
               color: foreground,
             ),
+            textScaler: LearningTextSizeScope.scalerOf(context),
           ),
           if (entry.exampleTranslation case final translation?)
-            Text(
+            LearningText(
               translation,
               style: TextStyle(
                 fontFamily: redesignFontFamily,

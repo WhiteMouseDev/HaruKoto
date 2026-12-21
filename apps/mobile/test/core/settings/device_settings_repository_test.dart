@@ -9,6 +9,39 @@ import 'package:harukoto_mobile/core/settings/device_settings_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test(
+    'learning text size falls back to system and survives a restart',
+    () async {
+      SharedPreferences.setMockInitialValues({'learning_text_size': 'unknown'});
+      final prefs = await SharedPreferences.getInstance();
+      final repository = DeviceSettingsRepository(
+        sharedPreferences: prefs,
+        notificationScheduler: _FakeNotificationScheduler(),
+        soundDriver: _FakeToggleSettingDriver(),
+        hapticDriver: _FakeToggleSettingDriver(),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          deviceSettingsRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(
+        container.read(deviceSettingsProvider).learningTextSize,
+        LearningTextSize.system,
+      );
+      final notifier = container.read(deviceSettingsProvider.notifier);
+      await notifier.setLearningTextSize(LearningTextSize.extraLarge);
+      await prefs.reload();
+      expect(repository.load().learningTextSize, LearningTextSize.extraLarge);
+
+      await notifier.setLearningTextSize(LearningTextSize.system);
+      await prefs.reload();
+      expect(repository.load().learningTextSize, LearningTextSize.system);
+    },
+  );
+
   for (final firstFails in [false, true]) {
     test('theme writes remain ordered when the first write fails: $firstFails',
         () async {

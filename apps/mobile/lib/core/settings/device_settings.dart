@@ -54,12 +54,34 @@ enum AppThemePreference {
 
 enum VocabularyQuizGradingMode { confirm, immediate }
 
+enum LearningTextSize {
+  system,
+  normal,
+  large,
+  extraLarge;
+
+  static LearningTextSize fromStorage(Object? value) => switch (value) {
+        'normal' => normal,
+        'large' => large,
+        'extraLarge' => extraLarge,
+        _ => system,
+      };
+
+  TextScaler textScaler(TextScaler systemTextScaler) => switch (this) {
+        system => systemTextScaler,
+        normal => TextScaler.noScaling,
+        large => const TextScaler.linear(1.2),
+        extraLarge => const TextScaler.linear(1.4),
+      };
+}
+
 class DeviceSettings {
   const DeviceSettings({
     this.themePreference = AppThemePreference.light,
     this.soundEnabled = true,
     this.hapticEnabled = true,
     this.vocabularyQuizGradingMode = VocabularyQuizGradingMode.confirm,
+    this.learningTextSize = LearningTextSize.system,
     this.reminderEnabled = true,
     this.reminderHour = 9,
     this.reminderMinute = 0,
@@ -70,6 +92,7 @@ class DeviceSettings {
   final bool soundEnabled;
   final bool hapticEnabled;
   final VocabularyQuizGradingMode vocabularyQuizGradingMode;
+  final LearningTextSize learningTextSize;
   final bool reminderEnabled;
   final int reminderHour;
   final int reminderMinute;
@@ -92,6 +115,7 @@ class DeviceSettings {
     bool? soundEnabled,
     bool? hapticEnabled,
     VocabularyQuizGradingMode? vocabularyQuizGradingMode,
+    LearningTextSize? learningTextSize,
     bool? reminderEnabled,
     int? reminderHour,
     int? reminderMinute,
@@ -103,6 +127,7 @@ class DeviceSettings {
       hapticEnabled: hapticEnabled ?? this.hapticEnabled,
       vocabularyQuizGradingMode:
           vocabularyQuizGradingMode ?? this.vocabularyQuizGradingMode,
+      learningTextSize: learningTextSize ?? this.learningTextSize,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderHour: reminderHour ?? this.reminderHour,
       reminderMinute: reminderMinute ?? this.reminderMinute,

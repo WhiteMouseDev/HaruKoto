@@ -13,7 +13,9 @@ import 'package:harukoto_mobile/features/my/data/models/profile_detail_model.dar
 import 'package:harukoto_mobile/features/my/data/my_repository.dart';
 import 'package:harukoto_mobile/features/my/presentation/my_page.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/account_section.dart';
+import 'package:harukoto_mobile/features/my/presentation/widgets/learning_text_size_sheet.dart';
 import 'package:harukoto_mobile/features/my/presentation/widgets/profile_hero.dart';
+import 'package:harukoto_mobile/features/my/presentation/widgets/settings_menu.dart';
 import 'package:harukoto_mobile/features/my/providers/my_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -66,7 +68,6 @@ void main() {
         expect(find.bySemanticsLabel('총 XP 320'), findsOneWidget);
         expect(find.bySemanticsLabel('최장 연속 7일'), findsOneWidget);
         expect(find.text('나의 학습 통계'), findsOneWidget);
-        expect(find.text('앱 설정'), findsOneWidget);
 
         final metrics = find.byType(ProfileMetricsCard);
         expect(tester.getSize(metrics).height, 89);
@@ -87,6 +88,9 @@ void main() {
         ));
         expect(badge.style?.fontSize, 12);
         expect(badge.style?.fontWeight, FontWeight.w500);
+
+        await tester.scrollUntilVisible(find.text('앱 설정'), 200);
+        expect(find.text('앱 설정'), findsOneWidget);
       } finally {
         semantics.dispose();
       }
@@ -116,7 +120,77 @@ void main() {
 
       expect(find.text('데이터를 불러올 수 없습니다'), findsOneWidget);
       expect(find.text('다시 시도'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('테마 선택'), 200);
       expect(find.text('테마 선택'), findsOneWidget);
+    });
+
+    testWidgets('learning settings preview and save content text size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        await _buildMyPage(_FakeMyRepository(), textScale: 2),
+      );
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      final settings = find.byType(SettingsMenu);
+      final entry = find.descendant(
+        of: settings,
+        matching: find.text('학습 글자 크기'),
+      );
+      final sheet = find.byType(LearningTextSizeSheet);
+      Finder inSheet(String label) =>
+          find.descendant(of: sheet, matching: find.text(label));
+      Future<void> tapVisible(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        find.descendant(of: settings, matching: find.text('기기 설정')),
+        findsOneWidget,
+      );
+      await tapVisible(entry);
+      expect(inSheet('기기 글자 크기와 동일'), findsOneWidget);
+      final japanese = inSheet('日本語');
+      final reading = inSheet('にほんご');
+      expect(tester.widget<Text>(japanese).textScaler!.scale(24), 48);
+      expect(
+        tester.getBottomLeft(reading).dy,
+        lessThanOrEqualTo(tester.getTopLeft(japanese).dy),
+      );
+
+      await tapVisible(inSheet('더 크게'));
+      expect(
+        tester.widget<Text>(japanese).textScaler!.scale(24),
+        closeTo(33.6, 0.01),
+      );
+      expect(
+        tester.widget<Text>(reading).textScaler!.scale(13),
+        closeTo(18.2, 0.01),
+      );
+      expect(prefs.getString('learning_text_size'), isNull);
+      expect(tester.widget<Text>(inSheet('적용')).textScaler, isNull);
+      await tapVisible(inSheet('적용'));
+
+      expect(sheet, findsNothing);
+      expect(prefs.getString('learning_text_size'), 'extraLarge');
+      expect(
+        find.descendant(of: settings, matching: find.text('더 크게')),
+        findsOneWidget,
+      );
+
+      await tapVisible(entry);
+      await tapVisible(inSheet('보통'));
+      expect(tester.widget<Text>(japanese).textScaler!.scale(24), 24);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(prefs.getString('learning_text_size'), 'extraLarge');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('keeps the profile and waits for a pull refresh to finish',

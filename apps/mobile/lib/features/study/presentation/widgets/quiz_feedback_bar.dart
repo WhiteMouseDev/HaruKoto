@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/haru_button_styles.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 
 class QuizFeedbackBar extends StatelessWidget {
@@ -106,7 +107,7 @@ class QuizFeedbackBar extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 72),
               child: SingleChildScrollView(
-                child: Text(
+                child: LearningText(
                   detail,
                   textAlign: TextAlign.center,
                   style: TextStyle(

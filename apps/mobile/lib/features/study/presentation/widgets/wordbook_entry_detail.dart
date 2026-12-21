@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/app_skeleton.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/wordbook_entry_model.dart';
 import '../../providers/study_provider.dart';
 import 'wordbook_entry_dialog.dart';
@@ -147,8 +150,10 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
         final loading = snapshot.connectionState != ConnectionState.done;
         final entry = loading ? null : snapshot.data;
         final exampleContent = _exampleContent(context, snapshot);
-        final bodyTextSize = MediaQuery.textScalerOf(context).scale(
-          HaruTypography.krBody3.fontSize!,
+        final fontSize = HaruTypography.krBody3.fontSize!;
+        final bodyTextSize = math.max(
+          MediaQuery.textScalerOf(context).scale(fontSize),
+          LearningTextSizeScope.scalerOf(context).scale(fontSize),
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -212,10 +217,10 @@ class _WordbookEntryDetailState extends ConsumerState<WordbookEntryDetail> {
               style: HaruTypography.krBody3
                   .copyWith(color: foreground, fontWeight: FontWeight.w600)),
           const SizedBox(height: AppSizes.xs),
-          Text(example,
+          LearningText(example,
               style: HaruTypography.jpBody3.copyWith(color: foreground)),
           if (translation.isNotEmpty)
-            Text(translation,
+            LearningText(translation,
                 style: HaruTypography.krBody3.copyWith(color: secondary)),
         ],
       );

@@ -6,6 +6,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/app_sheet_handle.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/learning_goals.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_stage_actions.dart';
@@ -162,7 +163,7 @@ class LessonContextPreviewStep extends StatelessWidget {
                 ],
                 if (scene != null && scene.isNotEmpty) ...[
                   const SizedBox(height: AppSizes.sm),
-                  Text(
+                  LearningText(
                     scene,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontFamily: redesignFontFamily,
@@ -329,6 +330,7 @@ class _LessonGoalCard extends StatelessWidget {
                     TextSpan(text: goal),
                 ],
               ),
+              textScaler: LearningTextSizeScope.scalerOf(context),
               textAlign: TextAlign.center,
               style: style,
             ),
@@ -379,7 +381,7 @@ class _LessonGrammarOverview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
+            LearningText(
               item.pattern,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontFamily: redesignFontFamily,
@@ -390,7 +392,7 @@ class _LessonGrammarOverview extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSizes.xs),
-            Text(
+            LearningText(
               item.meaningKo,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontFamily: redesignFontFamily,
