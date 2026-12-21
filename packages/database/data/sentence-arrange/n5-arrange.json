@@ -432,7 +432,7 @@
       { "text": "に", "type": "particle", "meaning": "에", "order": 3 },
       { "text": "いきます", "type": "verb", "meaning": "갑니다", "order": 4 }
     ],
-    "explanation": "동사ます형+に+いきます로 '~하러 갑니다'를 나타냅니다. 목적의 に입니다.",
+    "explanation": "‘およぎ’는 ‘およぎます’에서 ‘ます’를 뺀 형태예요. ‘およぎに’는 ‘수영하러’라는 목적을, ‘うみに’는 ‘바다에’라는 목적지를 나타내요. 두 표현은 순서를 바꿔도 뜻이 같아요.",
     "grammarPoint": "~にいきます (목적의 に)",
     "jlptLevel": "N5",
     "difficulty": 3,

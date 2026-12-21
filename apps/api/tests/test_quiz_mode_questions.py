@@ -107,6 +107,38 @@ def test_n5_item_28_alternate_does_not_apply_to_another_level_or_order(level, or
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("supports_alternates", [False, True])
+async def test_n5_item_28_explains_the_two_roles_of_ni(supports_alternates):
+    tokens = ["およぎ", "に", "うみ", "に", "いきます"]
+    item = SimpleNamespace(
+        id=uuid.uuid4(),
+        order=28,
+        korean_sentence="수영을 하러 바다에 갑니다",
+        japanese_sentence="およぎにうみにいきます",
+        tokens=tokens,
+        explanation="카탈로그 해설",
+    )
+    pool = MagicMock()
+    pool.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[_scalars_result([item]), pool])
+
+    [question] = await load_sentence_arrange_questions(
+        db, jlpt_level="N5", count=1, stage_content_ids=[], supports_alternate_token_orders=supports_alternates
+    )
+
+    assert question["tokens"] == tokens
+    assert question["explanation"] == (
+        "‘およぎ’는 ‘およぎます’에서 ‘ます’를 뺀 형태예요. ‘およぎに’는 ‘수영하러’라는 목적을, "
+        "‘うみに’는 ‘바다에’라는 목적지를 나타내요. 두 표현은 순서를 바꿔도 뜻이 같아요."
+    )
+    if supports_alternates:
+        assert question["alternateTokenOrders"] == [["うみ", "に", "およぎ", "に", "いきます"]]
+    else:
+        assert "alternateTokenOrders" not in question
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supports_alternates", [False, True])
 @pytest.mark.parametrize("split_tiles", [False, True])
 async def test_n5_item_3_reviewed_explanation_matches_production_tiles(supports_alternates, split_tiles):
     tokens = ["まいにち", "にほんご", "を"] + (["べんきょう", "します"] if split_tiles else ["べんきょうします"])
