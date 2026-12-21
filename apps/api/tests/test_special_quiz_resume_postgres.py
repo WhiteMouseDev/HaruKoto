@@ -406,11 +406,27 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
         ),
         pytest.param(
             JlptLevel.N4,
+            7,
+            "그는 이미 돌아갔을 것입니다",
+            "かれ は もう かえった はずです",
+            ["もう かれ は かえった はずです"],
+            id="n4-7-already-returned",
+        ),
+        pytest.param(
+            JlptLevel.N4,
             32,
             "선생님이 교실에 들어오자 모두 조용해졌습니다",
             "せんせい が きょうしつ に はいると みんな しずかに なりました",
             ["きょうしつ に せんせい が はいると みんな しずかに なりました"],
             id="destination",
+        ),
+        pytest.param(
+            JlptLevel.N4,
+            44,
+            "그 가게는 이미 닫혀 있을 것입니다",
+            "その みせ は もう しまっている はずです",
+            ["もう その みせ は しまっている はずです"],
+            id="n4-44-already-closed",
         ),
         pytest.param(
             JlptLevel.N4,
@@ -423,6 +439,14 @@ async def test_arrange_resume_keeps_approved_distractors_after_catalog_changes(w
                 "ごはん を ちょうど いま たべた ところです",
             ],
             id="just-finished",
+        ),
+        pytest.param(
+            JlptLevel.N4,
+            57,
+            "비가 와도 운동회는 합니다",
+            "あめ が ふっても うんどうかい は します",
+            ["うんどうかい は あめ が ふっても します"],
+            id="n4-57-concession",
         ),
         pytest.param(
             JlptLevel.N5,

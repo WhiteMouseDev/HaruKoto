@@ -16,7 +16,7 @@ describe('approved N5 sentence orders', () => {
       webOrders
         .filter(({ explanation }) => explanation)
         .map(({ order }) => order)
-    ).toEqual([3, 7, 14, 19, 41, 42, 43]);
+    ).toEqual([3, 7, 14, 19, 28, 41, 42, 43]);
   });
 
   it.each(webOrders)(
@@ -43,10 +43,14 @@ describe('approved N5 sentence orders', () => {
     }
   );
 
-  it('keeps the reviewed purpose and destination order for question 28', () => {
-    expect(
-      webOrders.find(({ order }) => order === 28)?.alternateTokenOrders
-    ).toEqual([['うみ', 'に', 'およぎ', 'に', 'いきます']]);
+  it('explains both uses of に and keeps the alternate order for question 28', () => {
+    const question = webOrders.find(({ order }) => order === 28);
+    expect(question?.alternateTokenOrders).toEqual([
+      ['うみ', 'に', 'およぎ', 'に', 'いきます'],
+    ]);
+    expect(question?.explanation).toBe(
+      '‘およぎ’는 ‘およぎます’에서 ‘ます’를 뺀 형태예요. ‘およぎに’는 ‘수영하러’라는 목적을, ‘うみに’는 ‘바다에’라는 목적지를 나타내요. 두 표현은 순서를 바꿔도 뜻이 같아요.'
+    );
   });
 
   it.each([

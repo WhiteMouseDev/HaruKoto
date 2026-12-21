@@ -8,7 +8,7 @@ describe('approved N4 sentence orders', () => {
   it('ships the same reviewed questions in Web and FastAPI', () => {
     expect(webOrders).toEqual(apiOrders);
     expect(webOrders.map(({ order }) => order)).toEqual([
-      2, 3, 4, 5, 21, 27, 32, 39, 40, 45, 49, 50, 55, 59,
+      2, 3, 4, 5, 7, 21, 27, 32, 39, 40, 44, 45, 49, 50, 55, 57, 59,
     ]);
   });
 
@@ -37,6 +37,7 @@ describe('approved N4 sentence orders', () => {
 
   it.each([
     [3, [['しりょう', 'を', 'あした', 'の', 'ために', 'よんで', 'おきました']]],
+    [7, [['もう', 'かれ', 'は', 'かえった', 'はずです']]],
     [
       32,
       [
@@ -52,6 +53,7 @@ describe('approved N4 sentence orders', () => {
         ],
       ],
     ],
+    [44, [['もう', 'その', 'みせ', 'は', 'しまっている', 'はずです']]],
     [
       45,
       [
@@ -60,6 +62,7 @@ describe('approved N4 sentence orders', () => {
         ['ごはん', 'を', 'ちょうど', 'いま', 'たべた', 'ところです'],
       ],
     ],
+    [57, [['うんどうかい', 'は', 'あめ', 'が', 'ふっても', 'します']]],
   ] as const)(
     'ships exactly the approved orders for N4 question %i',
     (order, alternatives) => {
