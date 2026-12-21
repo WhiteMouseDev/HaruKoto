@@ -5,6 +5,7 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 
 final _koreanWord = RegExp(r'[가-힣]{2,}');
 
@@ -167,7 +168,7 @@ class LessonLearningCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSizes.xl),
-                    Text(
+                    LearningText(
                       term,
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -181,7 +182,7 @@ class LessonLearningCard extends StatelessWidget {
                     ),
                     if (reading case final readingText?) ...[
                       const SizedBox(height: AppSizes.xs),
-                      Text(
+                      LearningText(
                         readingText,
                         textAlign: TextAlign.center,
                         style: captionStyle.copyWith(
@@ -202,7 +203,7 @@ class LessonLearningCard extends StatelessWidget {
                           borderRadius:
                               BorderRadius.circular(AppSizes.radiusSm),
                         ),
-                        child: Text(
+                        child: LearningText(
                           meaning,
                           textAlign: TextAlign.center,
                           style: HaruTypography.krTitle3
@@ -212,7 +213,7 @@ class LessonLearningCard extends StatelessWidget {
                     ],
                     if (explanation case final explanationText?) ...[
                       const SizedBox(height: AppSizes.md),
-                      Text(
+                      LearningText(
                         // Keep Korean words together at ordinary line breaks.
                         explanationText.replaceAllMapped(
                           _koreanWord,

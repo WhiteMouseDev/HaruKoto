@@ -5,6 +5,7 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/wordbook_entry_model.dart';
 
 class WordbookEntryCardContent extends StatelessWidget {
@@ -53,7 +54,7 @@ class WordbookEntryCardContent extends StatelessWidget {
                 spacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
+                  LearningText(
                     entry.word,
                     style: HaruTypography.krTitle3.copyWith(
                       color: foreground,
@@ -63,13 +64,13 @@ class WordbookEntryCardContent extends StatelessWidget {
                     ),
                   ),
                   if (entry.reading.trim().isNotEmpty)
-                    Text(entry.reading,
+                    LearningText(entry.reading,
                         style:
                             HaruTypography.jpBody3.copyWith(color: secondary)),
                 ],
               ),
               const SizedBox(height: 2),
-              Text(entry.meaningKo,
+              LearningText(entry.meaningKo,
                   style: HaruTypography.krBody3.copyWith(color: secondary)),
             ],
           ),

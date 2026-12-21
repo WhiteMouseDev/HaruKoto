@@ -5,6 +5,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/services/tts_service.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_dialogue_bubble.dart';
 import 'lesson_dialogue_audio_control.dart';
@@ -118,7 +119,7 @@ class _LessonGuidedReadingStepState extends State<LessonGuidedReadingStep>
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
+                  child: LearningText(
                     scene,
                     textAlign: TextAlign.center,
                     style: HaruTypography.krBody3.copyWith(color: foreground),

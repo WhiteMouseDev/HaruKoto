@@ -5,6 +5,7 @@ import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 
 const _correct = Color(0xFF00C853);
@@ -117,7 +118,7 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
           ),
           const SizedBox(height: AppSizes.lg),
         ],
-        Text(
+        LearningText(
           widget.question.questionText,
           style: theme.textTheme.headlineMedium?.copyWith(
             fontFamily: redesignJapaneseFontFamily,
@@ -131,7 +132,7 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
         ),
         if (showReading) ...[
           const SizedBox(height: 3.2),
-          Text(
+          LearningText(
             reading,
             style: theme.textTheme.bodyMedium?.copyWith(
               fontFamily: redesignJapaneseFontFamily,
@@ -229,7 +230,7 @@ class _FourChoiceQuizState extends State<FourChoiceQuiz>
                   padding: const EdgeInsets.fromLTRB(17, 10.5, 17, 11.5) -
                       EdgeInsets.all(borderWidth),
                   child: Center(
-                    child: Text(
+                    child: LearningText(
                       option.text,
                       style: HaruTypography.krCompactButton.copyWith(
                         color: light

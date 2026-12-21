@@ -91,6 +91,7 @@ class DeviceSettingsRepository {
   static const _keySoundEnabled = 'sound_enabled';
   static const _keyHapticEnabled = 'haptic_enabled';
   static const _keyVocabularyQuizGradingMode = 'vocabulary_quiz_grading_mode';
+  static const _keyLearningTextSize = 'learning_text_size';
   static const _keyReminderEnabled = 'notification_reminder_enabled';
   static const _keyReminderHour = 'notification_reminder_hour';
   static const _keyReminderMinute = 'notification_reminder_minute';
@@ -112,6 +113,9 @@ class DeviceSettingsRepository {
       vocabularyQuizGradingMode: gradingMode == 'immediate'
           ? VocabularyQuizGradingMode.immediate
           : VocabularyQuizGradingMode.confirm,
+      learningTextSize: LearningTextSize.fromStorage(
+        _sharedPreferences.get(_keyLearningTextSize),
+      ),
       reminderEnabled: _sharedPreferences.getBool(_keyReminderEnabled) ?? true,
       reminderHour: _sharedPreferences.getInt(_keyReminderHour) ?? 9,
       reminderMinute: _sharedPreferences.getInt(_keyReminderMinute) ?? 0,
@@ -133,6 +137,13 @@ class DeviceSettingsRepository {
         _keyVocabularyQuizGradingMode,
         mode.name,
         failureMessage: 'Vocabulary quiz grading mode was not saved',
+      );
+
+  Future<void> persistLearningTextSize(LearningTextSize size) =>
+      _persistPreference(
+        _keyLearningTextSize,
+        size.name,
+        failureMessage: 'Learning text size was not saved',
       );
 
   Future<void> _persistPreference(

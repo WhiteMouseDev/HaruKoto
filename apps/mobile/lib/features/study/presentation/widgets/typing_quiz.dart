@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 import 'special_quiz_flow_controller.dart';
 
@@ -105,7 +106,7 @@ class _TypingQuizState extends State<TypingQuiz> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  LearningText(
                     _question.prompt ?? _question.questionText,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -114,7 +115,7 @@ class _TypingQuizState extends State<TypingQuiz> {
                   ),
                   if (_question.hint != null) ...[
                     const SizedBox(height: 8),
-                    Text(
+                    LearningText(
                       _question.hint!,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color:
@@ -131,27 +132,32 @@ class _TypingQuizState extends State<TypingQuiz> {
         // Input
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: TextField(
-            controller: _controller,
-            enabled: !_flow.answered,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge,
-            decoration: InputDecoration(
-              hintText: 'ここに入力...',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: theme.colorScheme.outline),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide:
-                    BorderSide(color: theme.colorScheme.primary, width: 2),
-              ),
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: LearningTextSizeScope.scalerOf(context),
             ),
-            onSubmitted: (_) => _submit(),
+            child: TextField(
+              controller: _controller,
+              enabled: !_flow.answered,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
+              decoration: InputDecoration(
+                hintText: 'ここに入力...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: theme.colorScheme.outline),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide:
+                      BorderSide(color: theme.colorScheme.primary, width: 2),
+                ),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
           ),
         ),
 
@@ -181,7 +187,7 @@ class _TypingQuizState extends State<TypingQuiz> {
                   ),
                   if (!_flow.isCorrect) ...[
                     const SizedBox(height: 4),
-                    Text(
+                    LearningText(
                       '정답: ${_question.answer}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color:

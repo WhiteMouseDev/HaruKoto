@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/word_entry_model.dart';
 
 class LearnedWordCardDetail extends StatelessWidget {
@@ -129,10 +130,11 @@ class _LearnedWordExampleSentence extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(word.exampleSentence!, style: theme.textTheme.bodySmall),
+              LearningText(word.exampleSentence!,
+                  style: theme.textTheme.bodySmall),
               if (word.exampleTranslation != null) ...[
                 const SizedBox(height: 4),
-                Text(
+                LearningText(
                   word.exampleTranslation!,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.5),

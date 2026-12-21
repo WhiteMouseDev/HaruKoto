@@ -7,6 +7,7 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 import '../../domain/lesson_reorder_feedback.dart';
 import 'lesson_stage_actions.dart';
@@ -204,7 +205,7 @@ class _LessonSentenceReorderStepState extends State<LessonSentenceReorderStep> {
         label: text,
         value: _gradeLabel(correct),
         excludeSemantics: true,
-        child: Text(
+        child: LearningText(
           text,
           style: _reorderTextStyle.copyWith(
             color: correct == false
@@ -369,7 +370,7 @@ class _LessonSentenceReorderStepState extends State<LessonSentenceReorderStep> {
                   ),
                   child: Column(
                     children: [
-                      Text(
+                      LearningText(
                         prompt,
                         textAlign: TextAlign.center,
                         style: HaruTypography.krTitle3.copyWith(
@@ -463,7 +464,7 @@ class _LessonSentenceReorderStepState extends State<LessonSentenceReorderStep> {
                     ),
                   ),
                   if (_showHint)
-                    Text(hint,
+                    LearningText(hint,
                         style: HaruTypography.krBody3.copyWith(color: muted)),
                 ],
               ],
@@ -563,7 +564,7 @@ class _ReorderToken extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: Text(
+            child: LearningText(
               text,
               textAlign: TextAlign.center,
               style: _reorderTextStyle.copyWith(

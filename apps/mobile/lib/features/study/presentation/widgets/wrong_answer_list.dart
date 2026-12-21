@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_result_model.dart';
 import 'quiz_result_wrong_icon.dart';
 
@@ -142,7 +143,7 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                 spacing: redesigned ? 6 : 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
+                  LearningText(
                     item.word,
                     style: redesigned
                         ? HaruTypography.jpBody3.copyWith(
@@ -157,7 +158,7 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                           ),
                   ),
                   if (item.reading case final reading?)
-                    Text(
+                    LearningText(
                       reading,
                       style: redesigned
                           ? HaruTypography.jpBody3.copyWith(
@@ -171,7 +172,7 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
               );
               final meaning = item.meaningKo.isEmpty
                   ? null
-                  : Text(
+                  : LearningText(
                       item.meaningKo,
                       style: redesigned
                           ? HaruTypography.krBody3.copyWith(
@@ -240,11 +241,11 @@ class _WrongAnswerListState extends State<WrongAnswerList> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(item.exampleSentence!,
+                              LearningText(item.exampleSentence!,
                                   style: theme.textTheme.bodySmall),
                               if (item.exampleTranslation != null) ...[
                                 const SizedBox(height: 4),
-                                Text(
+                                LearningText(
                                   item.exampleTranslation!,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: theme.colorScheme.onSurface

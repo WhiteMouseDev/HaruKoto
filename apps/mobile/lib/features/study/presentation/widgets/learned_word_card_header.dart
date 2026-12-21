@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../shared/widgets/tts_play_button.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/word_entry_model.dart';
 
 class LearnedWordCardHeader extends StatelessWidget {
@@ -24,7 +25,7 @@ class LearnedWordCardHeader extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
+                  LearningText(
                     word.word,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -36,7 +37,7 @@ class LearnedWordCardHeader extends StatelessWidget {
                     iconSize: 16,
                   ),
                   const SizedBox(width: 8),
-                  Text(
+                  LearningText(
                     word.reading,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
@@ -45,7 +46,7 @@ class LearnedWordCardHeader extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 2),
-              Text(
+              LearningText(
                 word.meaningKo,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),

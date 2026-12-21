@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 
 BoxDecoration lessonPreviewRowDecoration(ThemeData theme) {
@@ -58,7 +59,7 @@ class LessonVocabPreviewRow extends StatelessWidget {
                     spacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
+                      LearningText(
                         vocab.word,
                         style: style?.copyWith(
                           fontSize: 16,
@@ -66,7 +67,7 @@ class LessonVocabPreviewRow extends StatelessWidget {
                         ),
                       ),
                       if (reading.isNotEmpty && reading != vocab.word)
-                        Text(
+                        LearningText(
                           reading,
                           style: style?.copyWith(
                             fontSize: 12,
@@ -78,7 +79,7 @@ class LessonVocabPreviewRow extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: AppSizes.xs),
-                  Text(vocab.meaningKo, style: style),
+                  LearningText(vocab.meaningKo, style: style),
                 ],
               ),
             ),

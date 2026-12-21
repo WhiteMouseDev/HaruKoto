@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 import 'special_quiz_flow_controller.dart';
 
@@ -91,6 +92,7 @@ class _ClozeQuizState extends State<ClozeQuiz> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   RichText(
+                    textScaler: LearningTextSizeScope.scalerOf(context),
                     textAlign: TextAlign.center,
                     text: TextSpan(
                       style: theme.textTheme.headlineSmall?.copyWith(
@@ -122,7 +124,7 @@ class _ClozeQuizState extends State<ClozeQuiz> {
                   ),
                   if (_question.translation != null) ...[
                     const SizedBox(height: 12),
-                    Text(
+                    LearningText(
                       _question.translation!,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color:
@@ -175,7 +177,7 @@ class _ClozeQuizState extends State<ClozeQuiz> {
                         border: Border.all(color: borderColor, width: 2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
+                      child: LearningText(
                         option.text,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w500,

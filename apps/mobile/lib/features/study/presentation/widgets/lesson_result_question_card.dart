@@ -4,6 +4,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/theme/haru_typography.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 import 'lesson_result_feedback.dart';
 
@@ -88,7 +89,7 @@ class LessonResultQuestionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
+          LearningText(
             prompt == null || prompt.isEmpty ? '이 문항의 원문을 확인할 수 없어요.' : prompt,
             style: bodyStyle.copyWith(
               fontFamilyFallback: const [redesignJapaneseFontFamily],
@@ -100,7 +101,7 @@ class LessonResultQuestionCard extends StatelessWidget {
             runSpacing: 2,
             children: [
               Text(isSentence ? '완성 문장' : '정답', style: labelStyle),
-              Text(
+              LearningText(
                 answer ?? '정답 정보를 확인할 수 없어요.',
                 style: answer == null
                     ? detailStyle
@@ -114,7 +115,7 @@ class LessonResultQuestionCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text('해설', style: labelStyle),
-          Text(
+          LearningText(
             explanation == null || explanation.isEmpty
                 ? '이 문항에는 별도 해설이 없어요.'
                 : explanation,

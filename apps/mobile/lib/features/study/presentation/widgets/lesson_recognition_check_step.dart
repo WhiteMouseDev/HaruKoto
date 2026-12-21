@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/sizes.dart';
 import '../../../../core/theme/text_theme.dart';
+import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/lesson_models.dart';
 import '../../domain/lesson_recognition_feedback.dart';
 import 'lesson_stage_actions.dart';
@@ -166,7 +167,7 @@ class LessonRecognitionCheckStep extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: AppSizes.xl),
-                  Text(
+                  LearningText(
                     question.prompt,
                     textAlign: TextAlign.center,
                     style: smallText.copyWith(
@@ -213,7 +214,7 @@ class LessonRecognitionCheckStep extends StatelessWidget {
                           ),
                           if (grade == false && correctOption != null) ...[
                             const SizedBox(height: AppSizes.xs),
-                            Text(
+                            LearningText(
                               '정답: ${correctOption.text}',
                               textAlign: TextAlign.center,
                               style: smallText.copyWith(
@@ -225,7 +226,7 @@ class LessonRecognitionCheckStep extends StatelessWidget {
                           if (explanation?.trim() case final text?
                               when text.isNotEmpty) ...[
                             const SizedBox(height: AppSizes.xs),
-                            Text(
+                            LearningText(
                               text,
                               textAlign: TextAlign.center,
                               style: smallText.copyWith(color: muted),
@@ -336,7 +337,7 @@ class _RecognitionOption extends StatelessWidget {
             fontWeight: FontWeight.w500,
           ),
         ),
-        child: Text(option.text, textAlign: TextAlign.center),
+        child: LearningText(option.text, textAlign: TextAlign.center),
       ),
     );
   }
