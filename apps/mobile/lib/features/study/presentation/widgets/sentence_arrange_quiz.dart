@@ -40,6 +40,7 @@ class SentenceArrangeQuiz extends StatefulWidget {
 
 class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
   final _flow = SpecialQuizFlowController();
+  final _actionsKey = GlobalKey();
   final _selectedSlots = <int>[];
   late List<String> _choices;
   late List<int> _bankSlots;
@@ -89,6 +90,21 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
     final isCorrect = _matchesAcceptedOrder();
     setState(() => _flow.answer(isCorrect: isCorrect));
     widget.onAnswer(_question.questionId, isCorrect);
+    if (widget.scrollControls) {
+      // Feedback adds height above the button inside the scroll view.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final actionsContext = _actionsKey.currentContext;
+        if (actionsContext == null) return;
+        Scrollable.ensureVisible(
+          actionsContext,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: MediaQuery.disableAnimationsOf(actionsContext)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      });
+    }
   }
 
   bool _matchesAcceptedOrder() {
@@ -162,6 +178,7 @@ class _SentenceArrangeQuizState extends State<SentenceArrangeQuiz> {
       totalQuestions: total,
     );
     final actions = Column(
+      key: _actionsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (answered) ...[

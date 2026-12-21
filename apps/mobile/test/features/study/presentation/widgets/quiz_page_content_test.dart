@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
+import 'package:harukoto_mobile/core/providers/learning_text_size_provider.dart';
 import 'package:harukoto_mobile/core/providers/shared_preferences_provider.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/presentation/widgets/cloze_quiz.dart';
@@ -13,6 +14,7 @@ import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_special
 import 'package:harukoto_mobile/features/study/presentation/widgets/quiz_standard_mode_content.dart';
 import 'package:harukoto_mobile/features/study/providers/quiz_session_provider.dart';
 import 'package:harukoto_mobile/shared/widgets/bottom_nav.dart';
+import 'package:harukoto_mobile/shared/widgets/learning_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -249,6 +251,109 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final (device, viewport, systemScale) in [
+      ('compact iOS', const Size(375, 667), 53 / 17),
+      ('compact Android', const Size(320, 600), 2.0),
+    ]) {
+      for (final size in [
+        LearningTextSize.system,
+        LearningTextSize.extraLarge
+      ]) {
+        testWidgets(
+            '$device ${size.name} keeps quiz actions visible after grading',
+            (tester) async {
+          await tester.binding.setSurfaceSize(viewport);
+          tester.platformDispatcher.textScaleFactorTestValue = systemScale;
+          tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+          addTearDown(() async {
+            await tester.binding.setSurfaceSize(null);
+            tester.platformDispatcher.clearTextScaleFactorTestValue();
+            tester.view.resetPadding();
+          });
+          var completed = 0;
+          final grades = <bool>[];
+          await _pumpQuizPageContent(
+            tester,
+            quizType: 'SENTENCE_ARRANGE',
+            learningTextSize: size,
+            session: const QuizSessionState(
+              loading: false,
+              resolvedMode: 'arrange',
+              questions: [
+                QuizQuestionModel(
+                  questionId: 'arrange-1',
+                  questionText: '일본어와 영어 중에서 어느 것이 어렵습니까',
+                  tokens: [
+                    'にほんご',
+                    'と',
+                    'えいご',
+                    'と',
+                    'どちら',
+                    'が',
+                    'むずかしい',
+                    'です',
+                    'か',
+                  ],
+                  distractors: ['ぼうし', 'くち', 'いす'],
+                  options: [],
+                  correctOptionId: '',
+                ),
+                QuizQuestionModel(
+                  questionId: 'arrange-2',
+                  questionText: '아침에 일어나서 세수를 하고 밥을 먹습니다',
+                  tokens: [
+                    'あさ',
+                    'おきて',
+                    'かお',
+                    'を',
+                    'あらって',
+                    'ごはん',
+                    'を',
+                    'たべます',
+                  ],
+                  distractors: ['くち', 'いす', 'めがね'],
+                  options: [],
+                  correctOptionId: '',
+                ),
+              ],
+            ),
+            bottomNavigationBar: BottomNav(currentIndex: 2, onTap: (_) {}),
+            onSubmitSpecialAnswer: (_, isCorrect, __, {optionId}) {
+              grades.add(isCorrect);
+            },
+            onComplete: () => completed++,
+          );
+          await tester.pumpAndSettle();
+          final scroll = find.byType(SingleChildScrollView);
+          final action = find.byKey(const ValueKey('sentence-arrange-action'));
+
+          for (final (count, nextLabel) in [(9, '다음 문제'), (8, '결과 보기')]) {
+            for (var slot = 0; slot < count; slot++) {
+              final choice = find.descendant(
+                of: find.byKey(ValueKey('sentence-arrange-bank-$slot')),
+                matching: find.byType(OutlinedButton),
+              );
+              await tester.ensureVisible(choice);
+              await tester.tap(choice);
+              await tester.pumpAndSettle();
+            }
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+            await tester.pumpAndSettle();
+
+            expect(find.text(nextLabel).hitTestable(), findsOneWidget);
+            expect(tester.getRect(action).bottom,
+                lessThanOrEqualTo(tester.getRect(scroll).bottom + 0.5));
+            await tester.tap(action);
+            await tester.pumpAndSettle();
+          }
+          expect(grades, [true, true]);
+          expect(completed, 1);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
     testWidgets(
         'saving blocks duplicate result actions while preserving the quiz',
         (tester) async {
@@ -369,6 +474,7 @@ Future<void> _pumpQuizPageContent(
   QuizSpecialAnswerHandler? onSubmitSpecialAnswer,
   VoidCallback? onRetryLoad,
   Widget? bottomNavigationBar,
+  LearningTextSize learningTextSize = LearningTextSize.system,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -381,6 +487,10 @@ Future<void> _pumpQuizPageContent(
         sharedPreferencesProvider.overrideWith((ref) => prefs),
       ],
       child: MaterialApp(
+        builder: (context, child) => LearningTextSizeScope(
+          size: learningTextSize,
+          child: child!,
+        ),
         home: QuizPageContent(
           session: session,
           quizType: quizType,
