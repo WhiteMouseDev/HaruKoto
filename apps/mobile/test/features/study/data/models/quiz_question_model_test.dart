@@ -30,6 +30,7 @@ void main() {
         'koreanSentence': '안녕하세요',
         'japaneseSentence': 'こんにちは',
         'tokens': ['こんにちは'],
+        'wordOrderNote': '장소를 먼저 말할 수도 있어요.',
         'prompt': 'Translate this',
         'answer': 'こんにちは',
         'distractors': ['さようなら', 'ありがとう'],
@@ -50,6 +51,7 @@ void main() {
       expect(model.japaneseSentence, 'こんにちは');
       expect(model.tokens!.length, 1);
       expect(model.tokens![0], 'こんにちは');
+      expect(model.wordOrderNote, '장소를 먼저 말할 수도 있어요.');
       expect(model.prompt, 'Translate this');
       expect(model.answer, 'こんにちは');
       expect(model.distractors!.length, 2);
@@ -69,6 +71,7 @@ void main() {
       expect(model.options, isEmpty);
       expect(model.sentence, isNull);
       expect(model.tokens, isNull);
+      expect(model.wordOrderNote, isNull);
       expect(model.prompt, isNull);
       expect(model.answer, isNull);
       expect(model.distractors, isNull);

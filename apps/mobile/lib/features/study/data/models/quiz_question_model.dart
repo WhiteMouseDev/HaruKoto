@@ -29,6 +29,7 @@ class QuizQuestionModel {
   final String? japaneseSentence;
   final List<String>? tokens;
   final List<List<String>> alternateTokenOrders;
+  final String? wordOrderNote;
   // Typing fields
   final String? prompt;
   final String? answer;
@@ -54,6 +55,7 @@ class QuizQuestionModel {
     this.japaneseSentence,
     this.tokens,
     this.alternateTokenOrders = const [],
+    this.wordOrderNote,
     this.prompt,
     this.answer,
     this.distractors,
@@ -65,6 +67,7 @@ class QuizQuestionModel {
   factory QuizQuestionModel.fromJson(Map<String, dynamic> json) {
     final tokens =
         (json['tokens'] as List<dynamic>?)?.map((e) => e as String).toList();
+    final wordOrderNote = json['wordOrderNote'];
     return QuizQuestionModel(
       questionId: json['questionId'] as String,
       questionText: json['questionText'] as String,
@@ -83,6 +86,7 @@ class QuizQuestionModel {
       tokens: tokens,
       alternateTokenOrders:
           _parseAlternateTokenOrders(json['alternateTokenOrders'], tokens),
+      wordOrderNote: wordOrderNote is String ? wordOrderNote : null,
       prompt: json['prompt'] as String?,
       answer: json['answer'] as String?,
       distractors: (json['distractors'] as List<dynamic>?)

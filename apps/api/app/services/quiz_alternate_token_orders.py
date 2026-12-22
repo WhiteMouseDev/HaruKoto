@@ -22,6 +22,7 @@ class _AlternateTokenOrdersRule(CamelModel):
     alternate_token_orders: list[list[str]]
     previous_korean_sentence: str | None = None
     explanation: str | None = None
+    word_order_note: str | None = None
 
 
 def valid_alternate_token_orders(tokens: list[str], alternatives: object) -> bool:

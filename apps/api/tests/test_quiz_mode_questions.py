@@ -133,8 +133,10 @@ async def test_n5_item_28_explains_the_two_roles_of_ni(supports_alternates):
     )
     if supports_alternates:
         assert question["alternateTokenOrders"] == [["うみ", "に", "およぎ", "に", "いきます"]]
+        assert question["wordOrderNote"] == "‘うみに’를 앞에 두면 목적지를, ‘およぎに’를 앞에 두면 이동 목적을 먼저 말해요."
     else:
         assert "alternateTokenOrders" not in question
+        assert "wordOrderNote" not in question
 
 
 @pytest.mark.asyncio
