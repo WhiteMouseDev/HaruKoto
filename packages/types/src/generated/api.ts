@@ -4220,6 +4220,8 @@ export interface components {
             tokens?: string[] | null;
             /** Alternatetokenorders */
             alternateTokenOrders?: string[][] | null;
+            /** Wordordernote */
+            wordOrderNote?: string | null;
             /** Distractors */
             distractors?: string[] | null;
             /** Japanesesentence */

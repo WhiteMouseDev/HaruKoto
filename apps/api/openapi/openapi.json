@@ -13363,6 +13363,17 @@
             ],
             "title": "Alternatetokenorders"
           },
+          "wordOrderNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wordordernote"
+          },
           "distractors": {
             "anyOf": [
               {

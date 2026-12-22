@@ -202,6 +202,9 @@ class _QuizPageState extends ConsumerState<QuizPage>
         quizType: destination.quizType,
         jlptLevel: destination.jlptLevel,
         sessionId: destination.sessionId,
+        arrangeQuestions: session.resolvedMode == 'arrange'
+            ? List.unmodifiable(session.questions)
+            : const [],
         useVocabularyGradingPreference: _usesVocabularyGradingPreference(
           session,
         ),

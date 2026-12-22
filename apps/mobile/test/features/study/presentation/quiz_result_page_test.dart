@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:confetti/confetti.dart';
 import 'package:go_router/go_router.dart';
 import 'package:harukoto_mobile/core/network/api_exception.dart';
+import 'package:harukoto_mobile/features/study/data/models/quiz_question_model.dart';
 import 'package:harukoto_mobile/features/study/data/models/quiz_result_model.dart';
 import 'package:harukoto_mobile/features/study/domain/study_repository.dart';
 import 'package:harukoto_mobile/features/study/presentation/quiz_result_page.dart';
@@ -195,10 +196,77 @@ void main() {
       await _pumpResult(tester, repository, correctCount: 10);
       expect(find.text('이번 퀴즈에는 오답이 없어요'), findsOneWidget);
       expect(find.text('오답 복습하기'), findsNothing);
+      expect(find.text('어순 해설'), findsNothing);
       expect(find.text('다시 불러오기'), findsNothing);
       expect(repository.fetchWrongAnswersCalls, 0);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 1));
+    });
+
+    testWidgets('perfect arrangement results reveal the reviewed examples',
+        (tester) async {
+      const title = '수영을 하러 바다에 갑니다';
+      const note = '목적지를 먼저 말할 수도 있어요.';
+      final repository = _FakeStudyRepository();
+      await _pumpResult(
+        tester,
+        repository,
+        correctCount: 10,
+        arrangeQuestions: const [
+          QuizQuestionModel(
+            questionId: 'with-examples',
+            questionText: title,
+            options: [],
+            correctOptionId: '',
+            tokens: ['およぎ', 'に', 'うみ', 'に', 'いきます'],
+            alternateTokenOrders: [
+              ['うみ', 'に', 'およぎ', 'に', 'いきます'],
+            ],
+            wordOrderNote: note,
+          ),
+          QuizQuestionModel(
+            questionId: 'without-note',
+            questionText: '검수 해설이 없는 문항',
+            options: [],
+            correctOptionId: '',
+            tokens: ['えき', 'に', 'ばす', 'で', 'いきます'],
+            alternateTokenOrders: [
+              ['ばす', 'で', 'えき', 'に', 'いきます'],
+            ],
+          ),
+          QuizQuestionModel(
+            questionId: 'without-alternate',
+            questionText: '대체 어순이 없는 문항',
+            options: [],
+            correctOptionId: '',
+            tokens: ['こんにちは'],
+            wordOrderNote: note,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('어순 해설'), findsOneWidget);
+      expect(find.text('검수 해설이 없는 문항'), findsNothing);
+      expect(find.text('대체 어순이 없는 문항'), findsNothing);
+      expect(find.text('대표 예문'), findsNothing);
+
+      await tester.ensureVisible(find.text(title));
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text('대표 예문'), findsOneWidget);
+      expect(find.text('およぎにうみにいきます'), findsOneWidget);
+      expect(find.text('이렇게도 말해요'), findsOneWidget);
+      expect(find.text('うみにおよぎにいきます'), findsOneWidget);
+      expect(find.text(note), findsOneWidget);
+      expect(repository.fetchWrongAnswersCalls, 0);
+
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text('대표 예문'), findsNothing);
+      expect(find.text('이렇게도 말해요'), findsNothing);
+      expect(find.text(note), findsNothing);
     });
 
     testWidgets(
@@ -317,7 +385,9 @@ void main() {
 }
 
 Future<void> _pumpResult(WidgetTester tester, _FakeStudyRepository repository,
-    {int correctCount = 6, QuizResultLaunch? reviewLauncher}) async {
+    {int correctCount = 6,
+    QuizResultLaunch? reviewLauncher,
+    List<QuizQuestionModel> arrangeQuestions = const []}) async {
   await _prepareViewport(tester);
   final container = ProviderContainer(overrides: [
     studyRepositoryProvider.overrideWithValue(repository),
@@ -332,10 +402,11 @@ Future<void> _pumpResult(WidgetTester tester, _FakeStudyRepository repository,
     child: MaterialApp(
         home: QuizResultPage(
       result: _buildResult(correctCount: correctCount, totalQuestions: 10),
-      quizType: 'VOCABULARY',
+      quizType: arrangeQuestions.isEmpty ? 'VOCABULARY' : 'SENTENCE_ARRANGE',
       jlptLevel: 'N5',
       sessionId: 'session-1',
       reviewLauncher: reviewLauncher,
+      arrangeQuestions: arrangeQuestions,
     )),
   ));
   await tester.pump();

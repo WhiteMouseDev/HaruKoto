@@ -70,6 +70,7 @@ class QuizQuestion(CamelModel):
     alternate_token_orders: list[list[str]] | None = Field(
         default=None, exclude_if=lambda value: value is None, json_schema_extra=omit_schema_default
     )
+    word_order_note: str | None = Field(default=None, exclude_if=lambda value: value is None, json_schema_extra=omit_schema_default)
     distractors: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     japanese_sentence: str | None = None
     explanation: str | None = None

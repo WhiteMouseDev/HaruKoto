@@ -46,6 +46,7 @@ def build_response_questions(questions: list[dict[str, Any]]) -> list[QuizQuesti
                 translation=question.get("translation"),
                 tokens=question.get("tokens"),
                 alternate_token_orders=question.get("alternateTokenOrders"),
+                word_order_note=question.get("wordOrderNote"),
                 distractors=question.get("distractors"),
                 japanese_sentence=question.get("japaneseSentence"),
                 explanation=question.get("explanation"),

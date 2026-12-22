@@ -514,6 +514,12 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
     item_id = uuid.uuid4()
     canonical = original.split()
     alternatives = [reviewed.split() for reviewed in reviewed_orders]
+    word_order_note = {
+        (JlptLevel.N4, 7): "‘もう’를 앞에 두면 ‘이미’를 먼저 짚으면서, 돌아갔으리라는 뜻은 그대로예요.",
+        (JlptLevel.N4, 44): "‘もう’를 앞에 두면 ‘이미’를 먼저 말하지만, 가게가 닫혀 있으리라는 뜻은 같아요.",
+        (JlptLevel.N4, 57): "‘うんどうかいは’를 앞에 두면 운동회를 먼저 화제로 꺼내고, 비가 와도 한다는 뜻은 같아요.",
+        (JlptLevel.N5, 28): "‘うみに’를 앞에 두면 목적지를, ‘およぎに’를 앞에 두면 이동 목적을 먼저 말해요.",
+    }.get((jlpt_level, order))
     distractor_words = {"医者": "いしゃ", "安心": "あんしん", "相談": "そうだん"}
     async with sessions() as db:
         db.add(User(id=user_id, email=f"{user_id}@example.test", nickname="대체 어순"))
@@ -549,8 +555,11 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
         assert legacy.status_code == started.status_code == 200
         legacy_data, initial = legacy.json(), started.json()
         assert "alternateTokenOrders" not in legacy_data["questions"][0]
+        assert "wordOrderNote" not in legacy_data["questions"][0]
         assert legacy_data["questions"][0]["tokens"] == initial["questions"][0]["tokens"] == canonical
         assert initial["questions"][0]["alternateTokenOrders"] == alternatives
+        assert initial["questions"][0].get("wordOrderNote") == word_order_note
+        assert ("wordOrderNote" in initial["questions"][0]) == (word_order_note is not None)
         assert set(initial["questions"][0]["distractors"]) == set(distractor_words.values())
 
         session_id = uuid.UUID(initial["sessionId"])
@@ -558,6 +567,7 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
             saved = await db.get(QuizSession, session_id)
             original_question = deepcopy(saved.questions_data["questions"][0])
             assert original_question["alternateTokenOrders"] == alternatives
+            assert original_question.get("wordOrderNote") == word_order_note
             assert original_question["distractors"] == initial["questions"][0]["distractors"]
             await db.execute(
                 update(SentenceArrangeQuestion)
@@ -570,6 +580,7 @@ async def test_alternate_orders_are_opt_in_and_frozen_in_the_saved_quiz(
         changed = await client.post("/api/v1/quiz/start", json=params | capability)
         assert changed.status_code == 200
         assert "alternateTokenOrders" not in changed.json()["questions"][0]
+        assert "wordOrderNote" not in changed.json()["questions"][0]
         assert changed.json()["questions"][0]["explanation"] == "변경된 카탈로그 해설"
         assert not changed.json()["questions"][0].get("distractors")
 
@@ -638,6 +649,7 @@ async def test_n5_item_52_preserves_the_earlier_question_and_answers_on_resume(w
     assert saved["questions"][0]["questionText"] == previous_prompt
     assert saved["questions"][0]["tokens"] == tokens
     assert "alternateTokenOrders" not in saved["questions"][0]
+    assert "wordOrderNote" not in saved["questions"][0]
     assert saved["answeredQuestionIds"] == [str(question_id)]
     assert saved["correctCount"] == 1
     assert await snapshot(sessions) == before_resume

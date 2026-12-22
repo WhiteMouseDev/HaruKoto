@@ -7,9 +7,11 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
+import '../data/models/quiz_question_model.dart';
 import '../data/models/quiz_result_model.dart';
 import '../providers/quiz_result_provider.dart';
 import 'quiz_launch.dart';
+import 'widgets/quiz_result_word_order_examples.dart';
 import 'widgets/result_score_display.dart';
 import 'widgets/quiz_wrong_answers_status.dart';
 import 'widgets/wrong_answer_list.dart';
@@ -23,6 +25,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
   final String quizType;
   final String jlptLevel;
   final String sessionId;
+  final List<QuizQuestionModel> arrangeQuestions;
   final QuizResultLaunch? reviewLauncher;
   final QuizResultLaunch? retryLauncher;
   final bool useVocabularyGradingPreference;
@@ -36,6 +39,7 @@ class QuizResultPage extends ConsumerStatefulWidget {
     required this.quizType,
     required this.jlptLevel,
     required this.sessionId,
+    this.arrangeQuestions = const [],
     this.reviewLauncher,
     this.retryLauncher,
     this.useVocabularyGradingPreference = false,
@@ -273,6 +277,9 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       ),
                     ),
                   ],
+                  if (widget.arrangeQuestions.isNotEmpty)
+                    QuizResultWordOrderExamples(
+                        questions: widget.arrangeQuestions),
                   const SizedBox(height: 40),
                   FilledButton.icon(
                     onPressed: () => unawaited(_retryQuiz(context)),
