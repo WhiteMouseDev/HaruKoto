@@ -44,6 +44,7 @@ docs/
 
 ### 운영
 
+- [API 상태 감시와 Discord 알림 검증](../scripts/uptime-worker/README.md) — 503·복구 수신 확인과 Cloudflare 예약 점검
 - [운영 코드 호환 학습 저장 STOP](operations/plans/legacy-study-write-stop-2026-11-03.md) — 구 스키마 기반 선택적 저장 중지, 격리 검증·클라이언트 한계와 별도 승인할 적용/롤백안
 - [학습일·완료 보호·STOP 통합 검증](operations/plans/study-day-integration-qa-2026-11-03.md) — p6 통합 회귀·기존 웹 실패 7개 분류·읽기 전용 운영 조사와 적용 전 준비
 - [학습일 운영 변경·복구 요청 명세](operations/plans/study-day-operating-change-proposal-2026-11-03.md) — 자동 배포 통제·현재 앱503/구host WAF·실제실행종료·p6/OFF/ON·NONE 복원의 미확정 조건

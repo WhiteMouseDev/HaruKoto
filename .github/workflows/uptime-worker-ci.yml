@@ -1,0 +1,30 @@
+name: Uptime Worker CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/uptime-worker/**'
+      - '.github/workflows/uptime-worker-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/uptime-worker/**'
+      - '.github/workflows/uptime-worker-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scripts/uptime-worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify outage and recovery behavior
+        run: node --test test/*.test.js
