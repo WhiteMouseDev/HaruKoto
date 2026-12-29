@@ -26,5 +26,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Verify outage and recovery behavior
         run: node --test test/*.test.js
