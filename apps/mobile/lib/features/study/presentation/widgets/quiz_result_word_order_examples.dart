@@ -6,12 +6,13 @@ import '../../../../shared/widgets/learning_text.dart';
 import '../../data/models/quiz_question_model.dart';
 
 class QuizResultWordOrderExamples extends StatelessWidget {
-  const QuizResultWordOrderExamples({super.key, required this.questions});
+  const QuizResultWordOrderExamples._(this._examples);
 
-  final List<QuizQuestionModel> questions;
+  final List<(QuizQuestionModel, List<String>, String)> _examples;
 
-  @override
-  Widget build(BuildContext context) {
+  static QuizResultWordOrderExamples? fromQuestions(
+    List<QuizQuestionModel> questions,
+  ) {
     final examples = [
       for (final question in questions)
         if (question
@@ -24,8 +25,12 @@ class QuizResultWordOrderExamples extends StatelessWidget {
                 note.trim().isNotEmpty)
           (question, tokens, note.trim()),
     ];
-    if (examples.isEmpty) return const SizedBox.shrink();
+    if (examples.isEmpty) return null;
+    return QuizResultWordOrderExamples._(examples);
+  }
 
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final light = theme.brightness == Brightness.light;
@@ -44,6 +49,7 @@ class QuizResultWordOrderExamples extends StatelessWidget {
       fontFamilyFallback: const ['Noto Sans JP Fallback'],
       color: foreground,
     );
+    final sentenceScaler = LearningTextSizeScope.scalerOf(context);
 
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -57,13 +63,15 @@ class QuizResultWordOrderExamples extends StatelessWidget {
               style: HaruTypography.krTitle3.copyWith(color: foreground),
             ),
           ),
-          for (final (question, tokens, note) in examples) ...[
+          for (final (question, tokens, note) in _examples) ...[
             const SizedBox(height: 8),
             ExpansionTile(
               key: ValueKey<String>('word-order-note:${question.questionId}'),
               minTileHeight: 48,
-              tilePadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              tilePadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               shape: shape,
@@ -84,21 +92,19 @@ class QuizResultWordOrderExamples extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text('대표 예문', style: labelStyle),
                 const SizedBox(height: 4),
-                Text(
-                  tokens.join(),
-                  locale: const Locale('ja'),
-                  textScaler: LearningTextSizeScope.scalerOf(context),
-                  style: sentenceStyle,
+                _japaneseExample(
+                  tokens,
+                  sentenceScaler,
+                  sentenceStyle,
                 ),
                 const SizedBox(height: 12),
                 Text('이렇게도 말해요', style: labelStyle),
                 for (final order in question.alternateTokenOrders) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    order.join(),
-                    locale: const Locale('ja'),
-                    textScaler: LearningTextSizeScope.scalerOf(context),
-                    style: sentenceStyle,
+                  _japaneseExample(
+                    order,
+                    sentenceScaler,
+                    sentenceStyle,
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -116,4 +122,36 @@ class QuizResultWordOrderExamples extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _japaneseExample(
+    List<String> tokens, TextScaler scaler, TextStyle style) {
+  const locale = Locale('ja');
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+      final painter = TextPainter(
+        locale: locale,
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      );
+      // Keep each quiz token together when it fits on a line. Longer tokens
+      // keep their normal line breaks so the example stays inside the card.
+      final wrappedSentence = tokens.map((token) {
+        final joinedToken = token.characters.join('\u2060');
+        if (joinedToken == token) return token;
+        painter.text = TextSpan(text: joinedToken, style: effectiveStyle);
+        painter.layout();
+        return painter.width <= constraints.maxWidth ? joinedToken : token;
+      }).join();
+      painter.dispose();
+      return Text(
+        wrappedSentence,
+        semanticsLabel: tokens.join(),
+        locale: locale,
+        textScaler: scaler,
+        style: style,
+      );
+    },
+  );
 }

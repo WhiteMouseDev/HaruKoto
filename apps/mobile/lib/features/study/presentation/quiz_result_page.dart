@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+
 import '../../../core/constants/colors.dart';
 import '../../../core/theme/haru_typography.dart';
 import '../../../shared/widgets/haru_button_styles.dart';
@@ -81,9 +82,7 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
   Future<void> _loadWrongAnswers() async {
     await ref
         .read(quizResultProvider(widget.sessionId).notifier)
-        .loadWrongAnswers(
-          wrongCount: _wrongCount,
-        );
+        .loadWrongAnswers(wrongCount: _wrongCount);
   }
 
   Future<void> _saveToWordbook(WrongAnswerModel item) async {
@@ -93,9 +92,8 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
         .saveToWordbook(item);
     if (!mounted || widget.sessionId != sessionId || saved) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('단어장에 저장하지 못했습니다')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('단어장에 저장하지 못했습니다')));
   }
 
   Future<void> _saveAllToWordbook() async {
@@ -105,9 +103,8 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
         .saveAllToWordbook();
     if (!mounted || widget.sessionId != sessionId || saved) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('일부 단어를 저장하지 못했습니다')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('일부 단어를 저장하지 못했습니다')));
   }
 
   int get _wrongCount =>
@@ -168,6 +165,58 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
     final canUseWrongAnswerActions = widget.allowWrongAnswerActions &&
         _wrongAnswerActionTypes.contains(widget.quizType);
     final navigator = Navigator.of(context);
+    final wordOrderExamples = QuizResultWordOrderExamples.fromQuestions(
+      widget.arrangeQuestions,
+    );
+    final actions = <Widget>[
+      FilledButton.icon(
+        onPressed: () => unawaited(_retryQuiz(context)),
+        icon: Image.asset(
+          'assets/icons/figma-quiz-result-retry.png',
+          width: 20,
+          height: 20,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stackTrace) =>
+              const Icon(LucideIcons.rotateCcw, size: 20),
+        ),
+        style: HaruButtonStyles.primary(context, size: HaruButtonSize.regular),
+        label: const Text('한 번 더 도전', textAlign: TextAlign.center),
+      ),
+      if (widget.returnToPreviousResult) ...[
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: navigator.pop,
+          icon: const Icon(LucideIcons.arrowLeft, size: 16),
+          label: const Text('이전 퀴즈 결과로 돌아가기'),
+        ),
+      ],
+      const SizedBox(height: 8),
+      TextButton.icon(
+        onPressed: () {
+          final router = GoRouter.of(context);
+          // The quiz routes sit above the tab shell and must close
+          // before the shell switches to the Home tab.
+          navigator.popUntil((route) => route.isFirst);
+          router.go('/home');
+        },
+        icon: Image.asset(
+          'assets/icons/home-nav-home.png',
+          width: 16,
+          height: 16,
+          color: foreground,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stackTrace) =>
+              const Icon(LucideIcons.home, size: 16),
+        ),
+        label: const Text('홈으로 돌아가기', textAlign: TextAlign.center),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: foreground,
+          shape: const StadiumBorder(),
+          textStyle: actionText,
+        ),
+      ),
+    ];
 
     return Scaffold(
       backgroundColor: light ? Colors.white : theme.colorScheme.surface,
@@ -197,8 +246,9 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           '퀴즈 결과',
-                          style: HaruTypography.krTitle2
-                              .copyWith(color: foreground),
+                          style: HaruTypography.krTitle2.copyWith(
+                            color: foreground,
+                          ),
                         ),
                       ),
                     ),
@@ -254,9 +304,12 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                             light ? foreground : AppColors.quizWrongTextDark,
                         minimumSize: const Size(0, 48),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         textStyle: actionText,
                       ),
                       child: Row(
@@ -277,63 +330,35 @@ class _QuizResultPageState extends ConsumerState<QuizResultPage> {
                       ),
                     ),
                   ],
-                  if (widget.arrangeQuestions.isNotEmpty)
-                    QuizResultWordOrderExamples(
-                        questions: widget.arrangeQuestions),
-                  const SizedBox(height: 40),
-                  FilledButton.icon(
-                    onPressed: () => unawaited(_retryQuiz(context)),
-                    icon: Image.asset(
-                      'assets/icons/figma-quiz-result-retry.png',
-                      width: 20,
-                      height: 20,
-                      excludeFromSemantics: true,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(LucideIcons.rotateCcw, size: 20),
-                    ),
-                    style: HaruButtonStyles.primary(
-                      context,
-                      size: HaruButtonSize.regular,
-                    ),
-                    label: const Text('한 번 더 도전', textAlign: TextAlign.center),
-                  ),
-                  if (widget.returnToPreviousResult) ...[
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: navigator.pop,
-                      icon: const Icon(LucideIcons.arrowLeft, size: 16),
-                      label: const Text('이전 퀴즈 결과로 돌아가기'),
-                    ),
+                  if (wordOrderExamples != null)
+                    wordOrderExamples
+                  else ...[
+                    const SizedBox(height: 40),
+                    ...actions,
                   ],
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () {
-                      final router = GoRouter.of(context);
-                      // The quiz routes sit above the tab shell and must close
-                      // before the shell switches to the Home tab.
-                      navigator.popUntil((route) => route.isFirst);
-                      router.go('/home');
-                    },
-                    icon: Image.asset(
-                      'assets/icons/home-nav-home.png',
-                      width: 16,
-                      height: 16,
-                      color: foreground,
-                      excludeFromSemantics: true,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(LucideIcons.home, size: 16),
-                    ),
-                    label: const Text('홈으로 돌아가기', textAlign: TextAlign.center),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      foregroundColor: foreground,
-                      shape: const StadiumBorder(),
-                      textStyle: actionText,
-                    ),
-                  ),
                 ],
               ),
             ),
+            if (wordOrderExamples != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: light
+                          ? AppColors.redesignOutline
+                          : theme.colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: actions,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
