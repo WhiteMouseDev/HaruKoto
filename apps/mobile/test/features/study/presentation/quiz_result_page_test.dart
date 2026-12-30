@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confetti/confetti.dart';
@@ -256,9 +257,9 @@ void main() {
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
       expect(find.text('대표 예문'), findsOneWidget);
-      expect(find.text('およぎにうみにいきます'), findsOneWidget);
+      expect(_spokenExample('およぎにうみにいきます'), findsOneWidget);
       expect(find.text('이렇게도 말해요'), findsOneWidget);
-      expect(find.text('うみにおよぎにいきます'), findsOneWidget);
+      expect(_spokenExample('うみにおよぎにいきます'), findsOneWidget);
       expect(find.text(note), findsOneWidget);
       expect(repository.fetchWrongAnswersCalls, 0);
 
@@ -267,6 +268,169 @@ void main() {
       expect(find.text('대표 예문'), findsNothing);
       expect(find.text('이렇게도 말해요'), findsNothing);
       expect(find.text(note), findsNothing);
+    });
+
+    testWidgets('arrangement without reviewed examples keeps scrolling actions',
+        (tester) async {
+      await _pumpResult(
+        tester,
+        _FakeStudyRepository(),
+        correctCount: 10,
+        arrangeQuestions: const [
+          QuizQuestionModel(
+            questionId: 'without-reviewed-note',
+            questionText: '버스로 역에 갑니다',
+            options: [],
+            correctOptionId: '',
+            tokens: ['えき', 'に', 'ばす', 'で', 'いきます'],
+            alternateTokenOrders: [
+              ['ばす', 'で', 'えき', 'に', 'いきます'],
+            ],
+            wordOrderNote: ' ',
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('어순 해설'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.text('한 번 더 도전'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('expanded examples wrap above an actionable compact footer',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var retryCalls = 0;
+      const tokens = ['雨が降っても、', 'みんな', 'いっしょに', 'リレーを', 'します。'];
+      const renderedTokens = [
+        '雨\u2060が\u2060降\u2060っ\u2060て\u2060も\u2060、',
+        'み\u2060ん\u2060な',
+        'い\u2060っ\u2060し\u2060ょ\u2060に',
+        'リ\u2060レ\u2060ー\u2060を',
+        'し\u2060ま\u2060す\u2060。',
+      ];
+      const longToken = '来週の学校の運動会では、雨が降ってもみんないっしょにリレーをします。';
+      const titles = ['첫 번째 문항', '두 번째 문항', '세 번째 문항'];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            studyRepositoryProvider.overrideWithValue(_FakeStudyRepository()),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: const EdgeInsets.only(bottom: 24),
+              ),
+              child: child!,
+            ),
+            home: QuizResultPage(
+              result: _buildResult(correctCount: 3, totalQuestions: 3),
+              quizType: 'GRAMMAR',
+              jlptLevel: 'N4',
+              sessionId: 'compact-examples',
+              retryLauncher: (_) async => retryCalls++,
+              arrangeQuestions: [
+                for (var index = 0; index < titles.length; index++)
+                  QuizQuestionModel(
+                    questionId: 'example-$index',
+                    questionText: titles[index],
+                    options: const [],
+                    correctOptionId: '',
+                    tokens: tokens,
+                    alternateTokenOrders: [
+                      const ['みんな', '雨が降っても', 'いっしょに', 'リレーを', 'します。'],
+                      if (index == titles.length - 1) const [longToken],
+                    ],
+                    wordOrderNote: '운동회를 문장 앞에 두면 먼저 화제로 꺼내요.',
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final retry = find.text('한 번 더 도전');
+      final retryStart = tester.getRect(retry);
+      for (final title in titles) {
+        final cardTitle = find.text(title);
+        await tester.scrollUntilVisible(cardTitle, 100);
+        await Scrollable.ensureVisible(tester.element(cardTitle),
+            alignment: 0.25);
+        await tester.pumpAndSettle();
+        await tester.tap(cardTitle.hitTestable());
+        await tester.pumpAndSettle();
+        expect(retry.hitTestable(), findsOneWidget);
+        expect(tester.getRect(retry), retryStart);
+      }
+
+      expect(find.text('대표 예문'), findsNWidgets(3));
+      expect(find.text('이렇게도 말해요'), findsNWidgets(3));
+      final japanese = tokens.join();
+      final example = _spokenExample(japanese).last;
+      final display = tester.widget<Text>(example).data!;
+      expect(display, renderedTokens.join());
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(tester.getSemantics(example).label, japanese);
+      } finally {
+        semantics.dispose();
+      }
+
+      final paragraph = _exampleParagraph(tester, example);
+      final lines = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: display.length),
+      );
+      expect(lines.map((box) => box.top).toSet().length, greaterThan(1));
+      expect(lines.every((box) => box.right <= paragraph.size.width), isTrue);
+      var offset = 0;
+      for (final token in renderedTokens) {
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(
+              baseOffset: offset, extentOffset: offset + token.length),
+        );
+        expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+        offset += token.length;
+      }
+
+      final emergencyExample = _spokenExample(longToken);
+      final emergencyDisplay = tester.widget<Text>(emergencyExample).data!;
+      expect(emergencyDisplay, longToken);
+      final emergencyParagraph = _exampleParagraph(tester, emergencyExample);
+      final emergencyLines = emergencyParagraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: emergencyDisplay.length),
+      );
+      expect(
+          emergencyLines.map((box) => box.top).toSet().length, greaterThan(1));
+      expect(
+        emergencyLines
+            .every((box) => box.right <= emergencyParagraph.size.width),
+        isTrue,
+      );
+
+      final cards = [
+        for (var index = 0; index < titles.length; index++)
+          tester.getRect(
+            find.byKey(ValueKey<String>('word-order-note:example-$index')),
+          ),
+      ];
+      expect(cards[1].top - cards[0].bottom, closeTo(8, 0.1));
+      expect(cards[2].top - cards[1].bottom, closeTo(8, 0.1));
+      expect(tester.getRect(find.byType(ListView)).bottom,
+          lessThan(retryStart.top));
+      expect(retryStart.bottom, lessThan(568 - 24));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(retry);
+      expect(retryCalls, 1);
     });
 
     testWidgets(
@@ -383,6 +547,15 @@ void main() {
     });
   });
 }
+
+Finder _spokenExample(String sentence) => find.byWidgetPredicate(
+      (widget) => widget is Text && widget.semanticsLabel == sentence,
+    );
+
+RenderParagraph _exampleParagraph(WidgetTester tester, Finder example) =>
+    tester.renderObject<RenderParagraph>(
+      find.descendant(of: example, matching: find.byType(RichText)),
+    );
 
 Future<void> _pumpResult(WidgetTester tester, _FakeStudyRepository repository,
     {int correctCount = 6,
